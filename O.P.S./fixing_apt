@@ -6,17 +6,22 @@ if sudo apt update; then
 else
     echo "apt update failed. Checking for browsers..."
 
+    # Check if sources.list exists
+    sources_list="/etc/apt/sources.list"
+    if [ ! -f "$sources_list" ]; then
+        echo "Sources list file not found. Replacing with $HOME/O.P.S./baselining/sources.list"
+        sudo cp "$HOME/O.P.S./baselining/sources.list" "$sources_list"
+    fi
+
     # Check if Firefox is installed
     if command -v firefox &> /dev/null; then
         echo "Firefox is installed. Opening URL in Firefox..."
-        firefox "https://packages.ubuntu.com/search?keywords=apt"
+        xdg-open "https://packages.ubuntu.com/search?keywords=apt"
     # Check if Google Chrome is installed
     elif command -v google-chrome-stable &> /dev/null; then
         echo "Google Chrome is installed. Opening URL in Google Chrome..."
-        google-chrome-stable "https://packages.ubuntu.com/search?keywords=apt"
+        xdg-open "https://packages.ubuntu.com/search?keywords=apt"
     else
         echo "Neither Firefox nor Google Chrome is installed. Please install one of them."
     fi
 fi
-
-# Rest of your script goes here
