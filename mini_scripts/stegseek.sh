@@ -34,3 +34,4 @@ echo "Stegseek has been installed successfully."' | sudo tee ~/scripts/stegseek.
 bash ~/scripts/stegseek.sh
 
 # Done
+
