@@ -12,7 +12,20 @@ if [ "$browser" == "f" ]; then
         echo "Firefox is installed. Upgrading..."
         sudo apt upgrade firefox
     else
-        echo "Firefox is not installed. Please install it first."
+        # Remove existing Firefox installations (snap or other versions)
+        sudo apt remove --purge firefox
+
+        # Add the Mozilla Firefox PPA
+        sudo add-apt-repository ppa:mozillateam/firefox-next -y
+
+        # Update the package list
+        sudo apt update
+
+        # Install Firefox from PPA
+        sudo apt install firefox
+
+        echo "Firefox is now installed. Upgrading..."
+        sudo apt upgrade firefox
     fi
 elif [ "$browser" == "g" ]; then
     # Check if Google Chrome is installed
