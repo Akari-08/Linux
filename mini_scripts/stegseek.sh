@@ -1,7 +1,5 @@
 #!/bin/bash
 
-mkdir -p ~/scripts && echo '#!/bin/bash
-
 # Navigate to your home directory
 cd $HOME
 
@@ -30,8 +28,6 @@ make
 # Install stegseek
 sudo make install
 
-echo "Stegseek has been installed successfully."' | sudo tee ~/scripts/stegseek.sh
-bash ~/scripts/stegseek.sh
-
+echo "Stegseek has been installed successfully."
 # Done
 
