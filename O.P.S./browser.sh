@@ -14,18 +14,17 @@ if [ "$browser" == "f" ]; then
         sudo snap remove firefox
 
         # Add the Mozilla Firefox PPA
-        sudo add-apt-repository ppa:mozillateam/ppa
-
+		sudo add-apt-repository ppa:mozillateam/ppa
+     
         # Configure package pinning
         echo '
         Package: *
-        Pin: release o=LP-PPA-mozillateam
-        Pin-Priority: 1001
-        ' | sudo tee /etc/apt/preferences.d/mozilla-firefox
+	    Pin: release o=LP-PPA-mozillateam
+	    Pin-Priority: 1001
+	    ' | sudo tee /etc/apt/preferences.d/mozilla-firefox
 
         echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";' | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
 
-        sudo apt update
         sudo apt install firefox
 
         echo "Firefox is now installed. Upgrading..."
@@ -37,22 +36,21 @@ if [ "$browser" == "f" ]; then
             sudo apt upgrade firefox
         else
             # Add the Mozilla Firefox PPA
-            sudo add-apt-repository ppa:mozillateam/ppa
+		sudo add-apt-repository ppa:mozillateam/ppa
+     
+        # Configure package pinning
+        echo '
+        Package: *
+	    Pin: release o=LP-PPA-mozillateam
+	    Pin-Priority: 1001
+	    ' | sudo tee /etc/apt/preferences.d/mozilla-firefox
 
-            # Configure package pinning
-            echo '
-            Package: *
-            Pin: release o=LP-PPA-mozillateam
-            Pin-Priority: 1001
-            ' | sudo tee /etc/apt/preferences.d/mozilla-firefox
+        echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";' | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
 
-            echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";' | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
+        sudo apt install firefox
 
-            sudo apt update
-            sudo apt install firefox
-
-            echo "Firefox is now installed. Upgrading..."
-            sudo apt upgrade firefox
+        echo "Firefox is now installed. Upgrading..."
+        sudo apt upgrade firefox
         fi
     fi
 elif [ "$browser" == "g" ]; then
