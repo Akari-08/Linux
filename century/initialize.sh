@@ -23,4 +23,4 @@ echo "        \::/    /                \::/    /                \::/____/       
 echo "         \/____/                  \/____/                  ~~                       \/____/         ";
 echo "                                                                                                    ";
 
-cd ~/Linux/O.P.S./
+cd ~/Linux/century/
