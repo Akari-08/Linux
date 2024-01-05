@@ -7,46 +7,64 @@ sudo apt update
 read -p "Choose a browser (f = Firefox, g = Google Chrome): " browser
 
 if [ "$browser" == "f" ]; then
-    # Check if Firefox is installed
-    if command -v firefox &> /dev/null; then
-        echo "Firefox is already installed. Upgrading..."
-        sudo apt upgrade firefox
+    # Check if Firefox Snap is installed
+    if [ -n "$(snap list firefox --color=never 2>/dev/null | grep firefox)" ]; then
+        # Remove Firefox Snap
+        sudo snap remove firefox
+
+        # Add Mozilla PPA for Firefox
+        sudo add-apt-repository ppa:mozillateam/ppa
+
+        # Set preferences for Mozilla Firefox
+        echo '
+Package: *
+Pin: release o=LP-PPA-mozillateam
+Pin-Priority: 1001
+' | sudo tee /etc/apt/preferences.d/mozilla-firefox
+
+        # Set unattended-upgrades configuration for Mozilla Firefox
+        echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";' | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
+
+        # Install Firefox
+        sudo apt install firefox
     else
-        # Confirm before removing existing Firefox installations
-        read -p "No existing Firefox installation found. Do you want to proceed with installation? (y/n): " proceed
-        if [ "$proceed" == "y" ]; then
-            # Remove existing Firefox installations (snap or other versions)
-            sudo apt remove --purge firefox
-            sudo snap remove firefox
-            
-            # Add the Mozilla Firefox PPA
-            sudo add-apt-repository ppa:mozillateam/ppa
-
-            # Configure package pinning
-            echo '
-			Package: *
-			Pin: release o=LP-PPA-mozillateam
-			Pin-Priority: 1001
-			' | sudo tee /etc/apt/preferences.d/mozilla-firefox
-
-            echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";' | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
-
-            sudo apt install firefox
-
-            echo "Firefox is now installed. Upgrading..."
+        # Check if Firefox is installed as a regular package
+        if command -v firefox &> /dev/null; then
+            # Upgrade Firefox if already installed
+            echo "Firefox is already installed. Upgrading..."
             sudo apt upgrade firefox
         else
-            echo "Installation aborted."
+            # Remove Firefox Snap
+            sudo snap remove firefox
+
+            # Add Mozilla PPA for Firefox
+            sudo add-apt-repository ppa:mozillateam/ppa
+
+            # Set preferences for Mozilla Firefox
+            echo '
+Package: *
+Pin: release o=LP-PPA-mozillateam
+Pin-Priority: 1001
+' | sudo tee /etc/apt/preferences.d/mozilla-firefox
+
+            # Set unattended-upgrades configuration for Mozilla Firefox
+            echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";' | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
+
+            # Install Firefox
+            sudo apt install firefox
         fi
     fi
 elif [ "$browser" == "g" ]; then
     # Check if Google Chrome is installed
     if command -v google-chrome-stable &> /dev/null; then
+        # Upgrade Google Chrome if already installed
         echo "Google Chrome is installed. Upgrading..."
         sudo apt upgrade google-chrome-stable
     else
+        # Notify if Google Chrome is not installed
         echo "Google Chrome is not installed. Please install it first."
     fi
 else
+    # Notify for an invalid choice
     echo "Invalid choice. Please enter 'f' for Firefox or 'g' for Google Chrome."
 fi
