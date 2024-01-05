@@ -23,6 +23,12 @@ sudo updatedb
 # Locate and save files with .txt extension
 sudo locate --regex '\.txt$' | sudo tee txt.txt > /dev/null
 
+# Locate and save files with .sh extension
+sudo locate --regex '\.sh$' | sudo tee sh.txt > /dev/null
+
+# Locate and save files with .py extension
+sudo locate --regex '\.py$' | sudo tee py.txt > /dev/null
+
 # Locate and save files with .obj extension
 sudo locate --regex '\.obj$' | sudo tee obj.txt > /dev/null
 
@@ -103,6 +109,12 @@ cat png.txt | wc -l
 echo 'Number of files in pptx.txt:'
 cat pptx.txt | wc -l
 
+echo 'Number of files in py.txt:'
+cat py.txt | wc -l
+
+echo 'Number of files in sh.txt:'
+cat sh.txt | wc -l
+
 echo 'Number of files in txt.txt:'
 cat txt.txt | wc -l
 
@@ -114,7 +126,7 @@ cat zip.txt | wc -l
 
 # Display a summary of the total number of files
 
-total_files=$(cat conf.txt docx.txt gif.txt jpg.txt mp3.txt mp4.txt mov.txt mpeg.txt obj.txt pdf.txt png.txt pptx.txt txt.txt xlsx.txt zip.txt | wc -l)
+total_files=$(cat conf.txt docx.txt gif.txt jpg.txt mp3.txt mp4.txt mov.txt mpeg.txt obj.txt pdf.txt png.txt pptx.txt txt.txt xlsx.txt zip.txt sh.txt py.txt| wc -l)
 
 echo "Total number of files: $total_files"
 
