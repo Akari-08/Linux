@@ -12,7 +12,7 @@ fi
 baseliningDir=~/century/baselining/
 
 # Prompt user to choose a file for baselining
-read -p 'Choose a file to baseline: ' baseliningFile
+read -rp 'Choose a file to baseline: ' baseliningFile
 
 # List of possible baseline file locations
 baselineFiles=(
@@ -34,7 +34,7 @@ done
 
 # Launch Meld if an existing file is found
 if [ -n "$existingFile" ]; then
-    sudo meld "$existingFile" "$baseliningDir/$(basename $existingFile)"
+    sudo meld "$existingFile" "$baseliningDir/$(basename "$existingFile")"
 else
     echo "Error: No valid baseline file found in the specified locations."
 fi
