@@ -31,16 +31,16 @@ sudo ufw allow ssh
 
 # Allow specific port or service (e.g., for a web server)
 # Example: Allow user input for custom service port
-read -p "Enter the port number for a custom service (e.g., 8080): " custom_port
-sudo ufw allow $custom_port/tcp  # Uncomment and modify as needed
+read -rp "Enter the port number for a custom service (e.g., 8080): " custom_port
+sudo ufw allow "$custom_port"/tcp  # Uncomment and modify as needed
 
 # Allow specific IP address or range (e.g., for trusted connections)
 # Example: Allow user input for trusted IP address
-read -p "Enter the trusted IP address (e.g., 192.168.1.1): " trusted_ip
-sudo ufw allow from $trusted_ip  # Uncomment and modify as needed
+read -rp "Enter the trusted IP address (e.g., 192.168.1.1): " trusted_ip
+sudo ufw allow from "$trusted_ip"  # Uncomment and modify as needed
 
 # Enable logging of dropped packets (optional)
-read -p "Do you want to enable logging of dropped packets? (y/n): " enable_logging
+read -rp "Do you want to enable logging of dropped packets? (y/n): " enable_logging
 if [ "$enable_logging" == "y" ]; then
     sudo ufw logging on
 fi
