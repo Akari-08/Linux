@@ -1,16 +1,16 @@
 #!/bin/bash
 
 # Redirect stdout and stderr to a log file
-exec >> $HOME/startup_script.log 2>&1
+exec >> "$HOME"/startup_script.log 2>&1
 
 # Create a directory named "extra" in the home directory
-sudo mkdir -p $HOME/extra
+sudo mkdir -p "$HOME"/extra
 
 # Adjust permissions for the "extra" directory
-sudo chmod a+=rwx $HOME/extra
+sudo chmod a+=rwx "$HOME"/extra
 
 # Change to the "extra" directory
-cd $HOME/extra
+cd "$HOME"/extra
 
 # Capture last 100 lines of kernel messages
 sudo dmesg | tail -n 100 > previous_messages.txt
@@ -36,5 +36,4 @@ fi
 
 # Exit and start Terminator
 exec terminator
-
 
