@@ -45,8 +45,10 @@ testdisk
 wapiti
 whatweb
 wpscan
+
 ettercap-common
 netsniff-ng
+python3-scapy
 python3-sniffio
 tcpick
 cutycapt
@@ -73,6 +75,7 @@ python3-kismetcapturertladsb
 python3-kismetcapturertlamr
 python3-pcapy
 powershell
+powershell-empire
 python3-donut
 python3-ipython
 tcl
