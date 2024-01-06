@@ -46,7 +46,7 @@ testdisk
 wapiti
 whatweb
 wpscan
-
+snort
 ettercap-common
 netsniff-ng
 python3-scapy
@@ -93,6 +93,7 @@ libnet1:amd64
 libpcap0.8:amd64
 libwireshark-data
 libwireshark15:amd64
+wireshark
 libwiretap12:amd64
 libwsutil13:amd64
 netsed
