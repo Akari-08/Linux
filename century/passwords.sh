@@ -1,8 +1,13 @@
 #!/bin/bash
 source common.sh
 
-# Get the current logged-in user and assign it to primary_user
-primary_user=$(whoami)
+# Get the original user who ran the script and assign it to primary_user
+primary_user="$SUDO_USER"
+
+# If $SUDO_USER is not set, fall back to the current user
+if [ -z "$primary_user" ]; then
+  primary_user="$(whoami)"
+fi
 
 # Ensure the user has provided a primary user
 if [ -z "$primary_user" ]; then
@@ -13,8 +18,6 @@ fi
 password="Old\$cona1"
 
 # Change the password for other users with UID >= 1000 (excluding the primary user)
-awk -F":" -v primary="$primary_user" '$3 >= 1000 && $1 != primary {print $1}' /etc/passwd | while read -r user; do
-  echo "$user:$password" | sudo chpasswd
-done
+awk -F":" -v primary="$primary_user" -v password="$password" '$3 >= 1000 && $1 != primary {print $1 ":" password}' /etc/passwd | sudo chpasswd
 
 echo "Password change complete. Password for users with UID >= 1000 (excluding $primary_user) set to $password"
