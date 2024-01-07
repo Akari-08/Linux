@@ -9,5 +9,6 @@ awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | while read -r user;
   echo "User $user UID and GID changed to $new_uid_gid:$new_uid_gid"
 
   sudo deluser --force "$user"
+  sudo delgroup --force "$user"
   echo "User $user removed."
 done
