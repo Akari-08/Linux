@@ -7,7 +7,7 @@ if [ "$EUID" -ne 0 ]; then
 fi
 
 # Create directory for scan results
-scan_results_dir="~/scan_results"
+scan_results_dir="~/Linux/$SCRIPT_NAME/scan_results"
 mkdir -p "$scan_results_dir"
 
 # Function to update system and install necessary tools
