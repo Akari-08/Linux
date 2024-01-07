@@ -1,5 +1,5 @@
 #!/bin/bash
-
+source common.sh
 # Ensure the system is updated
 sudo apt update
 
