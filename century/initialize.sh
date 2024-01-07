@@ -1,5 +1,5 @@
 #!/bin/bash
-
+source common.sh
 echo "          _____                    _____                    _____                    _____          ";
 echo "         /\    \                  /\    \                  /\    \                  /\    \         ";
 echo "        /::\    \                /::\    \                /::\____\                /::\    \        ";
@@ -23,4 +23,4 @@ echo "        \::/    /                \::/    /                \::/____/       
 echo "         \/____/                  \/____/                  ~~                       \/____/         ";
 echo "                                                                                                    ";
 
-cd ~/Linux/century/
+cd ~/Linux/$SCRIPT_NAME/
