@@ -12,7 +12,7 @@ else
     sources_list="/etc/apt/sources.list"
     if [ ! -f "$sources_list" ]; then
         echo "Sources list file not found. Replacing with $HOME/century/baselining/sources.list"
-        sudo cp "$HOME/century/baselining/sources.list" "$sources_list"
+        sudo cp "$HOME/$SCRIPT_NAME/baselining/sources.list" "$sources_list"
     fi
         echo "Opening URL to download apt..."
         xdg-open "https://packages.ubuntu.com/search?keywords=apt"
