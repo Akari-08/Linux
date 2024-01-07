@@ -19,8 +19,8 @@ for user in $system_users; do
         read -p "User '$user' exists on the system but is not in the updated user list. Do you want to remove it? (y/n): " choice
         case "$choice" in
             y|Y )
-                sudo deluser "$user"
-                sudo delgroup "$user"
+                sudo deluser --force "$user"
+                sudo delgroup --force "$user"
                 echo "User '$user' removed."
                 ;;
             * )
