@@ -1,6 +1,6 @@
 #!/bin/bash
 source common.sh
-# checks the primarty user and assigns that to primary_user
+# checks the primary user and assigns that to primary_user
 read -rp 'Primary user: ' primary_user
 
 # Ensure the user has provided a primary user
