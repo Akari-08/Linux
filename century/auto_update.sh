@@ -10,7 +10,6 @@ if [ ! -e "$apt_periodic_file" ]; then
 fi
 
 # Set the desired values in the configuration file
-sudo sed -i 's/.*APT::Periodic::Update-Package-Lists.*/APT::Periodic::Update-Package-Lists "1";/' "$apt_periodic_file"
-sudo sed -i 's/.*APT::Periodic::Unattended-Upgrade.*/APT::Periodic::Unattended-Upgrade "1";/' "$apt_periodic_file"
+sudo sed -i '/APT::Periodic::Update-Package-Lists/ {s/.*/APT::Periodic::Update-Package-Lists "1";/;b}; /APT::Periodic::Unattended-Upgrade/ {s/.*/APT::Periodic::Unattended-Upgrade "1";/;b}; $aAPT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";' "$apt_periodic_file"
 
 echo "Configuration updated in $apt_periodic_file"
