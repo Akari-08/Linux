@@ -14,8 +14,6 @@ else
         echo "Sources list file not found. Replacing with $HOME/century/baselining/sources.list"
         sudo cp "$HOME/century/baselining/sources.list" "$sources_list"
     fi
-
         echo "Opening URL to download apt..."
         xdg-open "https://packages.ubuntu.com/search?keywords=apt"
-
 fi
