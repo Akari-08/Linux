@@ -1,11 +1,12 @@
 #!/bin/bash
 source common.sh
-# checks the primary user and assigns that to primary_user
-read -rp 'Primary user: ' primary_user
+
+# Get the current logged-in user and assign it to primary_user
+primary_user=$(whoami)
 
 # Ensure the user has provided a primary user
 if [ -z "$primary_user" ]; then
-  echo "Error: Please provide a primary user."
+  echo "Error: Unable to determine the current user."
   exit 1
 fi
 
