@@ -9,7 +9,7 @@ if ! command -v meld &> /dev/null; then
 fi
 
 # Set the baselining directory
-baseliningDir=~/century/baselining/
+baseliningDir=$SCRIPT_DIR/baselining/
 
 # Prompt user to choose a file for baselining
 read -rp 'Choose a file to baseline: ' baseliningFile
