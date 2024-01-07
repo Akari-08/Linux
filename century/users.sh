@@ -1,36 +1,33 @@
 #!/bin/bash
 
-# Prompt the user to paste the list of authenticated sudoers
-echo "Paste the list of authenticated sudoers (one user per line), then press Ctrl+D:"
-IFS=$'\n' read -d '' -a sudoers_users
+# File paths
+user_list_file="user_list.txt"
+system_user_file="/etc/passwd"
 
-# Prompt the user to paste the list of normal users
-echo "Paste the list of normal users (one user per line), then press Ctrl+D:"
-IFS=$'\n' read -d '' -a normal_users
+# Get a list of users from the system with UID >= 1000 excluding "nobody"
+system_users=$(awk -F: '$1 != "nobody" && $3 >= 1000 {print $1}' $system_user_file)
 
-# Function to check and remove users
-check_and_remove_users() {
-  local users=("$@")
-  for user in "${users[@]}"; do
-    if [ -n "$user" ]; then
-      existing_users=($(cut -d: -f1 /etc/passwd))
+# Open the user list file in a text editor
+nano "$user_list_file"
 
-      if [[ ! " ${existing_users[@]} " =~ " ${user} " ]]; then
-        read -rp "User $user is not in the authenticated list. Do you want to remove this user? (yes/no): " remove_user_response
+# Read the updated user list from the file
+readarray -t user_list < "$user_list_file"
 
-        if [ "$remove_user_response" = "yes" ]; then
-          sudo deluser "$user"
-          echo "User $user removed."
-        else
-          echo "User $user was not removed."
-        fi
-      fi
+# Check for users on the system with UID >= 1000 (excluding "nobody") not in the updated user list
+for user in $system_users; do
+    if ! grep -q "$user" "$user_list_file"; then
+        read -p "User '$user' exists on the system but is not in the updated user list. Do you want to remove it? (y/n): " choice
+        case "$choice" in
+            y|Y )
+                sudo deluser "$user"
+                sudo delgroup "$user"
+                echo "User '$user' removed."
+                ;;
+            * )
+                echo "User '$user' not removed."
+                ;;
+        esac
     fi
-  done
-}
+done
 
-# Check and remove sudoers users
-check_and_remove_users "${sudoers_users[@]}"
-
-# Check and remove normal users
-check_and_remove_users "${normal_users[@]}"
+echo "Unauthorized users removed."
