@@ -11,7 +11,8 @@ prepare_system() {
   echo "Updating system and installing necessary tools..."
   apt update
   apt upgrade -y
-  apt install -y rkhunter chkrootkit lynis clamav
+  apt install -y rkhunter chkrootkit lynis clamav clamav-daemon
+  freshclam
 }
 
 # Function to check for rootkits using rkhunter
@@ -85,7 +86,7 @@ perform_system_audit() {
 # Function to scan for malware using ClamAV
 scan_for_malware() {
   echo "Scanning for malware using ClamAV..."
-  clamscan -r /
+  clamscan -r --bell -i /
 }
 
 # Main script execution
