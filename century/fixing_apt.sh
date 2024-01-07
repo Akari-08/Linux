@@ -13,12 +13,10 @@ if sudo apt update; then
     echo "apt update successful."
 else
     echo "apt update failed. Fixing..."
-
-    # Check if sources.list exists
     sources_list="/etc/apt/sources.list"
-    if [ ! -f "$sources_list" ]; then
-        echo "Sources list file not found. Replacing with $HOME/century/baselining/sources.list"
-        sudo cp "$HOME/$SCRIPT_NAME/baselining/sources.list" "$sources_list"
+
+    echo "Replacing sources.list"
+    sudo cp $HOME/$SCRIPT_NAME/baselining/sources.list $sources_list
     fi
 
     echo "Opening URL to download apt..."
