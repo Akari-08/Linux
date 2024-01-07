@@ -19,15 +19,15 @@ lines=(
 # Create a temporary file to store the updated configuration
 temp_file=$(mktemp)
 
-# Comment out lines that don't match the specified patterns
-grep -v -E "$(IFS=\|; echo "(${lines[*]})")" "$apt_periodic_file" | sed 's/^/#/' > "$temp_file"
-
 # Ensure specified lines are always present in the file
 for line in "${lines[@]}"; do
   if ! grep -q "$line" "$apt_periodic_file"; then
     echo "$line" >> "$temp_file"
   fi
 done
+
+# Comment out lines that don't match the specified patterns and are not already commented
+grep -v -E "$(IFS=\|; echo "(${lines[*]})")" "$apt_periodic_file" | awk '!/^\s*#/ {print "#" $0}' >> "$temp_file"
 
 # Uncomment lines that match the specified patterns
 grep -E "$(IFS=\|; echo "(${lines[*]})")" "$apt_periodic_file" | sed -E 's/^#(.*)/\1/' >> "$temp_file"
