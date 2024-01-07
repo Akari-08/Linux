@@ -1,5 +1,5 @@
 #!/bin/bash
-
+source common
 #THIS ONLY WORKS FOR UBUNTU 22.04
 
 # Run apt update
