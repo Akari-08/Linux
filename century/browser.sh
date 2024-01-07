@@ -59,10 +59,17 @@ elif [ "$browser" == "g" ]; then
     if command -v google-chrome-stable &> /dev/null; then
         # Upgrade Google Chrome if already installed
         echo "Google Chrome is installed. Upgrading..."
+        sudo apt update
         sudo apt upgrade google-chrome-stable
     else
-        # Notify if Google Chrome is not installed
-        echo "Google Chrome is not installed. Please install it first."
+        # Ask the user if they want to install Google Chrome
+        read -p "Google Chrome is not installed. Would you like to install it? (y/n): " install_choice
+        if [ "$install_choice" == "y" ]; then
+            echo "Installing Google Chrome..."
+            sudo apt install google-chrome-stable
+        else
+            echo "Google Chrome will not be installed."
+        fi
     fi
 else
     # Notify for an invalid choice
