@@ -15,7 +15,7 @@ readarray -t user_list < "$user_list_file"
 
 # Check for users on the system with UID >= 1000 (excluding "nobody") not in the updated user list
 for user in $system_users; do
-    if ! grep -q "$user" "$user_list_file"; then
+    if ! grep -qw "$user" <<<"${user_list[*]}"; then
         read -p "User '$user' exists on the system but is not in the updated user list. Do you want to remove it? (y/n): " choice
         case "$choice" in
             y|Y )
