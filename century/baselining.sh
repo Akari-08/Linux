@@ -1,10 +1,10 @@
 #!/bin/bash
 source common.sh
 # Ensure the system is updated
-sudo apt update
 
 # Install Meld if not already installed
 if ! command -v meld &> /dev/null; then
+    sudo apt update
     sudo apt install -y meld
 fi
 
