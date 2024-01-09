@@ -15,8 +15,10 @@ display_file_count() {
 }
 
 # Update the package list and install necessary packages
-sudo apt update
-sudo apt install -y plocate
+if ! command -v locate &> /dev/null; then
+    sudo apt update
+    sudo apt install -y plocate
+fi
 
 # Navigate to the home directory and create a "files" directory
 cd $HOME
