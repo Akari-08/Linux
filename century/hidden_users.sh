@@ -1,5 +1,3 @@
-User
-can you make this use GNU parallel: 
 #!/bin/bash
 
 # Identify users with UID 0 (excluding root) and set their UID and GID to the same random value between 3000 and 5000
