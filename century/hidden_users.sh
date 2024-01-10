@@ -3,8 +3,8 @@
 # Identify users with UID 0 (excluding root) and set their UID and GID to the same random value between 3000 and 5000
 awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | while read -r user; do
 
-awk1=-F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | while read -r user; do
-awk2=-F":" -v user="$user" -v new_uid_gid="$new_uid_gid" '{if ($1 == user) { $3 = new_uid_gid; $4 = new_uid_gid } print $0}' OFS=":" /etc/passwd > /etc/passwd.tmp && sudo mv /etc/passwd.tmp /etc/passwd
+# awk1=-F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | while read -r user; do
+# awk2=-F":" -v user="$user" -v new_uid_gid="$new_uid_gid" '{if ($1 == user) { $3 = new_uid_gid; $4 = new_uid_gid } print $0}' OFS=":" /etc/passwd > /etc/passwd.tmp && sudo mv /etc/passwd.tmp /etc/passwd
 
 
   new_uid_gid=$((RANDOM % 2000 + 3000))
