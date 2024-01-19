@@ -1,6 +1,6 @@
 #!/bin/bash
 source common.sh
-# THIS ONLY WORKS FOR UBUNTU 22.04 (I think)
+# THIS ONLY WORKS FOR UBUNTU 22.04 (I think since it uses jammy)
 
 # Check if running with root privileges
 if [ "$EUID" -eq 0 ]; then
