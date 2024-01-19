@@ -16,7 +16,7 @@ else
     sources_list="/etc/apt/sources.list"
 
     echo "Replacing sources.list"
-    sudo cp $HOME/$SCRIPT_NAME/baselining/sources.list $sources_list
+    sudo cp $HOME/$SCRIPT_NAME/hardened/sources.list $sources_list
     
     echo "Opening URL to download apt..."
     xdg-open "https://packages.ubuntu.com/search?keywords=apt"
