@@ -8,6 +8,6 @@
 
  sudo deluser --force "$user"
  sudo delgroup --force "$user"
-#test
+
  echo "User $user removed."
 done
