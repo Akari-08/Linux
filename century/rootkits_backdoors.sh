@@ -14,8 +14,8 @@ mkdir -p "$scan_results_dir"
 prepare_system() {
   echo "Updating system and installing necessary tools..."
   apt update
-  apt upgrade -y
-  apt install -y rkhunter chkrootkit lynis clamav clamav-daemon
+  apt upgrade 
+  apt install rkhunter chkrootkit lynis clamav clamav-daemon
   freshclam
 }
 
