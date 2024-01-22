@@ -5,7 +5,7 @@ error() {
     echo "Error: $1" >&2
     exit 1
 }
-#Test
+
 # Update package list
 echo "Updating package list..."
 sudo apt update || error "Failed to update package list."
