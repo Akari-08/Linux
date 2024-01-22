@@ -6,13 +6,13 @@ primary_user="$SUDO_USER"
 
 # If $SUDO_USER is not set, fall back to the current user
 if [ -z "$primary_user" ]; then
-  primary_user="$(whoami)"
+    primary_user="$(whoami)"
 fi
 
 # Ensure the user has provided a primary user
 if [ -z "$primary_user" ]; then
-  echo "Error: Unable to determine the current user."
-  exit 1
+    echo "Error: Unable to determine the current user."
+    exit 1
 fi
 
 password="Old\$cona1"

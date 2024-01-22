@@ -14,10 +14,10 @@ if sudo apt update; then
 else
     echo "apt update failed. Fixing..."
     sources_list="/etc/apt/sources.list"
-
+    
     echo "Replacing sources.list"
     sudo cp $HOME/$SCRIPT_NAME/hardened/sources.list $sources_list
-# Get this to download it too instead of just opening it
+    # Get this to download it too instead of just opening it
     echo "Opening URL to download apt..."
     xdg-open "https://packages.ubuntu.com/search?keywords=apt"
 fi
