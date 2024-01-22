@@ -54,4 +54,10 @@ if [ "$open" == 'y' ]; then
 fi
 
 
+read -rp "Do you want to change all the passwords? (y/n): " password
+if [ "$password" == 'y' ]; then 
+    sudo bash "$SCRIPT_DIR/passwords.sh"
+fi
+
+
 echo "Unauthorized users removed."
