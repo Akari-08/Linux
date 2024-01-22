@@ -34,7 +34,24 @@ done
 # Check if hidden users should be removed
 read -rp "Do you want to remove hidden users? (y/n): " hidden
 if [ "$hidden" == 'y' ]; then
-    sudo bash $SCRIPT_DIR/hidden_users.sh
+    number_of_hidden_users=$(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | wc -l)
+    all_hidden_users=$(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd)
+    
+    if [ "$number_of_hidden_users" -gt 0 ]; then
+        echo "Number of hidden users found: $number_of_hidden_users"
+        echo "Hidden users found: $all_hidden_users"
+        sudo bash "$SCRIPT_DIR/hidden_users.sh"
+    else
+        echo "No hidden users found."
+    fi
 fi
+
+
+# Opening the passwd file
+read -rp "Do you want to open the passwd file to vefify? (y/n): " open
+if [ "$open" == 'y' ]; then
+    sudo nano /etc/passwd
+fi
+
 
 echo "Unauthorized users removed."
