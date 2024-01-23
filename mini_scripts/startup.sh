@@ -24,7 +24,7 @@ else
 fi
 
 # Update package list and install desired packages
-sudo apt update && sudo apt install terminator nmap clamav tree plocate
+sudo apt update && sudo apt install -y terminator nmap clamav tree plocate
 
 # Check if the previous command was successful
 if [ $? -eq 0 ]; then

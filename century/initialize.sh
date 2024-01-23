@@ -38,3 +38,8 @@ echo "     \/__/         \/__/         \/__/                       \/__/        
 
 
 cd $SCRIPT_DIR
+
+sudo bash ../mini_scripts/startup.sh
+
+
+
