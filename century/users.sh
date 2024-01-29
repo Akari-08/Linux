@@ -20,7 +20,7 @@ for user in $system_users; do
         case "$choice" in
             y|Y )
                 sudo deluser --force "$user"
-                sudo delgroup --force "$user"
+         	    sudo delgroup --force "$user"
                 # sudo rm -r /home/$user
                 echo "User '$user' removed."
                 ;;
@@ -31,7 +31,7 @@ for user in $system_users; do
     fi
 done
 
-# Check if hidden users should be removed
+# Check if hidden users should be removed 
 read -rp "Do you want to remove hidden users? (y/n): " hidden
 if [ "$hidden" == 'y' ]; then
     number_of_hidden_users=$(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | wc -l)
