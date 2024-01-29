@@ -21,7 +21,7 @@ for user in $system_users; do
             y|Y )
                 sudo deluser --force "$user"
          	    sudo delgroup --force "$user"
-                # sudo rm -r /home/$user
+                # sudo rm -r /home/$user   
                 echo "User '$user' removed."
                 ;;
             * )
