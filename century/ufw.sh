@@ -73,4 +73,3 @@ else
     echo "An error occurred during script execution."
 fi
 
-# Done
