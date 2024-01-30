@@ -19,3 +19,4 @@ echo "Running Nmap scan on localhost..."
 sudo nmap -sC -sV -T4 -p- localhost || error "Nmap scan failed."
 
 echo "nmap scan completed successfully"
+
