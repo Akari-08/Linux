@@ -18,4 +18,4 @@ sudo apt install -y nmap || error "Failed to install Nmap."
 echo "Running Nmap scan on localhost..."
 sudo nmap -sC -sV -T4 -p- localhost || error "Nmap scan failed."
 
-echo "Script completed successfully."
+echo "nmap scan completed successfully"

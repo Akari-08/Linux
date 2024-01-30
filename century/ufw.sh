@@ -1,10 +1,18 @@
 #!/bin/bash
 
-# Update packages
-sudo apt update
+# Function to display error messages
+error() {
+    echo "Error: $1" >&2
+    exit 1
+}
 
-# Install the firewall
-sudo apt install ufw
+# Update package list
+echo "Updating package list..."
+sudo apt update || error "Failed to update package list."
+
+# Install Nmap
+echo "Installing Nmap..."
+sudo apt install -y nmap || error "Failed to install Nmap."
 
 # Disable firewall (optional)
 sudo ufw disable
