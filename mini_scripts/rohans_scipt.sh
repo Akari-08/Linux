@@ -1,5 +1,11 @@
 #!/bin/bash
 
+# Check if running with root privileges
+if [ "$EUID" -eq 0 ]; then
+    echo "Running as root. Exiting..."
+    exit 1
+fi
+
 # Navigate to your home directory
 cd $HOME
 # clone the github files
