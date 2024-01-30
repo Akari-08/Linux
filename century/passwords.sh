@@ -26,3 +26,4 @@ if [ "$lock_root" == 'y' ]; then
 fi
 
 echo "Password change complete. Password for users with UID >= 1000 (excluding $primary_user) set to $password"
+
