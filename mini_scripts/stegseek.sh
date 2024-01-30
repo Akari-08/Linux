@@ -29,5 +29,8 @@ make
 sudo make install
 
 echo "Stegseek has been installed successfully."
+
+echo "Opening online decoder..."
+xdg-open "https://stylesuxx.github.io/steganography/"
 # Done
 

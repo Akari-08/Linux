@@ -29,7 +29,7 @@ cd ~/files
 sudo updatedb
 
 # List of file extensions and corresponding file names
-# 
+#
 extensions=("aif" "avi" "bat" "bmp" "cda" "cmd" "com" "conf" "dll" "docx" "exe" "gif" "ico" "jar" "java" "jpeg" "jpg" "js" "jse" "midi" "mid" "mov" "mp3" "mp4" "mpa" "mpeg" "msi" "ogg" "pdf" "png" "pptx" "ps1" "psm1" "py" "sh" "svg" "tif" "tiff" "txt" "vbs" "wav" "wma" "wpl" "ws" "wsf" "xlsx" "zip")
 file_names=("${extensions[@]/%/.txt}")
 

@@ -39,6 +39,8 @@ echo "     \/__/         \/__/         \/__/                       \/__/        
 
 cd $SCRIPT_DIR
 
+dmesg | tail > previous_mesg.txt
+
 sudo bash ../mini_scripts/startup.sh
 
 
