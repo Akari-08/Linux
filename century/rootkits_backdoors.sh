@@ -128,3 +128,4 @@ perform_system_audit
 scan_for_malware
 
 echo "Scan complete. Results saved in '$scan_results_dir' directory."
+
