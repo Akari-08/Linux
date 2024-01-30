@@ -20,7 +20,7 @@ for user in $system_users; do
         case "$choice" in
             y|Y )
                 sudo deluser --force "$user"
-         	    sudo delgroup --force "$user"
+                sudo delgroup --force "$user"
                 # sudo rm -r /home/$user   
                 echo "User '$user' removed."
                 seperator 
