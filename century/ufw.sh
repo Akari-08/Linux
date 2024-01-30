@@ -39,6 +39,15 @@ sudo ufw allow ssh
 
 # Allow specific port or service (e.g., for a web server)
 # Example: Allow user input for custom service port
+
+echo "Openssh : 22/tcp"
+echo "ftp : 20,21,990/tcp"
+echo "vsftpd : 40000:50000/tcp (default range)"
+echo "HTTP : 80/tcp"
+echo "HTTPS : 443/tcp"
+# echo ""
+# echo ""
+
 read -rp "Enter the port number for a custom service (e.g., 8080): " custom_port
 sudo ufw allow "$custom_port"/tcp  # Uncomment and modify as needed
 

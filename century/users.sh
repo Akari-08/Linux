@@ -46,18 +46,15 @@ if [ "$hidden" == 'y' ]; then
     fi
 fi
 
-
 # Opening the passwd file
 read -rp "Do you want to open the passwd file to vefify? (y/n): " open
 if [ "$open" == 'y' ]; then
     sudo nano /etc/passwd
 fi
 
-
 read -rp "Do you want to change all the passwords? (y/n): " password
 if [ "$password" == 'y' ]; then 
     sudo bash "$SCRIPT_DIR/passwords.sh"
 fi
-
 
 echo "Unauthorized users removed."

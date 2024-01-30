@@ -43,5 +43,10 @@ dmesg | tail > previous_mesg.txt
 
 sudo bash ../mini_scripts/startup.sh
 
-
+read -rp "? (y/n): "
+if [ "$" == "y" ]; then
+    
+else
+    # echo ""
+fi
 
