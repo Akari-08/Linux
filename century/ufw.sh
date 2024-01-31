@@ -6,19 +6,34 @@ error() {
     exit 1
 }
 
-# Update package list
-echo "Updating package list..."
-sudo apt update || error "Failed to update package list."
+if command -v ufw &> /dev/null; then
+    read -rp "Would you like to reinstall UFW? (y/n):" reinstall
+    if [ "$reinstall" == "y" ]; then
+        sudo apt update
+        sudo apt purge -y ufw
+        sudo apt install -y ufw
+    fi
+fi
 
-# Install Nmap
-echo "Installing Nmap..."
-sudo apt install -y nmap || error "Failed to install Nmap."
+if ! command -v ufw &> /dev/null; then
+    # Update package list
+    echo "Updating package list..."
+    sudo apt update || error "Failed to update package list."
+    
+    # Install Nmap
+    echo "Installing UFW..."
+    sudo apt install -y ufw || error "Failed to install UFW."
+fi
+
+separator
 
 # Disable firewall (optional)
 sudo ufw disable
 
 # Enable firewall
 sudo ufw enable
+
+seperator
 
 # Display basic firewall status
 echo "Basic firewall status:"
@@ -28,42 +43,56 @@ sudo ufw status
 echo "Firewall status with verbose output:"
 sudo ufw status verbose
 
+seperator
+
 # Deny incoming traffic by default
 sudo ufw default deny incoming
 
 # Allow outgoing traffic by default
 sudo ufw default allow outgoing
 
-# Allow SSH connections (assuming SSH is the desired access method)
-sudo ufw allow ssh
+seperators
 
-# Allow specific port or service (e.g., for a web server)
-# Example: Allow user input for custom service port
-
-echo "Openssh : 22/tcp"
-echo "ftp : 20,21,990/tcp"
-echo "vsftpd : 40000:50000/tcp (default range)"
-echo "HTTP : 80/tcp"
-echo "HTTPS : 443/tcp"
-# echo ""
+# # Allow specific port or service (e.g., for a web server)
+# echo "Openssh : 22/tcp"
+# echo "ftp : 20,21,990/tcp"
+# echo "vsftpd : 40000:50000/tcp (default range)"
+# echo "HTTP : 80/tcp"
+# echo "HTTPS : 443/tcp"
 # echo ""
 
-read -rp "Enter the port number for a custom service (e.g., 8080): " custom_port
-sudo ufw allow "$custom_port"/tcp  # Uncomment and modify as needed
+while read -rp "Enter the port number for a custom service: (CTRL+d to quit)" custom_port; do
+    sudo ufw allow "$custom_port"/tcp  # Uncomment and modify as needed
+done
+
+# Prompt for removing ports from ufw
+while true; do
+    echo ""
+    read -rp "Do you want to remove any ports from ufw? (y/n):" remove_ports
+    if [[ $remove_ports == "y" ]]; then
+        while read -rp "Enter the port number to remove: (CTRL+d to quit)" remove_port; do
+            sudo ufw deny "$remove_port"/tcp  # Uncomment and modify as needed
+        done
+        elif [[ $remove_ports == "n" ]]; then
+        break
+    fi
+done
 
 # Allow specific IP address or range (e.g., for trusted connections)
-# Example: Allow user input for trusted IP address
 read -rp "Enter the trusted IP address (e.g., 192.168.1.1): " trusted_ip
-sudo ufw allow from "$trusted_ip"  # Uncomment and modify as needed
+sudo ufw allow from "$trusted_ip"
 
 # Enable logging of dropped packets (optional)
 read -rp "Do you want to enable logging of dropped packets? (y/n): " enable_logging
 if [ "$enable_logging" == "y" ]; then
     sudo ufw logging on
+    sudo ufw logging HIGH
 fi
 
 # Reload firewall rules for changes to take effect
 sudo ufw reload
+
+separator
 
 # Display updated firewall status
 echo "Updated firewall status:"
@@ -72,13 +101,12 @@ sudo ufw status verbose
 # Backup current configuration
 sudo cp /etc/ufw/user.rules /etc/ufw/user.rules.bak
 
-# Notify users of changes
-echo "Firewall configuration has been updated. Review the changes above."
-
-# Script execution result
-if [ $? -eq 0 ]; then
-    echo "Script executed successfully."
-else
-    echo "An error occurred during script execution."
+read -rp "Would you like to edit the /etc/ufw/sysctl.conf? (y/n): " edit_ufw_sysctl
+if [ "$edit_ufw_sysctl" == "y" ]; then
+    sudo nano /etc/ufw/sysctl.conf
 fi
+
+# Notify users of changes
+echo "Firewall configuration has been updated."
+
 
