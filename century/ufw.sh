@@ -1,5 +1,11 @@
 #!/bin/bash
 
+# ! modular layout
+# 1 - backup
+# 2 - install/reinstall --> disable/enable
+# 3 - add/remove things (ports,ip addresses, settings, logging) -- based off of critical services
+# 4 - status
+
 # Function to display error messages
 error() {
     echo "Error: $1" >&2
@@ -33,7 +39,7 @@ sudo ufw disable
 # Enable firewall
 sudo ufw enable
 
-seperator
+separator
 
 # Display basic firewall status
 echo "Basic firewall status:"
@@ -43,7 +49,7 @@ sudo ufw status
 echo "Firewall status with verbose output:"
 sudo ufw status verbose
 
-seperator
+separator
 
 # Deny incoming traffic by default
 sudo ufw default deny incoming
@@ -51,7 +57,7 @@ sudo ufw default deny incoming
 # Allow outgoing traffic by default
 sudo ufw default allow outgoing
 
-seperators
+separator
 
 # # Allow specific port or service (e.g., for a web server)
 # echo "Openssh : 22/tcp"
