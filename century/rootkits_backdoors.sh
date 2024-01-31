@@ -15,7 +15,7 @@ prepare_system() {
     echo "Updating system and installing necessary tools..."
     apt update
     apt upgrade
-    apt install rkhunter chkrootkit lynis clamav clamav-daemon
+    apt install -y rkhunter chkrootkit lynis clamav clamav-daemon
     freshclam
 }
 
