@@ -6,6 +6,11 @@
 # 3 - add/remove things (ports,ip addresses, settings, logging) -- based off of critical services
 # 4 - status
 
+# enable/disable service
+
+set -euo pipefail
+IFS=$'\n\t'
+
 # Function to display error messages
 error() {
     echo "Error: $1" >&2

@@ -4,6 +4,10 @@ SCRIPT_DIR="~/Linux/$SCRIPT_NAME"
 
 SCRIPT_NAME="century"
 
+primary="$SUDO_USER"
+
+primary_directory="/home/$primary"
+
 function user_continue()
 {
     echo "Press any key to continue"
@@ -29,4 +33,14 @@ function YN_prompt()
             echo "ERR:Invalid Input! Please enter in Y or N.";;
         esac
     done
+}
+
+function toggle_service() {
+    if [ "$(systemctl is-enabled $1)" == "enabled" ]; then
+        echo "Disabling $1..."
+        systemctl disable $1.service
+    else
+        echo "Enabling $1..."
+        systemctl enable $1.service
+    fi
 }

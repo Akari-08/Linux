@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # Navigate to your home directory
-cd /home/$primary/
+# ! test this part
+cd $primary_directory
 
 # Install necessary dependencies
 sudo apt-get update
