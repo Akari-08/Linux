@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Navigate to your home directory
-cd $HOME
+cd /home/$primary/
 
 # Install necessary dependencies
 sudo apt-get update
@@ -30,7 +30,13 @@ sudo make install
 
 echo "Stegseek has been installed successfully."
 
-echo "Opening online decoder..."
-xdg-open "https://stylesuxx.github.io/steganography/"
+separator
+
+read -rp "Would you like to open an online steganography tool? (y/n): " open_online
+if [ "$open_online" == "y" ]; then
+    echo "Opening online decoder..."
+    xdg-open "https://stylesuxx.github.io/steganography/"
+fi
+
 # Done
 
