@@ -22,7 +22,7 @@ awk -F":" -v primary="$primary_user" -v password="$password" '$3 >= 1000 && $1 !
 
 read -rp "Would you like to lock root account? (y/n): " lock_root
 if [ "$lock_root" == 'y' ]; then
-    passwd -l root
+    sudo passwd -l root
 fi
 
 echo "Password change complete. Password for users with UID >= 1000 (excluding $primary_user) set to $password"
