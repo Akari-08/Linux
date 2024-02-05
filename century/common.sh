@@ -44,3 +44,19 @@ function toggle_service() {
         systemctl enable $1.service
     fi
 }
+
+function list_sudoers { # separator
+    echo " "
+    echo "##############################################"
+    echo " "
+    
+    sudo awk -F: '$1 == "adm" {print}' /etc/group
+    echo ""
+    sudo awk -F: '$1 == "sudo" {print}' /etc/group
+    
+    # separator
+    echo " "
+    echo "##############################################"
+    echo " "
+}
+
