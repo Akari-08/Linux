@@ -26,9 +26,11 @@ mkdir -p ~/files
 cd ~/files
 
 # Update the locate database
-echo "Updating database..."
+echo " "
+echo "Updating Database..."
 sudo updatedb
-
+echo "Database Updated!"
+echo " "
 # List of file extensions and corresponding file names
 #
 echo "finding files..."
