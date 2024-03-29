@@ -26,10 +26,12 @@ mkdir -p ~/files
 cd ~/files
 
 # Update the locate database
+echo "Updating database..."
 sudo updatedb
 
 # List of file extensions and corresponding file names
 #
+echo "finding files..."
 extensions=("aif" "avi" "bat" "bmp" "cda" "cmd" "com" "conf" "dll" "docx" "exe" "gif" "ico" "jar" "java" "jpeg" "jpg" "js" "jse" "midi" "mid" "mov" "mp3" "mp4" "mpa" "mpeg" "msi" "ogg" "pdf" "png" "pptx" "ps1" "psm1" "py" "sh" "svg" "tif" "tiff" "txt" "vbs" "wav" "wma" "wpl" "ws" "wsf" "xlsx" "zip")
 file_names=("${extensions[@]/%/.txt}")
 
