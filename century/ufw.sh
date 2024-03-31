@@ -22,7 +22,7 @@ if command -v ufw &> /dev/null; then
     if [ "$reinstall" == "y" ]; then
         sudo apt update
         sudo apt purge -y ufw
-        sudo apt install -y ufw
+        sudo apt install -y ufw && echo "Successfully reinstalled UFW" >> apps.txt
     fi
 fi
 
