@@ -29,7 +29,8 @@ make
 # Install stegseek
 sudo make install
 
-echo "Stegseek has been installed successfully."
+echo "Stegseek has been installed successfully." 
+echo "Successfully installed Stegseek" >> logging/apps.txt 
 
 separator
 
