@@ -35,4 +35,4 @@ grep -E "$(IFS=\|; echo "(${lines[*]})")" "$apt_periodic_file" | sed -E 's/^#(.*
 # Replace the original file with the temporary file
 sudo mv "$temp_file" "$apt_periodic_file"
 
-echo "Configuration updated in $apt_periodic_file"
+echo "Configuration updated in $apt_periodic_file" | tee -a logging/logging.txt
