@@ -1,0 +1,69 @@
+import os
+import subprocess
+from colorama import Fore, Style
+
+# These dont work don't know why and how to fix it
+# from stdfunc import * 
+# import sanity
+
+print(f"")
+print(f"{Fore.RED} $$$$$$\  $$$$$$$$\ $$\   $$\ $$$$$$$$\ $$\   $$\ $$$$$$$\ $$\     $$\\")
+print(f"$$  __$$\ $$  _____|$$$\  $$ |\__$$  __|$$ |  $$ |$$  __$$\\\\$$\   $$  |")
+print(f"$$ /  \__|$$ |      $$$$\ $$ |   $$ |   $$ |  $$ |$$ |  $$ |\$$\ $$  /")
+print(f"$$ |      $$$$$\    $$ $$\$$ |   $$ |   $$ |  $$ |$$$$$$$  | \$$$$  /")
+print(f"$$ |      $$  __|   $$ \$$$$ |   $$ |   $$ |  $$ |$$  __$$<   \$$  /")
+print(f"$$ |  $$\ $$ |      $$ |\$$$ |   $$ |   $$ |  $$ |$$ |  $$ |   $$ |")
+print(f"\$$$$$$  |$$$$$$$$\ $$ | \$$ |   $$ |   \$$$$$$  |$$ |  $$ |   $$ |")
+print(f"\______/ \________|\__|  \__|   \__|    \______/ \__|  \__|   \__|{Fore.WHITE}")
+
+f=open("completed_funcs", "r") 
+stat=f.readlines()
+
+options=[
+    [1, "Remove Hacking Tools", lambda: os.system("bash remove_hacking_tools.sh"), stat[0]],
+    [2, "Setup Firewall", lambda: os.system("bash firewall.sh"), stat[1]],
+    [3, "Manage Users", lambda: os.system("python3 manage_users.py"), stat[2]],
+    [4, "Check Sudoers", lambda: os.system("bash check_sudoers.sh"), stat[3]],
+    [5, "Check groups", lambda: os.system("bash check_groups.sh"), stat[4]],
+    [6, "Set Password Policy", lambda: os.system("bash password_policy.sh"), stat[5]],
+    [7, "Change Passwords", lambda: os.system("bash change_passwords.sh"), stat[6]],
+    [8, "Harden Cron", lambda: os.system("bash cron_hardening.sh"), stat[7]],
+    [9, "Configure Updates Policies", lambda: os.system("bash update_policy.sh"), stat[8]],
+    [10, "Updates OS", lambda: os.system("bash update_os.sh"), stat[9]],
+    [11, "Set proper permissions on system files", lambda: os.system("bash sys_file_perms.sh"), stat[10]],
+    [12, "Configure Sudoers file", lambda: os.system("bash update_os.sh"), stat[11]],
+    [13, "Check Services", lambda: os.system("bash check_services.sh"), stat[12]],
+    [14, "Nmap Self Scan", lambda: os.system("bash self_scan.sh"), stat[13]],
+    [15, "Find bad files", lambda: os.system("bash find_files.sh"), stat[14]],
+    [16, "Harden PAM", lambda: os.system("bash PAM_hardening.sh"), stat[15]],
+    [17, "Harden SSHD", lambda: os.system("bash sshd_hardening.sh"), stat[16]],
+    [18, "Harden /etc/sysctl.conf", lambda: os.system("bash sysctl_hardening.sh"), stat[17]]
+]
+
+def print_menu():
+    for option in options:
+        status = option[3]
+        if status.strip() == "DONE":
+            print(f"{option[0]} : {option[1]} : {Fore.GREEN}{status}{Style.RESET_ALL}")
+        else:
+            print(f"{option[0]} : {option[1]} : {Fore.RED}{status}{Style.RESET_ALL}")
+            
+def write_status(num):
+    stat[num] = "DONE\n"
+    options[num][3]="DONE\n"
+
+    with open("completed_funcs", "w") as f:
+        f.writelines(stat)
+    
+def main():
+    print("")
+    print("##############################################")
+    print("")
+    print_menu()
+    choice=int(input("Please select an options:"))-1
+    write_status(choice)
+    options[choice][2]()
+
+if __name__ == "__main__":
+    while True:
+        main()
