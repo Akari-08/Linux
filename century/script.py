@@ -1,4 +1,5 @@
 import os
+import subprocess
 from stdfunc import *
 import sanity
 from colorama import Fore
