@@ -23,6 +23,7 @@ for user in $system_users; do
                 sudo delgroup --force "$user"
                 # sudo rm -r /home/$user   
                 echo "User '$user' removed."
+                echo "Removed user: '$user'" >> logging/users.txt
                 seperator 
                 ;;
             * )
