@@ -7,6 +7,8 @@ gem install zsteg
 sudo apt install wordlist
 sudo apt install git
 sudo apt install hashcat
+sudo apt install libimage-exiftool-perl
+sudo apt install steghide
 
 #unzip the Rockyou.txt file
 sudo gzip -d /usr/share/wordlists/rockyou.txt.gz
