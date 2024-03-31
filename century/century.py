@@ -6,6 +6,11 @@ from colorama import Fore, Style
 # from stdfunc import * 
 # import sanity
 
+# TODO add "SUCCESSFUL" "FAILED" "DONE SUCCESFULLY" AND "NOT TRIED"
+# TODO make the script wertie the completed funcs instead of this script
+# TODO fix the options for the scripts available
+
+
 print(f"")
 print(f"{Fore.RED} $$$$$$\  $$$$$$$$\ $$\   $$\ $$$$$$$$\ $$\   $$\ $$$$$$$\ $$\     $$\\")
 print(f"$$  __$$\ $$  _____|$$$\  $$ |\__$$  __|$$ |  $$ |$$  __$$\\\\$$\   $$  |")
@@ -60,7 +65,20 @@ def main():
     print("##############################################")
     print("")
     print_menu()
-    choice=int(input("Please select an options:"))-1
+    choice= input("Please select an option:")
+    while True:
+        if choice.isnumeric():
+            choice = int(choice)
+            break
+        else:
+            choice = input("Please select a valid option:")
+    print(choice, options[-1][0])
+    while True:
+        if int(choice) > int(options[-1][0]):
+            choice = input("Please select a valid option:")
+        else:
+            choice = int(choice)-1
+            break
     write_status(choice)
     options[choice][2]()
 
