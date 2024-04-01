@@ -56,7 +56,7 @@ fi
 
 read -rp "Do you want to change all the passwords? (y/n): " password
 if [ "$password" == 'y' ]; then 
-    sudo bash "$SCRIPT_DIR/passwords.sh"
+    sudo bash "$SCRIPT_DIR/change_passwords.sh"
 fi
 
 echo "Unauthorized users removed."

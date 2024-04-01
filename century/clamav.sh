@@ -1,9 +1,9 @@
 #!/bin/bash
 
-# Update database 
+# Update database
 sudo apt update
 
-# Install ClamAV 
+# Install ClamAV
 if command -v clamscan &> /dev/null; then
     read -rp "Would you like to reinstall ClamAV? (y/n):" reinstall
     if [ "$reinstall" == "y" ]; then
@@ -20,9 +20,9 @@ if ! command -v clamscan &> /dev/null; then
     fi
 fi
 
-# Update virus database 
-sudo freshclam
+# Update virus database
+sudo freshclam && echo -e "\e[92mSuccessfully updated ClamAV database\e[0m" | tee -a logging/logging.txt || echo -e "\e[91mFailed to update ClamAV database\e[0m" | tee -a logging/logging.txt
 
-# Check entire system for viruses 
+# Check entire system for viruses
 sudo clamscan -i -r --remove=yes && echo -e "\e[92mSuccessfully ran ClamAV" | tee -a logging/logging.txt || echo -e "\e[91mFailed to run ClamAV\e[0m" | tee -a logging/logging.txt
 # Done
