@@ -33,7 +33,7 @@ f_banner()
 
 with open('completed_funcs', 'r') as completed_funcs:
     stat=completed_funcs.readlines()
-    
+
 options=[
     [1, "Remove Hacking Tools", lambda: os.system("bash remove_hacking_tools.sh"), stat[0]],
     [2, "Setup Firewall", lambda: os.system("bash firewall.sh"), stat[1]],
@@ -62,14 +62,14 @@ def print_menu():
             print(f"{option[0]} : {option[1]} : {Fore.GREEN}{status}{Style.RESET_ALL}")
         else:
             print(f"{option[0]} : {option[1]} : {Fore.RED}{status}{Style.RESET_ALL}")
-            
+
 def write_status(num):
     stat[num] = "DONE\n"
     options[num][3]="DONE\n"
 
     with open("completed_funcs", "w") as f:
         completed_funcs.writelines(stat)
-    
+
 def main():
     print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
     print(f"{Fore.YELLOW}[+]{Style.RESET_ALL} SELECT THE DESIRED OPTION")
