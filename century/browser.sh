@@ -23,7 +23,7 @@ Pin-Priority: 1001
         ' | sudo tee /etc/apt/preferences.d/mozilla-firefox
         
         # Set unattended-upgrades configuration for Mozilla Firefox
-        echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";' | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
+        echo "Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";" | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
         
         # Install Firefox
         sudo apt install firefox
@@ -48,7 +48,7 @@ Pin-Priority: 1001
             ' | sudo tee /etc/apt/preferences.d/mozilla-firefox
             
             # Set unattended-upgrades configuration for Mozilla Firefox
-            echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";' | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
+            echo "Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:${distro_codename}";" | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox
             
             # Install Firefox
             sudo apt install firefox
