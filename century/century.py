@@ -2,6 +2,8 @@ import os
 import subprocess
 from colorama import Fore, Style
 
+# ! fix this script
+
 # ? These dont work don't know why and how to fix it
 # from stdfunc import * 
 # import sanity
@@ -13,8 +15,8 @@ from colorama import Fore, Style
 ############################################################################################################
 
 def f_banner():
-    
-    print(f"{Fore.RED} $$$$$$\  $$$$$$$$\ $$\   $$\ $$$$$$$$\ $$\   $$\ $$$$$$$\ $$\     $$\\"
+    print("")
+    print(f"\n{Fore.RED} $$$$$$\  $$$$$$$$\ $$\   $$\ $$$$$$$$\ $$\   $$\ $$$$$$$\ $$\     $$\\"
     f"\n$$  __$$\ $$  _____|$$$\  $$ |\__$$  __|$$ |  $$ |$$  __$$\\\\$$\   $$  |"
     f"\n$$ /  \__|$$ |      $$$$\ $$ |   $$ |   $$ |  $$ |$$ |  $$ |\$$\ $$  /"
     f"\n$$ |      $$$$$\    $$ $$\$$ |   $$ |   $$ |  $$ |$$$$$$$  | \$$$$  /"
@@ -69,11 +71,12 @@ def write_status(num):
         completed_funcs.writelines(stat)
     
 def main():
-    print("")
-    print("##############################################")
+    print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
+    print(f"{Fore.YELLOW}[+]{Style.RESET_ALL} SELECT THE DESIRED OPTION")
+    print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
     print("")
     print_menu()
-    choice= input("Please select an option:")
+    choice= input("")
     while True:
         if choice.isnumeric():
             choice = int(choice)
