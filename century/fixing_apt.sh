@@ -25,17 +25,42 @@ url="https://packages.ubuntu.com/search?keywords=apt"
 # Add repositories
 add_repo() {
     echo "Adding repositories..."
-    sudo add-apt-repository main && echo -e "${green}Added main repository${reset}" | tee -a logging/logging.txt || echo -e "${red}Failed to add main repository${reset}" | tee -a logging/logging.txt
-    sudo add-apt-repository universe && echo -e "${green}Added universe repository${reset}" | tee -a logging/logging.txt || echo -e "${red}Failed to add universe repository${reset}" | tee -a logging/logging.txt
-    sudo add-apt-repository restricted && echo -e "${green}Added restricted repository${reset}" | tee -a logging/logging.txt || echo -e "${red}Failed to add restricted repository${reset}" | tee -a logging/logging.txt
-    sudo add-apt-repository multiverse && echo -e "${green}Added multiverse repository${reset}" | tee -a logging/logging.txt || echo -e "${red}Failed to add multiverse repository${reset}" | tee -a logging/logging.txt
+    if sudo add-apt-repository main
+    then
+        echo -e "${green}Added main repository${reset}" | tee -a logging/logging.txt
+    else
+        echo -e "${red}Failed to add main repository${reset}" | tee -a logging/logging.txt
+    fi
+    if sudo add-apt-repository universe
+    then
+        echo -e "${green}Added universe repository${reset}" | tee -a logging/logging.txt
+    else
+        echo -e "${red}Failed to add universe repository${reset}" | tee -a logging/logging.txt
+    fi
+    if sudo add-apt-repository multiverse
+    then
+        echo -e "${green}Added multiverse repository${reset}" | tee -a logging/logging.txt
+    else
+        echo -e "${red}Failed to add multiverse repository${reset}" | tee -a logging/logging.txt
+    fi
+    if sudo add-apt-repository restricted
+    then
+        echo -e "${green}Added restricted repository${reset}" | tee -a logging/logging.txt
+    else
+        echo -e "${red}Failed to add restricted repository${reset}" | tee -a logging/logging.txt
+    fi
 }
 
 ####################################################################################################
 
 # Clear package cache
 clear_package_cache() {
-    sudo apt clean && echo -e "${green}Cleared package cache${reset}" | tee -a logging/logging.txt || echo -e "${red}Failed to clear package cache${reset}" | tee -a logging/logging.txt
+    if sudo apt clean
+    then
+        echo -e "${green}Cleared package cache${reset}" | tee -a logging/logging.txt
+    else
+        echo -e "${red}Failed to clear package cache${reset}" | tee -a logging/logging.txt
+    fi
 }
 
 ####################################################################################################
@@ -43,7 +68,12 @@ clear_package_cache() {
 # Replace sources.list
 replace_sources_list() {
     echo "Replacing sources.list..."
-    sudo cp $hardened $sources_list && echo -e "${green}Replaced sources.list${reset}" | tee -a logging/logging.txt || echo -e "${red}Failed to replace sources.list${reset}" | tee -a logging/logging.txts
+    if sudo cp $hardened $sources_list
+    then
+        echo -e "${green}Replaced sources.list${reset}" | tee -a logging/logging.txt
+    else
+        echo -e "${red}Failed to replace sources.list${reset}" | tee -a logging/logging.txt
+    fi
 }
 
 ####################################################################################################
@@ -74,9 +104,24 @@ check_repository_configuration() {
 ####################################################################################################
 
 fix_apt_commands() {
-    sudo apt update --fix-missing --fix-dependencies --fix-broken && echo -e "${green}Ran --fix-missing apt command${reset}" | tee -a logging/logging.txt || echo -e "${red}Failed to run --fix-missing apt command${reset}" | tee -a logging/logging.txt
-    sudo dpkg --configure -a && echo -e "${green}Ran dpkg --configure -a${reset}" | tee -a logging/logging.txt || echo -e "${red}Failed to run dpkg --configure -a${reset}" | tee -a logging/logging.txt
-    sudo apt-get install -f && echo -e "${green}Ran apt-get install -f${reset}" | tee -a logging/logging.txt || echo -e "${red}Failed to run apt-get install -f${reset}" | tee -a logging/logging.txt
+    if sudo apt update --fix-missing --fix-dependencies --fix-broken
+    then
+        echo -e "${green}Ran --fix-missing apt command${reset}" | tee -a logging/logging.txt
+    else
+        echo -e "${red}Failed to run --fix-missing apt command${reset}" | tee -a logging/logging.txt
+    fi
+    if sudo dpkg --configure -a
+    then
+        echo -e "${green}Ran dpkg --configure -a${reset}" | tee -a logging/logging.txt
+    else
+        echo -e "${red}Failed to run dpkg --configure -a${reset}" | tee -a logging/logging.txt
+    fi
+    if sudo apt-get install -f
+    then
+        echo -e "${green}Ran apt-get install -f${reset}" | tee -a logging/logging.txt
+    else
+        echo -e "${red}Failed to run apt-get install -f${reset}" | tee -a logging/logging.txt
+    fi
 }
 
 ####################################################################################################
@@ -102,7 +147,12 @@ main() {
         case $choice in
             
             1)
-                sudo apt update && success || failed
+                if sudo apt update
+                then
+                    success
+                else
+                    failed
+                fi
             ;;
             2)
                 add_repo
