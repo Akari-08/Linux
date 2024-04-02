@@ -94,8 +94,7 @@ main() {
         echo "4. Clear package cache"
         echo "5. Check repository configuration"
         echo "6. Fix apt commands"
-        echo "7. Try updating again"
-        echo "8. Exit"
+        echo "7. Exit"
         echo
         
         read choice
@@ -121,9 +120,6 @@ main() {
                 fix_apt_commands
             ;;
             7)
-                sudo apt update && success || failed
-            ;;
-            8)
                 exit 0
             ;;
             *)

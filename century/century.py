@@ -31,9 +31,9 @@ def f_banner():
 os.system("clear")
 f_banner()
 
-completed_funcs=open("completed_funcs", "r") 
-stat=completed_funcs.readlines()
-
+with open('completed_funcs', 'r') as completed_funcs:
+    stat=completed_funcs.readlines()
+    
 options=[
     [1, "Remove Hacking Tools", lambda: os.system("bash remove_hacking_tools.sh"), stat[0]],
     [2, "Setup Firewall", lambda: os.system("bash firewall.sh"), stat[1]],
