@@ -81,8 +81,7 @@ def main():
         if choice.isnumeric():
             choice = int(choice)
             break
-        else:
-            choice = input("Please select a valid option:")
+        choice = input("Please select a valid option:")
     print(choice, options[-1][0])
     while True:
         if int(choice) > int(options[-1][0]):
