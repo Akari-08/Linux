@@ -2,7 +2,7 @@ import os
 import subprocess
 from colorama import Fore, Style
 
-# These dont work don't know why and how to fix it
+# ? These dont work don't know why and how to fix it
 # from stdfunc import * 
 # import sanity
 
@@ -10,19 +10,27 @@ from colorama import Fore, Style
 # TODO make the script wertie the completed funcs instead of this script
 # TODO fix the options for the scripts available
 
+############################################################################################################
 
-print(f"")
-print(f"{Fore.RED} $$$$$$\  $$$$$$$$\ $$\   $$\ $$$$$$$$\ $$\   $$\ $$$$$$$\ $$\     $$\\")
-print(f"$$  __$$\ $$  _____|$$$\  $$ |\__$$  __|$$ |  $$ |$$  __$$\\\\$$\   $$  |")
-print(f"$$ /  \__|$$ |      $$$$\ $$ |   $$ |   $$ |  $$ |$$ |  $$ |\$$\ $$  /")
-print(f"$$ |      $$$$$\    $$ $$\$$ |   $$ |   $$ |  $$ |$$$$$$$  | \$$$$  /")
-print(f"$$ |      $$  __|   $$ \$$$$ |   $$ |   $$ |  $$ |$$  __$$<   \$$  /")
-print(f"$$ |  $$\ $$ |      $$ |\$$$ |   $$ |   $$ |  $$ |$$ |  $$ |   $$ |")
-print(f"\$$$$$$  |$$$$$$$$\ $$ | \$$ |   $$ |   \$$$$$$  |$$ |  $$ |   $$ |")
-print(f"\______/ \________|\__|  \__|   \__|    \______/ \__|  \__|   \__|{Fore.WHITE}")
+def f_banner():
+    
+    print(f"{Fore.RED} $$$$$$\  $$$$$$$$\ $$\   $$\ $$$$$$$$\ $$\   $$\ $$$$$$$\ $$\     $$\\"
+    f"\n$$  __$$\ $$  _____|$$$\  $$ |\__$$  __|$$ |  $$ |$$  __$$\\\\$$\   $$  |"
+    f"\n$$ /  \__|$$ |      $$$$\ $$ |   $$ |   $$ |  $$ |$$ |  $$ |\$$\ $$  /"
+    f"\n$$ |      $$$$$\    $$ $$\$$ |   $$ |   $$ |  $$ |$$$$$$$  | \$$$$  /"
+    f"\n$$ |      $$  __|   $$ \$$$$ |   $$ |   $$ |  $$ |$$  __$$<   \$$  /"
+    f"\n$$ |  $$\ $$ |      $$ |\$$$ |   $$ |   $$ |  $$ |$$ |  $$ |   $$ |"
+    f"\n\$$$$$$  |$$$$$$$$\ $$ | \$$ |   $$ |   \$$$$$$  |$$ |  $$ |   $$ |"
+    f"\n\______/ \________|\__|  \__|   \__|    \______/ \__|  \__|   \__|{Fore.WHITE}"
+    "\n\nFor Ubuntu Server 22.04 LTS\nDeveloped By Ahmad Abrar\n")
 
-f=open("completed_funcs", "r") 
-stat=f.readlines()
+############################################################################################################
+
+os.system("clear")
+f_banner()
+
+completed_funcs=open("completed_funcs", "r") 
+stat=completed_funcs.readlines()
 
 options=[
     [1, "Remove Hacking Tools", lambda: os.system("bash remove_hacking_tools.sh"), stat[0]],
@@ -58,7 +66,7 @@ def write_status(num):
     options[num][3]="DONE\n"
 
     with open("completed_funcs", "w") as f:
-        f.writelines(stat)
+        completed_funcs.writelines(stat)
     
 def main():
     print("")
