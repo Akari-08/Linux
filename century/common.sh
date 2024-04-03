@@ -48,6 +48,12 @@ bright_magenta_background="\e[105m"
 bright_cyan_background="\e[106m"
 bright_white_background="\e[107m"
 
+# Blink code
+blink="\e[5m"
+
+# Dim code
+dim="\e[2m"
+
 # Reset code
 reset="\e[0m"
 

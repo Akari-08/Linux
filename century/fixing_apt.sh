@@ -13,6 +13,8 @@ fi
 # Initialze colours and reset
 green="\e[92m"
 red="\e[91m"
+blue="\e[94m"
+white="\e[37m"
 reset="\e[0m"
 
 # Location of source files for apt
@@ -95,8 +97,10 @@ success() {
 # Function to check repository configuration
 check_repository_configuration() {
     if [ -e "$sources_list" ] && grep -q '^deb ' "$sources_list"; then
+        echo -e "${green}Repository configuration seems correct${reset}" | tee -a logging/logging.txt
         return 0  # Repository configuration seems correct
     else
+        echo -e "${red}Repository configuration is missing or incorrect${reset}" | tee -a logging/logging.txt
         return 1  # Repository configuration is missing or incorrect
     fi
 }
@@ -126,11 +130,27 @@ fix_apt_commands() {
 
 ####################################################################################################
 
+cat_sources_list() {
+    echo -e "${blue}####################################################################################################${reset}"
+    while IFS= read -r line; do
+        if [[ $line =~ ^\ *# ]]; then
+            echo -e "\e[38;5;245m$line${reset}"
+        else
+            echo "$line"
+        fi
+    done < "$sources_list"
+    echo -e "${blue}####################################################################################################${reset}"
+}
+
+####################################################################################################
+
+clear
+
 main() {
     while true; do
         echo
         echo -e "\e[34m---------------------------------------------------------------------------------------------------------\e[00m"
-        echo -e "\e[93m[+]\e[00m SELECT THE DESIRED OPTION"
+        echo -e "\e[93m[+]\e[00m fixing_apt.sh - SELECT THE DESIRED OPTION"
         echo -e "\e[34m---------------------------------------------------------------------------------------------------------\e[00m"
         echo ""
         echo "1. Update apt"
@@ -139,10 +159,13 @@ main() {
         echo "4. Clear package cache"
         echo "5. Check repository configuration"
         echo "6. Fix apt commands"
-        echo "7. Exit"
+        echo "7. Cat sources.list"
+        echo "8. Exit"
         echo
         
         read choice
+        
+        echo
         
         case $choice in
             
@@ -170,6 +193,9 @@ main() {
                 fix_apt_commands
             ;;
             7)
+                cat_sources_list
+            ;;
+            8)
                 exit 0
             ;;
             *)
