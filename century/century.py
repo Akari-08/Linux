@@ -4,6 +4,8 @@ from colorama import Fore, Style
 
 # Script works just need to add stuff to it
 
+#test
+
 # ? These dont work don't know why and how to fix it
 # from stdfunc import * 
 # import sanity
