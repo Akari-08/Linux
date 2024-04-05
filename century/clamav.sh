@@ -4,6 +4,8 @@ green="\e[92m"
 red="\e[91m"
 reset="\e[0m"
 
+# test 2
+
 # Update database
 sudo apt update
 
