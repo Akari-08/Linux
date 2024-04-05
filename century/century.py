@@ -2,7 +2,7 @@ import os
 import subprocess
 from colorama import Fore, Style
 
-# ! fix this script
+# Script works just need to add stuff to it
 
 # ? These dont work don't know why and how to fix it
 # from stdfunc import * 
