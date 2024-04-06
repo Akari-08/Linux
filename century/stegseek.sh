@@ -31,7 +31,7 @@ make
 sudo make install
 
 echo "Stegseek has been installed successfully."
-echo "Successfully installed Stegseek" >> /home/$SUDO_USER/Linux/century/logging/apps.txt
+echo "Successfully installed Stegseek" >> /home/"$SUDO_USER"/Linux/century/logging/apps.txt
 
 separator
 

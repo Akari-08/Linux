@@ -11,7 +11,7 @@ awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | while read -r user;
     sudo delgroup --force "$user"
     
     echo "User $user removed."
-    echo "Removed hidden user: '$user'" >> /home/$SUDO_USER/Linux/century/logging/users.txt
+    echo "Removed hidden user: '$user'" >> /home/"$SUDO_USER"/Linux/century/logging/users.txt
     
     seperator
 done

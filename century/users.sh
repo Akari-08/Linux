@@ -23,7 +23,7 @@ for user in $system_users; do
                 sudo delgroup --force "$user"
                 # sudo rm -r /home/$user   
                 echo "User '$user' removed."
-                echo "Removed user: '$user'" >> /home/$SUDO_USER/Linux/century/logging/users.txt
+                echo "Removed user: '$user'" >> /home/"$SUDO_USER"/Linux/century/logging/users.txt
                 seperator 
                 ;;
             * )
