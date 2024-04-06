@@ -36,24 +36,24 @@ with open('completed_funcs', 'r') as completed_funcs:
     stat=completed_funcs.readlines()
 
 options=[
-    [1, "Remove Hacking Tools", lambda: os.system("bash remove_hacking_tools.sh"), stat[0]],
-    [2, "Setup Firewall", lambda: os.system("bash firewall.sh"), stat[1]],
-    [3, "Manage Users", lambda: os.system("python3 manage_users.py"), stat[2]],
-    [4, "Check Sudoers", lambda: os.system("bash check_sudoers.sh"), stat[3]],
-    [5, "Check groups", lambda: os.system("bash check_groups.sh"), stat[4]],
-    [6, "Set Password Policy", lambda: os.system("bash password_policy.sh"), stat[5]],
-    [7, "Change Passwords", lambda: os.system("bash change_passwords.sh"), stat[6]],
-    [8, "Harden Cron", lambda: os.system("bash cron_hardening.sh"), stat[7]],
-    [9, "Configure Updates Policies", lambda: os.system("bash update_policy.sh"), stat[8]],
-    [10, "Updates OS", lambda: os.system("bash update_os.sh"), stat[9]],
-    [11, "Set proper permissions on system files", lambda: os.system("bash sys_file_perms.sh"), stat[10]],
-    [12, "Configure Sudoers file", lambda: os.system("bash update_os.sh"), stat[11]],
-    [13, "Check Services", lambda: os.system("bash check_services.sh"), stat[12]],
-    [14, "Nmap Self Scan", lambda: os.system("bash self_scan.sh"), stat[13]],
-    [15, "Find bad files", lambda: os.system("bash find_files.sh"), stat[14]],
-    [16, "Harden PAM", lambda: os.system("bash PAM_hardening.sh"), stat[15]],
-    [17, "Harden SSHD", lambda: os.system("bash sshd_hardening.sh"), stat[16]],
-    [18, "Harden /etc/sysctl.conf", lambda: os.system("bash sysctl_hardening.sh"), stat[17]]
+    [1, "Remove Hacking Tools", lambda: os.system("bash /home/$SUDO_USER/Linux/century/remove_hacking_tools.sh"), stat[0]],
+    [2, "Setup Firewall", lambda: os.system("bash /home/$SUDO_USER/Linux/century/firewall.sh"), stat[1]],
+    [3, "Manage Users", lambda: os.system("python3 /home/$SUDO_USER/Linux/century/manage_users.py"), stat[2]],
+    [4, "Check Sudoers", lambda: os.system("bash /home/$SUDO_USER/Linux/century/check_sudoers.sh"), stat[3]],
+    [5, "Check groups", lambda: os.system("bash /home/$SUDO_USER/Linux/century/check_groups.sh"), stat[4]],
+    [6, "Set Password Policy", lambda: os.system("bash /home/$SUDO_USER/Linux/century/password_policy.sh"), stat[5]],
+    [7, "Change Passwords", lambda: os.system("bash /home/$SUDO_USER/Linux/century/change_passwords.sh"), stat[6]],
+    [8, "Harden Cron", lambda: os.system("bash /home/$SUDO_USER/Linux/century/cron_hardening.sh"), stat[7]],
+    [9, "Configure Updates Policies", lambda: os.system("bash /home/$SUDO_USER/Linux/century/update_policy.sh"), stat[8]],
+    [10, "Updates OS", lambda: os.system("bash /home/$SUDO_USER/Linux/century/update_os.sh"), stat[9]],
+    [11, "Set proper permissions on system files", lambda: os.system("bash /home/$SUDO_USER/Linux/century/sys_file_perms.sh"), stat[10]],
+    [12, "Configure Sudoers file", lambda: os.system("bash /home/$SUDO_USER/Linux/century/update_os.sh"), stat[11]],
+    [13, "Check Services", lambda: os.system("bash /home/$SUDO_USER/Linux/century/check_services.sh"), stat[12]],
+    [14, "Nmap Self Scan", lambda: os.system("bash /home/$SUDO_USER/Linux/century/self_scan.sh"), stat[13]],
+    [15, "Find bad files", lambda: os.system("bash /home/$SUDO_USER/Linux/century/find_files.sh"), stat[14]],
+    [16, "Harden PAM", lambda: os.system("bash /home/$SUDO_USER/Linux/century/PAM_hardening.sh"), stat[15]],
+    [17, "Harden SSHD", lambda: os.system("bash /home/$SUDO_USER/Linux/century/sshd_hardening.sh"), stat[16]],
+    [18, "Harden /etc/sysctl.conf", lambda: os.system("bash /home/$SUDO_USER/Linux/century/sysctl_hardening.sh"), stat[17]]
 ]
 
 def print_menu():

@@ -30,27 +30,27 @@ add_repo() {
     echo "Adding repositories..."
     if sudo add-apt-repository main
     then
-        echo -e "${green}Added main repository${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Added main repository${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     else
-        echo -e "${red}Failed to add main repository${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Failed to add main repository${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     fi
     if sudo add-apt-repository universe
     then
-        echo -e "${green}Added universe repository${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Added universe repository${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     else
-        echo -e "${red}Failed to add universe repository${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Failed to add universe repository${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     fi
     if sudo add-apt-repository multiverse
     then
-        echo -e "${green}Added multiverse repository${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Added multiverse repository${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     else
-        echo -e "${red}Failed to add multiverse repository${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Failed to add multiverse repository${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     fi
     if sudo add-apt-repository restricted
     then
-        echo -e "${green}Added restricted repository${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Added restricted repository${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     else
-        echo -e "${red}Failed to add restricted repository${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Failed to add restricted repository${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     fi
 }
 
@@ -60,9 +60,9 @@ add_repo() {
 clear_package_cache() {
     if sudo apt clean
     then
-        echo -e "${green}Cleared package cache${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Cleared package cache${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     else
-        echo -e "${red}Failed to clear package cache${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Failed to clear package cache${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     fi
 }
 
@@ -73,9 +73,9 @@ replace_sources_list() {
     echo "Replacing sources.list..."
     if sudo cp $hardened $sources_list
     then
-        echo -e "${green}Replaced sources.list${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Replaced sources.list${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     else
-        echo -e "${red}Failed to replace sources.list${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Failed to replace sources.list${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     fi
 }
 
@@ -83,13 +83,13 @@ replace_sources_list() {
 
 # If the update fails
 failed() {
-    echo -e "${red}Apt update failed. Fixing...${reset}" | tee -a logging/logging.txt
+    echo -e "${red}Apt update failed. Fixing...${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
 }
 
 # If the update is successful
 success() {
     echo ""
-    echo -e "${green}Apt update successful${reset}" | tee -a logging/logging.txt
+    echo -e "${green}Apt update successful${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     exit 0
 }
 
@@ -98,10 +98,10 @@ success() {
 # Function to check repository configuration
 check_repository_configuration() {
     if [ -e "$sources_list" ] && grep -q '^deb ' "$sources_list"; then
-        echo -e "${green}Repository configuration seems correct${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Repository configuration seems correct${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
         return 0  # Repository configuration seems correct
     else
-        echo -e "${red}Repository configuration is missing or incorrect${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Repository configuration is missing or incorrect${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
         return 1  # Repository configuration is missing or incorrect
     fi
 }
@@ -111,21 +111,21 @@ check_repository_configuration() {
 fix_apt_commands() {
     if sudo apt update --fix-missing --fix-dependencies --fix-broken
     then
-        echo -e "${green}Ran --fix-missing apt command${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Ran --fix-missing apt command${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     else
-        echo -e "${red}Failed to run --fix-missing apt command${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Failed to run --fix-missing apt command${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     fi
     if sudo dpkg --configure -a
     then
-        echo -e "${green}Ran dpkg --configure -a${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Ran dpkg --configure -a${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     else
-        echo -e "${red}Failed to run dpkg --configure -a${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Failed to run dpkg --configure -a${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     fi
     if sudo apt-get install -f
     then
-        echo -e "${green}Ran apt-get install -f${reset}" | tee -a logging/logging.txt
+        echo -e "${green}Ran apt-get install -f${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     else
-        echo -e "${red}Failed to run apt-get install -f${reset}" | tee -a logging/logging.txt
+        echo -e "${red}Failed to run apt-get install -f${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
     fi
 }
 
@@ -149,9 +149,9 @@ copy_sources_list() {
     if [ ! -f "$copy_sources_list" ]; then
         echo "Copying..."
         if sudo cp "$sources_list" "$copy_sources_list"; then
-            echo -e "${green}Copied sources.list${reset}" | tee -a logging/logging.txt
+            echo -e "${green}Copied sources.list${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
         else
-            echo -e "${red}Failed to copy sources.list${reset}" | tee -a logging/logging.txt
+            echo -e "${red}Failed to copy sources.list${reset}" | tee -a /home/$SUDO_USER/Linux/century/logging/logging.txt
             return 1  # Indicate failure by returning a non-zero exit code
         fi
     fi

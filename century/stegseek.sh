@@ -1,8 +1,9 @@
 #!/bin/bash
+source common.sh
 
 # Navigate to your home directory
-# ! test this part
-cd $primary_directory
+# TODO test this part
+cd /home/$SUDO_USER
 
 # Install necessary dependencies
 sudo apt-get update
@@ -29,8 +30,8 @@ make
 # Install stegseek
 sudo make install
 
-echo "Stegseek has been installed successfully." 
-echo "Successfully installed Stegseek" >> logging/apps.txt 
+echo "Stegseek has been installed successfully."
+echo "Successfully installed Stegseek" >> /home/$SUDO_USER/Linux/century/logging/apps.txt
 
 separator
 
