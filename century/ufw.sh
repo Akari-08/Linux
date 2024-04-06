@@ -110,7 +110,7 @@ echo "Updated firewall status:"
 sudo ufw status verbose
 
 # Backup current configuration
-sudo cp /etc/ufw/user.rules $primary_directory/century/copies/user.rules.bak
+sudo cp /etc/ufw/user.rules "$primary_directory"/century/copies/user.rules.bak
 
 
 read -rp "Would you like to edit the /etc/ufw/sysctl.conf? (y/n): " edit_ufw_sysctl

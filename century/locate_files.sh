@@ -21,7 +21,7 @@ if ! command -v locate &> /dev/null; then
 fi
 
 # Navigate to the home directory and create a "files" directory
-cd $HOME
+cd "$HOME"
 mkdir -p ~/files
 cd ~/files
 

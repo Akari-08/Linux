@@ -1,5 +1,10 @@
 #!/bin/bash
 
+if [ "$(id -u)" -ne 0 ]; then
+    echo "This script must be run as root. Please run it with sudo." >&2
+    exit 1
+fi
+
 # Function to display error messages
 error() {
     echo "Error: $1" >&2

@@ -1,13 +1,13 @@
 #!/bin/bash
 
 # Check if running with root privileges
-if [ "$EUID" -eq 0 ]; then
-    echo "Running as root. Exiting..."
+if [ "$(id -u)" -ne 0 ]; then
+    echo "This script must be run as root. Please run it with sudo." >&2
     exit 1
 fi
 
 # Navigate to your home directory
-cd $HOME
+cd /home/"$SUDO_USER"
 # clone the github files
 sudo git clone https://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@github.com/Rohan-Bhargava/Technological-Pizza
 # Navigate into the script directory

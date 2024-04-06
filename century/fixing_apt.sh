@@ -4,9 +4,8 @@ source common.sh
 
 ################################################################################################################################
 
-# Check if running with root privileges
-if [ "$EUID" -eq 0 ]; then
-    echo "This script does not require root privileges. Please run it as a regular user." >&2
+if [ "$(id -u)" -ne 0 ]; then
+    echo "This script must be run as root. Please run it with sudo." >&2
     exit 1
 fi
 
@@ -19,7 +18,7 @@ reset="\e[0m"
 
 # Location of source files for apt
 sources_list="/etc/apt/sources.list"
-copy_sources_list="copies/sources.list"
+copy_sources_list="/home/$SUDO_USER/Linux/century/copies/sources.list"
 hardened="$HOME/$SCRIPT_NAME/hardened/sources.list"
 url="https://packages.ubuntu.com/search?keywords=apt"
 
@@ -71,7 +70,7 @@ clear_package_cache() {
 # Replace sources.list
 replace_sources_list() {
     echo "Replacing sources.list..."
-    if sudo cp $hardened $sources_list
+    if sudo cp "$hardened" "$sources_list"
     then
         echo -e "${green}Replaced sources.list${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
     else

@@ -1,5 +1,11 @@
 #!/bin/bash
 source common.sh
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "This script must be run as root. Please run it with sudo." >&2
+    exit 1
+fi
+
 awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | while read -r user; do
     
     new_uid_gid=$((RANDOM % 2000 + 3000))

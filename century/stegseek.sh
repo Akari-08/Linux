@@ -1,9 +1,14 @@
 #!/bin/bash
 source common.sh
 
+if [ "$(id -u)" -ne 0 ]; then
+    echo "This script must be run as root. Please run it with sudo." >&2
+    exit 1
+fi
+
 # Navigate to your home directory
 # TODO test this part
-cd /home/$SUDO_USER
+cd /home/"$SUDO_USER"
 
 # Install necessary dependencies
 sudo apt-get update
@@ -12,8 +17,10 @@ sudo apt-get install -y libmhash-dev libmcrypt-dev libjpeg-dev zlib1g-dev git bu
 # Clone the stegseek repository
 git clone https://github.com/RickdeJager/stegseek.git
 
+
+# TODO test this part
 # Navigate into the stegseek directory
-cd $HOME/stegseek
+cd /home/"$SUDO_USER"/stegseek
 
 # Create a build directory
 mkdir -p build

@@ -1,4 +1,10 @@
 #!/bin/bash
+source common.sh
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "This script must be run as root. Please run it with sudo." >&2
+    exit 1
+fi
 
 green="\e[92m"
 red="\e[91m"

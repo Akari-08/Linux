@@ -85,12 +85,12 @@ function YN_prompt()
 }
 
 function toggle_service() {
-    if [ "$(systemctl is-enabled $1)" == "enabled" ]; then
+    if [ "$(systemctl is-enabled "$1")" == "enabled" ]; then
         echo "Disabling $1..."
-        systemctl disable $1.service
+        systemctl disable "$1".service
     else
         echo "Enabling $1..."
-        systemctl enable $1.service
+        systemctl enable "$1".service
     fi
 }
 
