@@ -19,6 +19,7 @@ reset="\e[0m"
 
 # Location of source files for apt
 sources_list="/etc/apt/sources.list"
+copy_sources_list="copies/sources.list"
 hardened="$HOME/$SCRIPT_NAME/hardened/sources.list"
 url="https://packages.ubuntu.com/search?keywords=apt"
 
@@ -144,7 +145,22 @@ cat_sources_list() {
 
 ####################################################################################################
 
+copy_sources_list() {
+    if [ ! -f "$copy_sources_list" ]; then
+        echo "Copying..."
+        if sudo cp "$sources_list" "$copy_sources_list"; then
+            echo -e "${green}Copied sources.list${reset}" | tee -a logging/logging.txt
+        else
+            echo -e "${red}Failed to copy sources.list${reset}" | tee -a logging/logging.txt
+            return 1  # Indicate failure by returning a non-zero exit code
+        fi
+    fi
+}
+
+####################################################################################################
+
 clear
+copy_sources_list
 
 main() {
     while true; do
