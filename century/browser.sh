@@ -8,7 +8,7 @@ read -p "Choose a browser (f = Firefox, g = Google Chrome): " browser
 
 if [ "$browser" == "f" ]; then
     # Check if Firefox Snap is installed
-    if [ -n "$(snap list firefox --color=never 2>/dev/null | grep firefox)" ]; then
+    if [ -n "$(snap list firefox --color=never 2>/dev/null | grep -q firefox)" ]; then
         # Remove Firefox Snap
         sudo snap remove firefox
         
