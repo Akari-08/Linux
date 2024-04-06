@@ -14,7 +14,7 @@ def copy_10periodic_file():
         command = ["sudo", "cp", apt_periodic_file, copy_apt_periodic_file]
 
         # Execute the command
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8')
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', check=True)
 
         # Check the return code to determine if the command succeeded or failed
         if result.returncode == 0:

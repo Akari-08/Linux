@@ -11,7 +11,7 @@ save_files() {
 display_file_count() {
     local file_name=$1
     echo "Number of files in $file_name:"
-    cat "$file_name" | wc -l
+    < "$file_name"  wc -l
 }
 
 # Update the package list and install necessary packages
