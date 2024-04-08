@@ -69,6 +69,8 @@ def write_status(num):
         completed_funcs.writelines(stat)
 
 def main():
+    print("")
+    print("")
     print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
     print(f"{Fore.YELLOW}[+]{Style.RESET_ALL} SELECT THE DESIRED OPTION")
     print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
