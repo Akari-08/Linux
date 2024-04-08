@@ -35,7 +35,7 @@ with open('completed_funcs', 'r') as completed_funcs:
 options=[
     [1, "Remove Hacking Tools", lambda: os.system(f"bash /home/{user}/Linux/century/remove_hacking_tools.sh"), stat[0]],
     [2, "Setup Firewall", lambda: os.system(f"bash /home/{user}/Linux/century/ufw.sh"), stat[1]],
-    [3, "Manage Users", lambda: os.system(f"python3 /home/{user}/Linux/century/users.py"), stat[2]],
+    [3, "Manage Users", lambda: os.system(f"bash /home/{user}/Linux/century/users.py"), stat[2]],
     [4, "Check Sudoers", lambda: os.system(f"bash /home/{user}/Linux/century/sudoers.sh"), stat[3]],
     [5, "Rohans Script", lambda: os.system(f"bash /home/{user}/Linux/century/rohans_script.sh"), stat[4]],
     [6, "Set Password Policy", lambda: os.system(f"bash /home/{user}/Linux/century/password_policy.sh"), stat[5]],
