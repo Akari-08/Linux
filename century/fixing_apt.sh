@@ -2,6 +2,8 @@
 source common.sh
 # THIS ONLY WORKS FOR UBUNTU 22.04 (I think since it uses jammy)
 
+# TODO double check and fix the sudo stuff
+
 ################################################################################################################################
 
 if [ "$(id -u)" -ne 0 ]; then
