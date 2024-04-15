@@ -20,11 +20,11 @@ def copy_10periodic_file():
         if result.returncode == 0:
             print("\033[92mCopied 10periodic file\033[0m")
             with open("logging/logging.txt", "a") as log_file:
-                log_file.write("Copied 10periodic file\n")
+                log_file.write("\033[92mCopied 10periodic file\033[0m\n")
         else:
             print("\033[91mFailed to copy 10periodic file\033[0m")
             with open("logging/logging.txt", "a") as log_file:
-                log_file.write("Failed to copy 10periodic file\n")
+                log_file.write("\033[91mFailed to copy 10periodic file\033[0m\n")
             return 1  # Indicate failure by returning a non-zero exit code
 
 copy_10periodic_file()

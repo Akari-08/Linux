@@ -7,14 +7,14 @@ from colorama import Fore, Style
 # import sanity
 
 # TODO add "SUCCESSFUL" "FAILED" "DONE SUCCESFULLY" AND "NOT TRIED"
-# TODO make the script wertie the completed funcs instead of this script
+# TODO make the script write the completed funcs instead of this script
+# * UFW.sh should change the status of the script to "DONE" in the completed_funcs file not this file
 # TODO fix the options for the scripts available
 # TODO fix the user path thingamajjiger
 
 ############################################################################################################
 
 def f_banner():
-
     print(f"{Fore.BLUE}")
     print(" ██████╗███████╗███╗   ██╗████████╗██╗   ██╗██████╗ ██╗   ██╗")
     print("██╔════╝██╔════╝████╗  ██║╚══██╔══╝██║   ██║██╔══██╗╚██╗ ██╔╝")
@@ -25,6 +25,7 @@ def f_banner():
     print("\n\nAutomated Hardening Script for Linux Servers\nFor Ubuntu Server 22.04 LTS\nDeveloped By Ahmad Abrar\n")
 
 ############################################################################################################
+
 user = os.getenv('SUDO_USER') or os.getenv('USER')
 os.system("clear")
 f_banner()
