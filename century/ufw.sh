@@ -6,8 +6,6 @@
 # 3 - add/remove things (ports,ip addresses, settings, logging) -- based off of critical services
 # 4 - status
 
-
-
 # TODO dont do it if you dont need it
 # TODO add "SUCCESSFUL" "FAILED" "DONE SUCCESFULLY" AND "NOT TRIED" and its based off of results not attempts
 
@@ -58,24 +56,24 @@ reinstall() {
         if [ "$reinstall" == "y" ]; then
             color_echo "$blue" "Updating..."
             if sudo apt update; then 
-                color_echo "$green" "Successfully updated" | tee -a ~/Linux/century/logging/apps.txt
+                color_echo "$green" "Successfully updated" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
                 color_echo "$blue" "Purging UFW..."
                 if sudo apt purge -y ufw; then
-                    color_echo "$green" "Successfully purged UFW" | tee -a ~/Linux/century/logging/apps.txt
+                    color_echo "$green" "Successfully purged UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
                 else
-                    color_echo "$red" "Failed to purge UFW" | tee -a ~/Linux/century/logging/apps.txt
+                    color_echo "$red" "Failed to purge UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
                     return 1
                 fi
                 color_echo "$blue" "Reinstalling UFW..."
                 if sudo apt install -y ufw
                 then
-                    color_echo "$green" "Successfully reinstalled UFW" | tee -a ~/Linux/century/logging/apps.txt
+                    color_echo "$green" "Successfully reinstalled UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
                 else
-                    color_echo "$red" "Failed to reinstall UFW" | tee -a ~/Linux/century/logging/apps.txt
+                    color_echo "$red" "Failed to reinstall UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
                     return 1
                 fi
             else
-                color_echo "$red" "Failed to update" | tee -a ~/Linux/century/logging/apps.txt
+                color_echo "$red" "Failed to update" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
                 return 1
             fi
         fi
@@ -91,16 +89,17 @@ install() {
     if [ "$install" == "y" ]; then
         color_echo "$blue" "Updating..."
         if sudo apt update; then 
-            color_echo "$green" "Successfully updated" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully updated" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
         else
-            color_echo "$red" "Failed to update" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to update" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
         fi
         color_echo "$blue" "Installing UFW..."
         if sudo apt install -y ufw; then
-            color_echo "$green" "Successfully installed UFW" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully installed UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
         else
-            color_echo "$red" "Failed to install UFW" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to install UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
         fi
+    fi
 }
 
 ####################################################################################################
@@ -109,16 +108,16 @@ disable_enable() {
     if command -v ufw &> /dev/null; then
         color_echo "$blue" "Disabling UFW..."
         if sudo ufw disable; then
-            color_echo "$green" "Successfully disabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully disabled UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
         else
-            color_echo "$red" "Failed to disable UFW" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to disable UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
             return 1
         fi
         color_echo "$blue" "Enabling UFW..."
         if sudo ufw enable; then
-            color_echo "$green" "Successfully enabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully enabled UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
         else
-            color_echo "$red" "Failed to enable UFW" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to enable UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
             return 1
         fi
     else
@@ -132,16 +131,16 @@ traffic() {
     if command -v ufw &> /dev/null; then
         color_echo "$blue" "Denying incoming traffic by default..."
         if sudo ufw default deny incoming; then
-            color_echo "$green" "Successfully denied incoming traffic by default" | tee -a ~/Linux/century/logging/logging.txt
+            color_echo "$green" "Successfully denied incoming traffic by default" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         else
-            color_echo "$red" "Failed to deny incoming traffic by default" | tee -a ~/Linux/century/logging/logging.txt
+            color_echo "$red" "Failed to deny incoming traffic by default" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
             return 1
         fi
         color_echo "$blue" "Allowing outgoing traffic by default..."
         if sudo ufw default allow outgoing; then
-            color_echo "$green" "Successfully allowed outgoing traffic by default" | tee -a ~/Linux/century/logging/logging.txt
+            color_echo "$green" "Successfully allowed outgoing traffic by default" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         else
-            color_echo "$red" "Failed to allow outgoing traffic by default" | tee -a ~/Linux/century/logging/logging.txt
+            color_echo "$red" "Failed to allow outgoing traffic by default" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
             return 1
         fi
     else
@@ -177,9 +176,9 @@ allow_port() {
             read -rp "Enter the port number to ALLOW a custom service: (CTRL+d to quit)" allow_port
             if [[ "$allow_port" =~ ^[0-9]+$ ]]; then
                 if sudo ufw allow "$allow_port"/tcp; then
-                    color_echo "$green" "Allowed port $allow_port" | tee -a ~/Linux/century/logging/logging.txt
+                    color_echo "$green" "Allowed port $allow_port" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
                 else
-                    color_echo "$red" "Failed to allow port $allow_port" | tee -a ~/Linux/century/logging/logging.txt
+                    color_echo "$red" "Failed to allow port $allow_port" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
                     return 1
                 fi
             else
@@ -199,9 +198,9 @@ deny_ports() {
             read -rp "Enter the port number to DENY a custom service: (CTRL+d to quit)" deny_port
             if [[ "$deny_port" =~ ^[0-9]+$ ]]; then
                 if sudo ufw deny "$deny_port"/tcp; then
-                    color_echo "$green" "Denied port $deny_port" | tee -a ~/Linux/century/logging/logging.txt
+                    color_echo "$green" "Denied port $deny_port" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
                 else
-                    color_echo "$red" "Failed to deny port $deny_port" | tee -a ~/Linux/century/logging/logging.txt
+                    color_echo "$red" "Failed to deny port $deny_port" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
                     return 1
                 fi
             else
@@ -219,9 +218,9 @@ reload() {
     color_echo "$blue" "Reloading UFW..."
     if sudo ufw reload
     then 
-        color_echo "$green" "Successfully reloaded UFW" | tee -a ~/Linux/century/logging/logging.txt
+        color_echo "$green" "Successfully reloaded UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
     else
-        color_echo "$red" "Failed to reload UFW" | tee -a ~/Linux/century/logging/logging.txt
+        color_echo "$red" "Failed to reload UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
     fi
 }
 
@@ -232,16 +231,16 @@ logging() {
         color_echo "$blue" "Enabling logging of dropped packets..."
         if sudo ufw logging on
         then
-            color_echo "$green" "Enable logging of dropped packets" | tee -a ~/Linux/century/logging/logging.txt
+            color_echo "$green" "Enable logging of dropped packets" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         else
-            color_echo "$red" "Failed to enable logging of dropped packets" | tee -a ~/Linux/century/logging/logging.txt
+            color_echo "$red" "Failed to enable logging of dropped packets" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         fi
         color_echo "$blue" "Changing UFW logging to HIGH..."
         if sudo ufw logging HIGH
         then
-            color_echo "$green" "Changed UFW logging to HIGH" | tee -a ~/Linux/century/logging/logging.txt
+            color_echo "$green" "Changed UFW logging to HIGH" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         else
-            color_echo "$red" "Failed to enable change UFW logging to HIGH" | tee -a ~/Linux/century/logging/logging.txt
+            color_echo "$red" "Failed to enable change UFW logging to HIGH" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         fi
     else
         echo "UFW is not installed."
@@ -284,6 +283,120 @@ copy_ufw_sysctl() {
 
 ####################################################################################################
 
+automatic() {
+    color_echo "$blue" "Automatically configuring UFW..."
+
+    copy_user_rules
+    copy_ufw_sysctl
+
+    # * Resinstall/Install UFW
+    if command -v ufw &> /dev/null; then
+        color_echo "$blue" "Updating..."
+        if sudo apt update; then 
+            color_echo "$green" "Successfully updated" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$blue" "Purging UFW..."
+            if sudo apt purge -y ufw; then
+                color_echo "$green" "Successfully purged UFW" | tee -a ~/Linux/century/logging/apps.txt
+            else
+                color_echo "$red" "Failed to purge UFW" | tee -a ~/Linux/century/logging/apps.txt
+                return 1
+            fi
+            color_echo "$blue" "Reinstalling UFW..."
+            if sudo apt install -y ufw
+            then
+                color_echo "$green" "Successfully reinstalled UFW" | tee -a ~/Linux/century/logging/apps.txt
+            else
+                color_echo "$red" "Failed to reinstall UFW" | tee -a ~/Linux/century/logging/apps.txt
+                return 1
+            fi
+        else
+            color_echo "$red" "Failed to update" | tee -a ~/Linux/century/logging/apps.txt
+            return 1
+        fi
+    else
+        color_echo "$blue" "Updating..."
+        if sudo apt update; then 
+            color_echo "$green" "Successfully updated" | tee -a ~/Linux/century/logging/apps.txt
+        else
+            color_echo "$red" "Failed to update" | tee -a ~/Linux/century/logging/apps.txt
+        fi
+        color_echo "$blue" "Installing UFW..."
+        if sudo apt install -y ufw; then
+            color_echo "$green" "Successfully installed UFW" | tee -a ~/Linux/century/logging/apps.txt
+        else
+            color_echo "$red" "Failed to install UFW" | tee -a ~/Linux/century/logging/apps.txt
+        fi
+    fi
+
+    # * Disable/Enable UFW
+    color_echo "$blue" "Disabling UFW..."
+    if sudo ufw disable; then
+        color_echo "$green" "Successfully disabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+    else
+        color_echo "$red" "Failed to disable UFW" | tee -a ~/Linux/century/logging/apps.txt
+        return 1
+    fi
+    color_echo "$blue" "Enabling UFW..."
+    if sudo ufw enable; then
+        color_echo "$green" "Successfully enabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+    else
+        color_echo "$red" "Failed to enable UFW" | tee -a ~/Linux/century/logging/apps.txt
+        return 1
+    fi
+
+    # * Deny incoming traffic by default
+    color_echo "$blue" "Denying incoming traffic by default..."
+    if sudo ufw default deny incoming; then
+        color_echo "$green" "Successfully denied incoming traffic by default" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+    else
+        color_echo "$red" "Failed to deny incoming traffic by default" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+        return 1
+    fi
+    color_echo "$blue" "Allowing outgoing traffic by default..."
+    if sudo ufw default allow outgoing; then
+        color_echo "$green" "Successfully allowed outgoing traffic by default" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+    else
+        color_echo "$red" "Failed to allow outgoing traffic by default" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+        return 1
+    fi
+
+    # * Enable logging of dropped packets and set logging level to HIGH
+    color_echo "$blue" "Enabling logging of dropped packets..."
+    if sudo ufw logging on
+    then
+        color_echo "$green" "Enable logging of dropped packets" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+    else
+        color_echo "$red" "Failed to enable logging of dropped packets" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+    fi
+    color_echo "$blue" "Changing UFW logging to HIGH..."
+    if sudo ufw logging HIGH
+    then
+        color_echo "$green" "Changed UFW logging to HIGH" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+    else
+        color_echo "$red" "Failed to enable change UFW logging to HIGH" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+    fi
+
+    # * Disable/Enable UFW
+    color_echo "$blue" "Disabling UFW..."
+    if sudo ufw disable; then
+        color_echo "$green" "Successfully disabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+    else
+        color_echo "$red" "Failed to disable UFW" | tee -a ~/Linux/century/logging/apps.txt
+        return 1
+    fi
+    color_echo "$blue" "Enabling UFW..."
+    if sudo ufw enable; then
+        color_echo "$green" "Successfully enabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+    else
+        color_echo "$red" "Failed to enable UFW" | tee -a ~/Linux/century/logging/apps.txt
+        return 1
+    fi
+
+    color_echo "$green" "UFW has automatically been configured" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+}
+
+####################################################################################################
+
 clear
 copy_user_rules
 copy_ufw_sysctl
@@ -307,7 +420,8 @@ main() {
         echo "10. Enable logging and set to HIGH"
         echo "11. Edit /etc/ufw/sysctl.conf"
         echo "12. Reload UFW"
-        echo "13. exit"
+        echo "13. Automatically configure UFW"
+        echo "14. exit"
 
         read choice
 
@@ -365,7 +479,11 @@ main() {
             ;;
 
             13)
-                exit 0 
+                automatic
+            ;;
+
+            14)
+                exit 0
             ;;
 
             *) 
@@ -376,8 +494,6 @@ main() {
 }
 
 main
-
-}
 
 # if command -v ufw &> /dev/null; then
 #     read -rp "Would you like to reinstall UFW? (y/n):" reinstall
@@ -448,9 +564,9 @@ main
 #     if [[ "$custom_port" =~ ^[0-9]+$ ]]; then
 #         if sudo ufw allow "$custom_port"/tcp  # Uncomment and modify as needed
 #         then
-#             color_echo "$green" "Allowed port $custom_port" | tee -a ~/Linux/century/logging/logging.txt
+#             color_echo "$green" "Allowed port $custom_port" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
 #         else
-#             color_echo "$red" "Failed to allow port $custom_port" | tee -a ~/Linux/century/logging/logging.txt
+#             color_echo "$red" "Failed to allow port $custom_port" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
 #         fi
 #     else
 #         echo "Invalid port number. Please enter a valid port number."
@@ -461,9 +577,9 @@ main
 #     if [[ "$custom_port" =~ ^[0-9]+$ ]]; then
 #         if sudo ufw deny "$custom_port"/tcp  # Uncomment and modify as needed
 #         then
-#             color_echo "$green" "Denied port $custom_port" | tee -a ~/Linux/century/logging/logging.txt
+#             color_echo "$green" "Denied port $custom_port" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
 #         else
-#             color_echo "$red" "Failed to deny port $custom_port" | tee -a ~/Linux/century/logging/logging.txt
+#             color_echo "$red" "Failed to deny port $custom_port" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
 #         fi
 #     else
 #         echo "Invalid port number. Please enter a valid port number."
@@ -487,7 +603,7 @@ main
 # # Allow specific IP address or range (e.g., for trusted connections)
 # # read -rp "Enter the trusted IP address (e.g., 192.168.1.1): " trusted_ip
 # # sudo ufw allow from "$trusted_ip"
-# # color_echo "Trusted IP address: " trusted_ip | tee -a ~/Linux/century/logging/logging.txt
+# # color_echo "Trusted IP address: " trusted_ip | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
 
 # separator
 
@@ -497,16 +613,16 @@ main
     
 #     if sudo ufw logging on
 #     then
-#         color_echo "$green" "Enable logging of dropped packets" | tee -a ~/Linux/century/logging/logging.txt
+#         color_echo "$green" "Enable logging of dropped packets" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
 #     else
-#         color_echo "$red" "Failed to enable logging of dropped packets" | tee -a ~/Linux/century/logging/logging.txt
+#         color_echo "$red" "Failed to enable logging of dropped packets" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
 #     fi
 #     echo
 #     if sudo ufw logging HIGH
 #     then
-#         color_echo "$green" "Changed UFW logging to HIGH" | tee -a ~/Linux/century/logging/logging.txt
+#         color_echo "$green" "Changed UFW logging to HIGH" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
 #     else
-#         color_echo "$red" "Failed to enable change UFW logging to HIGH" | tee -a ~/Linux/century/logging/logging.txt
+#         color_echo "$red" "Failed to enable change UFW logging to HIGH" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
 #     fi
 # fi
 
@@ -522,7 +638,7 @@ main
 # # Backup current configuration
 # sudo cp /etc/ufw/user.rules ~/Linux/century/copies/user.rules.bak
 
-# # Notify users of changes
-# color_echo "$green" "Firewall configuration has been updated."
+# Notify users of changes
+color_echo "$green" "Firewall configuration has been updated."
 
 
