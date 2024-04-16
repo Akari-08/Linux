@@ -56,24 +56,24 @@ reinstall() {
         if [ "$reinstall" == "y" ]; then
             color_echo "$blue" "Updating..."
             if sudo apt update; then 
-                color_echo "$green" "Successfully updated" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+                color_echo "$green" "Successfully updated" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 color_echo "$blue" "Purging UFW..."
                 if sudo apt purge -y ufw; then
-                    color_echo "$green" "Successfully purged UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+                    color_echo "$green" "Successfully purged UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 else
-                    color_echo "$red" "Failed to purge UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+                    color_echo "$red" "Failed to purge UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                     return 1
                 fi
                 color_echo "$blue" "Reinstalling UFW..."
                 if sudo apt install -y ufw
                 then
-                    color_echo "$green" "Successfully reinstalled UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+                    color_echo "$green" "Successfully reinstalled UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 else
-                    color_echo "$red" "Failed to reinstall UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+                    color_echo "$red" "Failed to reinstall UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                     return 1
                 fi
             else
-                color_echo "$red" "Failed to update" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+                color_echo "$red" "Failed to update" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 return 1
             fi
         fi
@@ -89,15 +89,15 @@ install() {
     if [ "$install" == "y" ]; then
         color_echo "$blue" "Updating..."
         if sudo apt update; then 
-            color_echo "$green" "Successfully updated" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully updated" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         else
-            color_echo "$red" "Failed to update" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to update" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         fi
         color_echo "$blue" "Installing UFW..."
         if sudo apt install -y ufw; then
-            color_echo "$green" "Successfully installed UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully installed UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         else
-            color_echo "$red" "Failed to install UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to install UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         fi
     fi
 }
@@ -108,16 +108,16 @@ disable_enable() {
     if command -v ufw &> /dev/null; then
         color_echo "$blue" "Disabling UFW..."
         if sudo ufw disable; then
-            color_echo "$green" "Successfully disabled UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully disabled UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         else
-            color_echo "$red" "Failed to disable UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to disable UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
             return 1
         fi
         color_echo "$blue" "Enabling UFW..."
         if sudo ufw enable; then
-            color_echo "$green" "Successfully enabled UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully enabled UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         else
-            color_echo "$red" "Failed to enable UFW" | tee -a /home/$SUDO_USER/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to enable UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
             return 1
         fi
     else
@@ -293,54 +293,54 @@ automatic() {
     if command -v ufw &> /dev/null; then
         color_echo "$blue" "Updating..."
         if sudo apt update; then 
-            color_echo "$green" "Successfully updated" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully updated" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
             color_echo "$blue" "Purging UFW..."
             if sudo apt purge -y ufw; then
-                color_echo "$green" "Successfully purged UFW" | tee -a ~/Linux/century/logging/apps.txt
+                color_echo "$green" "Successfully purged UFW" | tee -"a /home/$SUDO_USER/Linux/century/logging/apps.txt"
             else
-                color_echo "$red" "Failed to purge UFW" | tee -a ~/Linux/century/logging/apps.txt
+                color_echo "$red" "Failed to purge UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 return 1
             fi
             color_echo "$blue" "Reinstalling UFW..."
             if sudo apt install -y ufw
             then
-                color_echo "$green" "Successfully reinstalled UFW" | tee -a ~/Linux/century/logging/apps.txt
+                color_echo "$green" "Successfully reinstalled UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
             else
-                color_echo "$red" "Failed to reinstall UFW" | tee -a ~/Linux/century/logging/apps.txt
+                color_echo "$red" "Failed to reinstall UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 return 1
             fi
         else
-            color_echo "$red" "Failed to update" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to update" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
             return 1
         fi
     else
         color_echo "$blue" "Updating..."
         if sudo apt update; then 
-            color_echo "$green" "Successfully updated" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully updated" | tee -a" /home/$SUDO_USER/Linux/century/logging/apps.txt"
         else
-            color_echo "$red" "Failed to update" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to update" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         fi
         color_echo "$blue" "Installing UFW..."
         if sudo apt install -y ufw; then
-            color_echo "$green" "Successfully installed UFW" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$green" "Successfully installed UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         else
-            color_echo "$red" "Failed to install UFW" | tee -a ~/Linux/century/logging/apps.txt
+            color_echo "$red" "Failed to install UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         fi
     fi
 
     # * Disable/Enable UFW
     color_echo "$blue" "Disabling UFW..."
     if sudo ufw disable; then
-        color_echo "$green" "Successfully disabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+        color_echo "$green" "Successfully disabled UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
     else
-        color_echo "$red" "Failed to disable UFW" | tee -a ~/Linux/century/logging/apps.txt
+        color_echo "$red" "Failed to disable UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         return 1
     fi
     color_echo "$blue" "Enabling UFW..."
     if sudo ufw enable; then
-        color_echo "$green" "Successfully enabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+        color_echo "$green" "Successfully enabled UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
     else
-        color_echo "$red" "Failed to enable UFW" | tee -a ~/Linux/century/logging/apps.txt
+        color_echo "$red" "Failed to enable UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         return 1
     fi
 
@@ -379,16 +379,16 @@ automatic() {
     # * Disable/Enable UFW
     color_echo "$blue" "Disabling UFW..."
     if sudo ufw disable; then
-        color_echo "$green" "Successfully disabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+        color_echo "$green" "Successfully disabled UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
     else
-        color_echo "$red" "Failed to disable UFW" | tee -a ~/Linux/century/logging/apps.txt
+        color_echo "$red" "Failed to disable UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         return 1
     fi
     color_echo "$blue" "Enabling UFW..."
     if sudo ufw enable; then
-        color_echo "$green" "Successfully enabled UFW" | tee -a ~/Linux/century/logging/apps.txt
+        color_echo "$green" "Successfully enabled UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
     else
-        color_echo "$red" "Failed to enable UFW" | tee -a ~/Linux/century/logging/apps.txt
+        color_echo "$red" "Failed to enable UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
         return 1
     fi
 
