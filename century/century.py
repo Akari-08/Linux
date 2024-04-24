@@ -6,15 +6,18 @@ from colorama import Fore, Style
 # from stdfunc import * 
 # import sanity
 
-# TODO add "SUCCESSFUL" "FAILED" "DONE SUCCESFULLY" AND "NOT TRIED"
+# TODO add "SUCCESSFUL" "FAILED" AND "NOT TRIED"
 # TODO make the script write the completed funcs instead of this script
 # * UFW.sh should change the status of the script to "DONE" in the completed_funcs file not this file
+# * 0 = Success
+# * 1 = Failure
+# * 2 = not tried
 # TODO fix the options for the scripts available
 # TODO fix the user path thingamajjiger
 
 ############################################################################################################
 
-def f_banner():
+def c_banner():
     print(f"{Fore.BLUE}")
     print(" ██████╗███████╗███╗   ██╗████████╗██╗   ██╗██████╗ ██╗   ██╗")
     print("██╔════╝██╔════╝████╗  ██║╚══██╔══╝██║   ██║██╔══██╗╚██╗ ██╔╝")
@@ -26,14 +29,80 @@ def f_banner():
 
 ############################################################################################################
 
-user = os.getenv('SUDO_USER') or os.getenv('USER')
-os.system("clear")
-f_banner()
+def c2_banner():
+    print("") 
+    print("")
+    print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
+    print(f"{Fore.YELLOW}[+]{Style.RESET_ALL} SELECT THE DESIRED OPTION")
+    print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
+    print("")
 
-with open('completed_funcs', 'r') as completed_funcs:
-    stat=completed_funcs.readlines()
+############################################################################################################
 
-options=[
+def print_menu():
+    for option in options:
+        status = option[3].strip()
+        if status == "0":
+            print(f"{option[0]} : {option[1]} : {Fore.GREEN}Successful{Style.RESET_ALL}")
+        elif status == "1":
+            print(f"{option[0]} : {option[1]} : {Fore.RED}Failed{Style.RESET_ALL}")
+        elif status == "2":
+            print(f"{option[0]} : {option[1]} : {Fore.WHITE}Not Tried{Style.RESET_ALL}")
+        else:
+            print(f"{option[0]} : {option[1]} : {Fore.YELLOW}Invalid Status{Style.RESET_ALL}")
+            
+############################################################################################################
+
+# Function to write the status to the complete file
+def write_status(num, status):
+    stat[num] = f"{status}\n"
+    options[num][3] = f"{status}\n"
+
+    with open("complete.txt", "w") as completed_funcs:
+        completed_funcs.writelines(stat)
+        
+############################################################################################################
+
+# Function to execute the selected option
+def execute_option(choice):
+    try:
+        result = subprocess.run(options[choice][2], shell=True, check=False)
+        if result.returncode == 0:
+            write_status(choice, 0)
+        else:
+            write_status(choice, 1)
+    except Exception as e:
+        print(f"An error occurred: {str(e)}")
+        write_status(choice, 2)
+        
+############################################################################################################
+        
+def main():
+    os.system("clear")
+    c_banner()
+    c2_banner()
+    print_menu()
+    choice = input("Enter the option number to execute (or 'q' to quit): ")
+    if choice.lower() == 'q':
+        exit()
+    try:
+        choice = int(choice)
+        if choice < 1 or choice > len(options):
+            print("Invalid option number. Please try again.")
+            return
+        execute_option(choice - 1)
+    except ValueError:
+        print("Invalid input. Please enter a valid option number.")
+        
+############################################################################################################
+
+if __name__ == "__main__":
+    user = os.getenv('SUDO_USER') or os.getenv('USER')
+
+    with open('complete.txt', 'r') as completed_funcs:
+        stat = completed_funcs.readlines()
+    
+    options=[
     [1, "Remove Hacking Tools", lambda: os.system(f"bash /home/{user}/Linux/century/remove_hacking_tools.sh"), stat[0]],
     [2, "Setup Firewall", lambda: os.system(f"bash /home/{user}/Linux/century/ufw.sh"), stat[1]],
     [3, "Manage Users", lambda: os.system(f"bash /home/{user}/Linux/century/users.py"), stat[2]],
@@ -52,47 +121,7 @@ options=[
     [16, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/PAM_hardening.sh"), stat[15]],
     [17, "Harden SSHD", lambda: os.system(f"bash /home/{user}/Linux/century/sshd_hardening.sh"), stat[16]],
     [18, "Harden /etc/sysctl.conf", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[17]]
-]
-
-def print_menu():
-    for option in options:
-        status = option[3]
-        if status.strip() == "DONE":
-            print(f"{option[0]} : {option[1]} : {Fore.GREEN}{status}{Style.RESET_ALL}")
-        else:
-            print(f"{option[0]} : {option[1]} : {Fore.RED}{status}{Style.RESET_ALL}")
-
-def write_status(num):
-    stat[num] = "DONE\n"
-    options[num][3]="DONE\n"
-
-    with open("completed_funcs", "w") as completed_funcs:
-        completed_funcs.writelines(stat)
-
-def main():
-    print("")
-    print("")
-    print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
-    print(f"{Fore.YELLOW}[+]{Style.RESET_ALL} SELECT THE DESIRED OPTION")
-    print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
-    print("")
-    print_menu()
-    choice= input("")
-    while True:
-        if choice.isnumeric():
-            choice = int(choice)
-            break
-        choice = input("Please select a valid option:")
-    print(choice, options[-1][0])
-    while True:
-        if int(choice) > int(options[-1][0]):
-            choice = input("Please select a valid option:")
-        else:
-            choice = int(choice)-1
-            break
-    write_status(choice)
-    options[choice][2]()
-
-if __name__ == "__main__":
+    ]
+    
     while True:
         main()
