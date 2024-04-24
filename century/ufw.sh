@@ -50,7 +50,7 @@ separator() {
 
 ####################################################################################################
 
-reinstall() {
+reinstall_install_ufw() {
     if command -v ufw &> /dev/null; then
         read -rp "Would you like to reinstall UFW? (y/n):" reinstall
         if [ "$reinstall" == "y" ]; then
@@ -78,26 +78,20 @@ reinstall() {
             fi
         fi
     else
-        echo "UFW is not installed."
-    fi
-}
-
-####################################################################################################
-
-install() {
-    read -rp "Would you like to install UFW? (y/n):" install
-    if [ "$install" == "y" ]; then
-        color_echo "$blue" "Updating..."
-        if sudo apt update; then 
-            color_echo "$green" "Successfully updated" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
-        else
-            color_echo "$red" "Failed to update" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
-        fi
-        color_echo "$blue" "Installing UFW..."
-        if sudo apt install -y ufw; then
-            color_echo "$green" "Successfully installed UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
-        else
-            color_echo "$red" "Failed to install UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
+        read -rp "Would you like to install UFW? (y/n):" install
+        if [ "$install" == "y" ]; then
+            color_echo "$blue" "Updating..."
+            if sudo apt update; then 
+                color_echo "$green" "Successfully updated" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
+            else
+                color_echo "$red" "Failed to update" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
+            fi
+            color_echo "$blue" "Installing UFW..."
+            if sudo apt install -y ufw; then
+                color_echo "$green" "Successfully installed UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
+            else
+                color_echo "$red" "Failed to install UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
+            fi
         fi
     fi
 }
@@ -150,18 +144,12 @@ traffic() {
 
 ####################################################################################################
 
-basic_status() {
+UFW_status() {
     if command -v ufw &> /dev/null; then
         color_echo "$blue" "Basic status of UFW..."
         color_echo "$blue" "####################################################################################################" 
         sudo ufw status
         color_echo "$blue" "####################################################################################################" 
-}
-
-####################################################################################################
-
-verbose_status() {
-    if command -v ufw &> /dev/null; then
         color_echo "$blue" "Verbose status of UFW..."
         color_echo "$blue" "####################################################################################################"
         sudo ufw status verbose
@@ -220,7 +208,7 @@ reload() {
     then 
         color_echo "$green" "Successfully reloaded UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
     else
-        color_echo "$red" "Failed to reload UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+        color_echo "$red" "Error: Failed to reload UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
     fi
 }
 
@@ -233,14 +221,14 @@ logging() {
         then
             color_echo "$green" "Enable logging of dropped packets" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         else
-            color_echo "$red" "Failed to enable logging of dropped packets" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+            color_echo "$red" "Error: Failed to enable logging of dropped packets" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         fi
         color_echo "$blue" "Changing UFW logging to HIGH..."
         if sudo ufw logging HIGH
         then
             color_echo "$green" "Changed UFW logging to HIGH" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         else
-            color_echo "$red" "Failed to enable change UFW logging to HIGH" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+            color_echo "$red" "Error: Failed to enable change UFW logging to HIGH" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         fi
     else
         echo "UFW is not installed."
@@ -261,7 +249,7 @@ copy_user_rules() {
         if sudo cp "/etc/ufw/user.rules" "/home/$SUDO_USER/Linux/century/copies/user.rules"; then
             color_echo "$green" "Successfully copied user.rules" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         else
-            color_echo "$red" "Failed to copy user.rules" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+            color_echo "$red" "Error: Failed to copy user.rules" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
             return 1  # Indicate failure by returning a non-zero exit code
         fi
     fi
@@ -275,7 +263,7 @@ copy_ufw_sysctl() {
         if sudo cp "/etc/ufw/sysctl.conf" "/home/$SUDO_USER/Linux/century/copies/ufw_sysctl.conf"; then
             color_echo "$green" "Successfully copied ufw_sysctl.conf" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
         else
-            color_echo "$red" "Failed to copy ufw_sysctl.conf" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
+            color_echo "$red" "Error: Failed to copy ufw_sysctl.conf" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
             return 1  # Indicate failure by returning a non-zero exit code
         fi
     fi
@@ -409,19 +397,17 @@ main() {
         echo -e "\e[34m---------------------------------------------------------------------------------------------------------\e[00m"
         echo
         echo "1. Backup UFW configuration"
-        echo "2. Basic UFW status"
-        echo "3. Verbose UFW status"
-        echo "4. Reinstall UFW"
-        echo "5. Install UFW"
-        echo "6. Disable/enable UFW"
-        echo "7. Default traffic (Deny Incoming / Allow outgoing)"
-        echo "8. Allow a custom port"
-        echo "9. Deny a custom port"
-        echo "10. Enable logging and set to HIGH"
-        echo "11. Edit /etc/ufw/sysctl.conf"
-        echo "12. Reload UFW"
-        echo "13. Automatically configure UFW"
-        echo "14. exit"
+        echo "2. UFW status"
+        echo "3. Reinstall/Install UFW"
+        echo "4. Disable/enable UFW"
+        echo "5. Default traffic (Deny Incoming / Allow outgoing)"
+        echo "6. Allow a custom port"
+        echo "7. Deny a custom port"
+        echo "8. Enable logging and set to HIGH"
+        echo "9. Edit /etc/ufw/sysctl.conf"
+        echo "10. Reload UFW"
+        echo "11. Automatically configure UFW"
+        echo "12. exit"
 
         read choice
 
@@ -435,54 +421,46 @@ main() {
             ;;
 
             2)
-                basic_status
+                UFW_status
             ;;
 
             3)
-                verbose_status
+                reinstall_install_ufw
             ;;
 
             4)
-                reinstall_ufw
-            ;;
-
-            5)
-                install_ufw
-            ;;
-
-            6)
                 disable_enable
             ;;
 
-            7)
+            5)
                 traffic
             ;;
 
-            8)
+            6)
                 allow_port
             ;;
 
-            9)
+            7)
                 deny_ports
             ;;
 
-            10)
+            8)
                 logging
             ;;
 
-            11)
+            9)
                 edit_ufw_sysctl
             ;;
 
-            12)
+            10)
                 reload
             ;;
 
-            13)
+            11)
                 automatic
             ;;
 
-            14)
+            12)
                 exit 0
             ;;
 

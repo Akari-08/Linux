@@ -29,6 +29,7 @@ else
     echo "${red}Error: Failed to change passwords${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/users.txt
     exit 1
 fi
+
 read -rp "Would you like to lock root account? (y/n): " lock_root
 if [ "$lock_root" == 'y' ]; then
     if sudo passwd -l root; then

@@ -6,18 +6,20 @@ from colorama import Fore, Style
 # from stdfunc import * 
 # import sanity
 
-# TODO add "SUCCESSFUL" "FAILED" AND "NOT TRIED"
+# * TODO add "SUCCESSFUL" "FAILED" AND "NOT TRIED"
 # TODO make the script write the completed funcs instead of this script
-# * UFW.sh should change the status of the script to "DONE" in the completed_funcs file not this file
-# * 0 = Success
-# * 1 = Failure
-# * 2 = not tried
+# ? UFW.sh should change the status of the script to "DONE" in the completed_funcs file not this file
+# 0 = Success
+# 1 = Failure
+# 2 = not tried
 # TODO fix the options for the scripts available
 # TODO fix the user path thingamajjiger
 
+# TODO Error function for shell - 
+
 ############################################################################################################
 
-def c_banner():
+def c1_banner():
     print(f"{Fore.BLUE}")
     print(" ██████╗███████╗███╗   ██╗████████╗██╗   ██╗██████╗ ██╗   ██╗")
     print("██╔════╝██╔════╝████╗  ██║╚══██╔══╝██║   ██║██╔══██╗╚██╗ ██╔╝")
@@ -58,7 +60,7 @@ def write_status(num, status):
     stat[num] = f"{status}\n"
     options[num][3] = f"{status}\n"
 
-    with open("complete.txt", "w") as completed_funcs:
+    with open("status.txt", "w") as completed_funcs:
         completed_funcs.writelines(stat)
         
 ############################################################################################################
@@ -79,7 +81,7 @@ def execute_option(choice):
         
 def main():
     os.system("clear")
-    c_banner()
+    c1_banner()
     c2_banner()
     print_menu()
     choice = input("Enter the option number to execute (or 'q' to quit): ")
@@ -99,7 +101,7 @@ def main():
 if __name__ == "__main__":
     user = os.getenv('SUDO_USER') or os.getenv('USER')
 
-    with open('complete.txt', 'r') as completed_funcs:
+    with open('status.txt', 'r') as completed_funcs:
         stat = completed_funcs.readlines()
     
     options=[
