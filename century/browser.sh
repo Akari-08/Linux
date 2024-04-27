@@ -33,7 +33,7 @@ browser() {
         f | F | "Firefox" | "firefox" | "FIREFOX")
             echo "1"
         ;;
-        g | G | "Google Chrome" | "google chrome" | "GOOGLE CHROME")
+        g | G | "Google Chrome" | "google chrome" | "GOOGLE CHROME" | "google" | "Google" | "GOOGLE" | "chrome" | "Chrome" | "CHROME")
             echo "2"
         ;;
         c | C | "Chromium" | "chromium" | "CHROMIUM")
