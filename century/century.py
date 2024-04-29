@@ -80,7 +80,7 @@ def execute_option(choice):
 ############################################################################################################
         
 def main():
-    os.system("clear")
+#    os.system("clear")
     c1_banner()
     c2_banner()
     print_menu()
