@@ -1,4 +1,5 @@
 #!/bin/bash
+
 source common.sh
 
 if [ "$(id -u)" -ne 0 ]; then
