@@ -52,7 +52,7 @@ def print_menu():
             print(f"{option[0]} : {option[1]} : {Fore.WHITE}Not Tried{Style.RESET_ALL}")
         else:
             print(f"{option[0]} : {option[1]} : {Fore.YELLOW}Invalid Status{Style.RESET_ALL}")
-            
+
 ############################################################################################################
 
 # Function to write the status to the complete file
@@ -62,7 +62,7 @@ def write_status(num, status):
 
     with open("status.txt", "w") as completed_funcs:
         completed_funcs.writelines(stat)
-        
+
 ############################################################################################################
 
 # Function to execute the selected option
@@ -76,9 +76,9 @@ def execute_option(choice):
     except Exception as e:
         print(f"An error occurred: {str(e)}")
         write_status(choice, 2)
-        
+
 ############################################################################################################
-        
+
 def main():
 #    os.system("clear")
     c1_banner()
@@ -95,7 +95,7 @@ def main():
         execute_option(choice - 1)
     except ValueError:
         print("Invalid input. Please enter a valid option number.")
-        
+
 ############################################################################################################
 
 if __name__ == "__main__":
@@ -103,7 +103,7 @@ if __name__ == "__main__":
 
     with open('status.txt', 'r') as completed_funcs:
         stat = completed_funcs.readlines()
-    
+
     options=[
     [1, "Remove Hacking Tools", lambda: os.system(f"bash /home/{user}/Linux/century/remove_hacking_tools.sh"), stat[0]],
     [2, "Setup Firewall", lambda: os.system(f"bash /home/{user}/Linux/century/ufw.sh"), stat[1]],
@@ -124,6 +124,6 @@ if __name__ == "__main__":
     [17, "Harden SSHD", lambda: os.system(f"bash /home/{user}/Linux/century/sshd_hardening.sh"), stat[16]],
     [18, "Harden /etc/sysctl.conf", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[17]]
     ]
-    
+
     while True:
         main()
