@@ -69,11 +69,11 @@ if [ "$hidden" == 'y' ]; then
     all_hidden_users=$(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd)
     
     if [ "$number_of_hidden_users" -gt 0 ]; then
-        echo "Number of hidden users found: $number_of_hidden_users"
-        echo "Hidden users found: $all_hidden_users"
+        echo "${red}Number of hidden users found: $number_of_hidden_users${reset}"
+        echo "${red}Hidden users found: $all_hidden_users${reset}"
         sudo bash "century/hidden_users.sh"
     else
-        echo "No hidden users found."
+        echo "${green}No hidden users found.${green}"
     fi
 fi
 
