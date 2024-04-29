@@ -23,7 +23,7 @@ remove_immutable() {
     if lsattr "$file" | grep -q -- "-i-"; then
         # Remove immutable attribute
         chattr -i "$file"
-        echo "Immutable attribute removed from $file"
+        echo "${green}Immutable attribute removed from $file${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt 
     else
         echo "No immutable attribute found on $file"
     fi
@@ -85,7 +85,12 @@ fi
 
 read -rp "Do you want to change all the passwords? (y/n): " password
 if [ "$password" == 'y' ]; then 
-    sudo bash "$SCRIPT_DIR/change_passwords.sh"
+    sudo bash passwords.sh
+fi
+
+read -rp "Do you want to fix the sudoers? (y/n): " sudoer
+if [ "$sudoer" == 'y' ]; then 
+    sudo bash sudoers.sh
 fi
 
 echo "Unauthorized users removed."
