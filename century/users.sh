@@ -1,17 +1,46 @@
 #!/bin/bash
+
 source common.sh
 # File paths
 user_list_file="user_list.txt"
 system_user_file="/etc/passwd"
 
+green="\e[92m"
+red="\e[91m"
+blue="\e[94m"
+white="\e[37m"
+reset="\e[0m"
+
 # Get a list of users from the system with UID >= 1000 excluding "nobody"
 system_users=$(awk -F: '$1 != "nobody" && $3 >= 1000 {print $1}' $system_user_file)
+
+####################################################################################################
+
+# Function to remove immutable attribute
+remove_immutable() {
+    file="$1"
+    # Check if immutable attribute is set
+    if lsattr "$file" | grep -q -- "-i-"; then
+        # Remove immutable attribute
+        chattr -i "$file"
+        echo "Immutable attribute removed from $file"
+    else
+        echo "No immutable attribute found on $file"
+    fi
+}
+
+####################################################################################################
 
 # Open the user list file in a text editor
 nano "$user_list_file"
 
 # Read the updated user list from the file
 readarray -t user_list < "$user_list_file"
+
+# Remove immutable attribute from /etc/passwd, /etc/group, and /etc/shadow
+remove_immutable "/etc/passwd"
+remove_immutable "/etc/group"
+remove_immutable "/etc/shadow"
 
 # Check for users on the system with UID >= 1000 (excluding "nobody") not in the updated user list
 for user in $system_users; do
@@ -22,12 +51,12 @@ for user in $system_users; do
                 sudo deluser --force "$user"
                 sudo delgroup --force "$user"
                 # sudo rm -r /home/$user   
-                echo "User '$user' removed."
-                echo "Removed user: '$user'" >> /home/"$SUDO_USER"/Linux/century/logging/users.txt
+                echo -e "${green}User '$user' removed.${reset}"
+                echo "${green}Removed user: '$user'${reset}" >> /home/"$SUDO_USER"/Linux/century/logging/users.txt
                 seperator 
                 ;;
             * )
-                echo "User '$user' not removed."
+                echo "${red}User '$user' not removed.${reset}"
                 ;;
         esac
     fi
@@ -42,7 +71,7 @@ if [ "$hidden" == 'y' ]; then
     if [ "$number_of_hidden_users" -gt 0 ]; then
         echo "Number of hidden users found: $number_of_hidden_users"
         echo "Hidden users found: $all_hidden_users"
-        sudo bash "$SCRIPT_DIR/hidden_users.sh"
+        sudo bash "century/hidden_users.sh"
     else
         echo "No hidden users found."
     fi
