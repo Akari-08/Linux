@@ -96,6 +96,7 @@ def main():
     except ValueError:
         print("Invalid input. Please enter a valid option number.")
 
+
 ############################################################################################################
 
 if __name__ == "__main__":
@@ -127,3 +128,5 @@ if __name__ == "__main__":
 
     while True:
         main()
+        
+
