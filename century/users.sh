@@ -16,20 +16,7 @@ system_users=$(awk -F: '$1 != "nobody" && $3 >= 1000 {print $1}' $system_user_fi
 
 ####################################################################################################
 
-# Function to remove immutable attribute
-remove_immutable() {
-    file="$1"
-    # Check if immutable attribute is set
-    if lsattr "$file" | grep -q -- "-i-"; then
-        # Remove immutable attribute
-        chattr -i "$file"
-        echo "${green}Immutable attribute removed from $file${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt 
-    else
-        echo "No immutable attribute found on $file"
-    fi
-}
-
-####################################################################################################
+sudo bash permissions.sh
 
 # Open the user list file in a text editor
 nano "$user_list_file"
@@ -83,14 +70,14 @@ if [ "$open" == 'y' ]; then
     sudo nano /etc/passwd
 fi
 
-read -rp "Do you want to change all the passwords? (y/n): " password
-if [ "$password" == 'y' ]; then 
-    sudo bash passwords.sh
-fi
-
 read -rp "Do you want to fix the sudoers? (y/n): " sudoer
 if [ "$sudoer" == 'y' ]; then 
     sudo bash sudoers.sh
+fi
+
+read -rp "Do you want to change all the passwords? (y/n): " password
+if [ "$password" == 'y' ]; then 
+    sudo bash passwords.sh
 fi
 
 echo "Unauthorized users removed."
