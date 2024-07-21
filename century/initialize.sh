@@ -36,7 +36,7 @@ echo "   \:\  \        \:\ \/__/       |::/  /     \/__/         \:\/:/  /      
 echo "    \:\__\        \:\__\         /:/  /                     \::/  /       |:|  |                  ";
 echo "     \/__/         \/__/         \/__/                       \/__/         \|__|                  ";
 echo " "
-cd $SCRIPT_DIR
+cd "$SCRIPT_DIR"
 
 dmesg | tail > previous_mesg.txt
 

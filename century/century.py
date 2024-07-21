@@ -1,9 +1,10 @@
 import os
 import subprocess
 from colorama import Fore, Style
+import sys
 
 # ? These dont work don't know why and how to fix it
-# from stdfunc import * 
+# from stdfunc import *
 # import sanity
 
 # * TODO add "SUCCESSFUL" "FAILED" AND "NOT TRIED"
@@ -15,7 +16,7 @@ from colorama import Fore, Style
 # TODO fix the options for the scripts available
 # TODO fix the user path thingamajjiger
 
-# TODO Error function for shell - 
+# TODO Error function for shell -
 
 ############################################################################################################
 
@@ -31,15 +32,18 @@ def c1_banner():
 
 ############################################################################################################
 
+
 def c2_banner():
-    print("") 
+    print("")
     print("")
     print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
     print(f"{Fore.YELLOW}[+]{Style.RESET_ALL} SELECT THE DESIRED OPTION")
     print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
     print("")
 
+
 ############################################################################################################
+
 
 def print_menu():
     for option in options:
@@ -53,7 +57,9 @@ def print_menu():
         else:
             print(f"{option[0]} : {option[1]} : {Fore.YELLOW}Invalid Status{Style.RESET_ALL}")
 
+
 ############################################################################################################
+
 
 # Function to write the status to the complete file
 def write_status(num, status):
@@ -63,7 +69,9 @@ def write_status(num, status):
     with open("status.txt", "w") as completed_funcs:
         completed_funcs.writelines(stat)
 
+
 ############################################################################################################
+
 
 # Function to execute the selected option
 def execute_option(choice):
@@ -77,16 +85,18 @@ def execute_option(choice):
         print(f"An error occurred: {str(e)}")
         write_status(choice, 2)
 
+
 ############################################################################################################
 
+
 def main():
-#    os.system("clear")
+#   os.system("clear") skipcq: PY-W0069
     c1_banner()
     c2_banner()
     print_menu()
     choice = input("Enter the option number to execute (or 'q' to quit): ")
     if choice.lower() == 'q':
-        exit()
+        sys.exit()
     try:
         choice = int(choice)
         if choice < 1 or choice > len(options):
@@ -99,13 +109,14 @@ def main():
 
 ############################################################################################################
 
+
 if __name__ == "__main__":
     user = os.getenv('SUDO_USER') or os.getenv('USER')
 
     with open('status.txt', 'r') as completed_funcs:
         stat = completed_funcs.readlines()
 
-    options=[
+    options = [
     [1, "Remove Hacking Tools", lambda: os.system(f"bash /home/{user}/Linux/century/remove_hacking_tools.sh"), stat[0]],
     [2, "Setup Firewall", lambda: os.system(f"bash /home/{user}/Linux/century/ufw.sh"), stat[1]],
     [3, "Manage Users", lambda: os.system(f"bash /home/{user}/Linux/century/users.py"), stat[2]],
@@ -128,5 +139,3 @@ if __name__ == "__main__":
 
     while True:
         main()
-        
-
