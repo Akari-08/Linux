@@ -52,7 +52,7 @@ add_repo() {
         echo -e "${green}Added restricted repository${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
     else
         echo -e "${red}Failed to add restricted repository${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
-        return `1
+        return 1
     fi
 }
 
@@ -65,7 +65,7 @@ clear_package_cache() {
         echo -e "${green}Cleared package cache${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
     else
         echo -e "${red}Failed to clear package cache${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
-        return `1
+        return 1
     fi
 }
 
@@ -79,7 +79,7 @@ replace_sources_list() {
         echo -e "${green}Replaced sources.list${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
     else
         echo -e "${red}Failed to replace sources.list${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
-        return `1
+        return 1
     fi
 }
 
@@ -130,7 +130,7 @@ fix_apt_commands() {
         echo -e "${green}Ran apt-get install -f${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
     else
         echo -e "${red}Failed to run apt-get install -f${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
-        return `1
+        return 1
     fi
 }
 
