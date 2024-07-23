@@ -20,7 +20,18 @@ import sys
 
 ############################################################################################################
 
+
 def c1_banner():
+    """
+    Prints a stylized banner for the Automated Hardening Script.
+
+    This function prints a decorative banner in blue color using ASCII art. It includes the following text:
+    - "Automated Hardening Script for Linux Servers"
+    - "For Ubuntu Server 22.04 LTS"
+    - "Developed By Ahmad Abrar"
+
+    The banner is printed in blue, and the text color is reset to white after printing.
+    """
     print(f"{Fore.BLUE}")
     print(" ██████╗███████╗███╗   ██╗████████╗██╗   ██╗██████╗ ██╗   ██╗")
     print("██╔════╝██╔════╝████╗  ██║╚══██╔══╝██║   ██║██╔══██╗╚██╗ ██╔╝")
@@ -30,10 +41,18 @@ def c1_banner():
     print(f" ╚═════╝╚══════╝╚═╝  ╚═══╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝   ╚═╝{Fore.WHITE}")
     print("\n\nAutomated Hardening Script for Linux Servers\nFor Ubuntu Server 22.04 LTS\nDeveloped By Ahmad Abrar\n")
 
+
 ############################################################################################################
 
 
 def c2_banner():
+    """
+    Prints a decorative banner for selecting options.
+
+    This function prints a decorative banner with empty lines before and after the banner content. 
+    The banner includes horizontal lines in blue color and a prompt message in yellow color.
+    The text color is reset after printing each line.
+    """
     print("")
     print("")
     print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
@@ -46,6 +65,20 @@ def c2_banner():
 
 
 def print_menu():
+    """
+    Prints a menu with options and their status.
+
+    This function iterates through a list of options, each containing:
+    - An identifier for the option.
+    - A description of the option.
+    - A status code indicating the result (as a string).
+
+    Depending on the status code:
+    - "0" is displayed in green as "Successful".
+    - "1" is displayed in red as "Failed".
+    - "2" is displayed in white as "Not Tried".
+    - Any other status code is displayed in yellow as "Invalid Status".
+    """
     for option in options:
         status = option[3].strip()
         if status == "0":
@@ -61,8 +94,21 @@ def print_menu():
 ############################################################################################################
 
 
-# Function to write the status to the complete file
 def write_status(num, status):
+    """
+    Updates the status of an option and writes the updated status to a file.
+
+    This function updates the status of a specified option both in memory and in a file.
+    
+    Args:
+    num (int): The index of the option to update.
+    status (str): The new status to assign to the option.
+
+    The function performs the following actions:
+    - Updates the status of the specified option in the 'stat' list.
+    - Updates the status of the specified option in the 'options' list.
+    - Writes the updated 'stat' list to the 'status.txt' file.
+    """
     stat[num] = f"{status}\n"
     options[num][3] = f"{status}\n"
 
@@ -73,8 +119,19 @@ def write_status(num, status):
 ############################################################################################################
 
 
-# Function to execute the selected option
 def execute_option(choice):
+    """
+    Executes a specified option and updates its status based on the result.
+
+    This function executes a command associated with the chosen option using `subprocess.run`. 
+    It then updates the status of the option based on the return code of the command:
+    - "0" for success.
+    - "1" for failure.
+    - "2" if an exception occurs during execution.
+
+    Args:
+    choice (int): The index of the option to execute.
+    """
     try:
         result = subprocess.run(options[choice][2], check=False)
         if result.returncode == 0:
@@ -90,6 +147,20 @@ def execute_option(choice):
 
 
 def main():
+    """
+    Main function to display the menu, take user input, and execute the selected option.
+
+    This function performs the following actions:
+    - Clears the terminal screen (commented out for now).
+    - Prints the primary and secondary banners.
+    - Displays the menu with available options.
+    - Prompts the user to enter an option number or 'q' to quit.
+    
+    Depending on the user input:
+    - If 'q' or 'Q' is entered, the script exits.
+    - If a valid option number is entered, the corresponding option is executed.
+    - If an invalid option number or input is entered, an error message is displayed.
+    """
 #   os.system("clear") skipcq: PY-W0069
     c1_banner()
     c2_banner()
@@ -120,7 +191,7 @@ if __name__ == "__main__":
     [1, "Remove Hacking Tools", lambda: os.system("bash " + "$HOME/Linux/century/remove_hacking_tools.sh"), stat[0]],
     [2, "Setup Firewall", lambda: os.system("bash " + "$HOME/Linux/century/ufw.sh"), stat[1]],
     [3, "Manage Users", lambda: os.system("bash " + "$HOME/Linux/century/users.py"), stat[2]],
-    [4, "Check Sudoers", lambda: os.system("bash " + f"$HOME/Linux/century/sudoers.sh"), stat[3]],
+    [4, "Check Sudoers", lambda: os.system("bash " + "$HOME/Linux/century/sudoers.sh"), stat[3]],
     [5, "Rohans Script", lambda: os.system("bash " + "$HOME/Linux/century/rohans_script.sh"), stat[4]],
     [6, "Set Password Policy", lambda: os.system("bash " + "$HOME/Linux/century/password_policy.sh"), stat[5]],
     [7, "Change Passwords", lambda: os.system("bash " + "$HOME/Linux/century/passwords.sh"), stat[6]],

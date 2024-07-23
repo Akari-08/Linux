@@ -7,6 +7,7 @@ import subprocess
 apt_periodic_file = "/etc/apt/apt.conf.d/10periodic"
 copy_apt_periodic_file = "copies/10periodic"
 
+
 def copy_10periodic_file():
     if not os.path.exists(copy_apt_periodic_file):
         print("Copying...")
@@ -26,6 +27,7 @@ def copy_10periodic_file():
             with open("logging/logging.txt", "a") as log_file:
                 log_file.write("\033[91mFailed to copy 10periodic file\033[0m\n")
             return 1  # Indicate failure by returning a non-zero exit code
+
 
 copy_10periodic_file()
 
