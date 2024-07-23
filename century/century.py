@@ -99,7 +99,7 @@ def write_status(num, status):
     Updates the status of an option and writes the updated status to a file.
 
     This function updates the status of a specified option both in memory and in a file.
-
+    
     Args:
     num (int): The index of the option to update.
     status (str): The new status to assign to the option.
@@ -112,8 +112,8 @@ def write_status(num, status):
     stat[num] = f"{status}\n"
     options[num][3] = f"{status}\n"
 
-    with open("status.txt", "w") as completed_funcs:
-        completed_funcs.writelines(stat)
+    with open("status.txt", "w") as status_file:
+        status_file.writelines(stat)
 
 
 ############################################################################################################
