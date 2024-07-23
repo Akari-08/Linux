@@ -14,7 +14,7 @@
 ####################################################################################################
 
 set -uo pipefail
-trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR
+trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR # skipcq: SH-2154
 IFS=$'\n\t'
 
 green="\e[92m"
