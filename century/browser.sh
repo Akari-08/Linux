@@ -96,7 +96,7 @@ install_firefox() {
     ' | sudo tee /etc/apt/preferences.d/mozilla-firefox > /dev/null
     
     # Set unattended-upgrades configuration for Mozilla Firefox
-    echo "Unattended-Upgrade::Allowed-Origins:: \"LP-PPA-mozillateam:${distro_codename}\";" | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox > /dev/null # skiprc: SH-2154
+    echo "Unattended-Upgrade::Allowed-Origins:: \"LP-PPA-mozillateam:${distro_codename}\";" | sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-firefox > /dev/null # skipcq: SH-2154
     
     # Install or upgrade Firefox
     if command -v firefox &>/dev/null; then
