@@ -136,7 +136,7 @@ if __name__ == "__main__":
     [17, "Harden SSHD", lambda: os.system("bash " + f"$HOME/Linux/century/sshd_hardening.sh"), stat[16]],
     [18, "Harden /etc/sysctl.conf", lambda: os.system("bash " + f"$HOME/Linux/century/sysctl_hardening.sh"), stat[17]]
     ]
-    # options = [
+    # options = [ skipcq: PY-W0069
     # [1, "Remove Hacking Tools", lambda: os.system(f"bash /home/{user}/Linux/century/remove_hacking_tools.sh"), stat[0]],
     # [2, "Setup Firewall", lambda: os.system(f"bash /home/{user}/Linux/century/ufw.sh"), stat[1]],
     # [3, "Manage Users", lambda: os.system(f"bash /home/{user}/Linux/century/users.py"), stat[2]],
