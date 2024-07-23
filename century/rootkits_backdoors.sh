@@ -21,6 +21,7 @@ prepare_system() {
 
 # Function to prompt for yes/no
 prompt_yes_no() {
+    # Use a default message if no argument is passed
     local prompt_message="${1:-Do you want to proceed? [Y/n]: }"
     read -p "$prompt_message" response
     if [[ "$response" =~ ^([nN][oO]|[nN])$ ]]; then
