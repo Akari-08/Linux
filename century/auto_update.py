@@ -25,7 +25,7 @@ def copy_10periodic_file():
     if not os.path.exists(copy_apt_periodic_file):
         print("Copying...")
         # Specify the command
-        command = ["sudo", "cp", apt_periodic_file, copy_apt_periodic_file]
+        COMMAND = ["sudo", "cp", apt_periodic_file, copy_apt_periodic_file]
 
         # Execute the command
         result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', check=True)

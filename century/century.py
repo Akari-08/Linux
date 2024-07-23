@@ -99,7 +99,7 @@ def write_status(num, status):
     Updates the status of an option and writes the updated status to a file.
 
     This function updates the status of a specified option both in memory and in a file.
-    
+
     Args:
     num (int): The index of the option to update.
     status (str): The new status to assign to the option.
@@ -155,7 +155,7 @@ def main():
     - Prints the primary and secondary banners.
     - Displays the menu with available options.
     - Prompts the user to enter an option number or 'q' to quit.
-    
+
     Depending on the user input:
     - If 'q' or 'Q' is entered, the script exits.
     - If a valid option number is entered, the corresponding option is executed.
