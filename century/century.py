@@ -76,7 +76,7 @@ def write_status(num, status):
 # Function to execute the selected option
 def execute_option(choice):
     try:
-        result = subprocess.run(options[choice][2], shell=True, check=False)
+        result = subprocess.run(options[choice][2], check=False)
         if result.returncode == 0:
             write_status(choice, 0)
         else:
