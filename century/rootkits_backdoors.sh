@@ -21,7 +21,7 @@ prepare_system() {
 
 # Function to prompt for yes/no
 prompt_yes_no() {
-    local prompt_message="$1 [Y/n]: "
+    local prompt_message="${1:-Do you want to proceed? [Y/n]: }"
     read -p "$prompt_message" response
     if [[ "$response" =~ ^([nN][oO]|[nN])$ ]]; then
         return 1  # No
@@ -29,6 +29,7 @@ prompt_yes_no() {
         return 0  # Yes
     fi
 }
+
 
 # Function to check for rootkits using rkhunter
 check_rootkit_rkhunter() {
