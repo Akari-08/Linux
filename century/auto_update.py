@@ -9,6 +9,19 @@ copy_apt_periodic_file = "copies/10periodic"
 
 
 def copy_10periodic_file():
+    """
+    Copies the 10periodic file to a specified location if it doesn't already exist.
+
+    This function checks if the `copy_apt_periodic_file` exists. If it does not exist, it:
+    - Prints a "Copying..." message.
+    - Executes a `sudo cp` command to copy the `apt_periodic_file` to `copy_apt_periodic_file`.
+    - Checks the result of the command:
+        - If successful, prints and logs a success message.
+        - If it fails, prints and logs a failure message and returns 1 to indicate failure.
+    
+    Returns:
+    int: 1 if the copy operation fails, otherwise None.
+    """
     if not os.path.exists(copy_apt_periodic_file):
         print("Copying...")
         # Specify the command
