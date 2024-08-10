@@ -186,28 +186,28 @@ if __name__ == "__main__":
     with open('status.txt', 'r') as completed_funcs:
         stat = completed_funcs.readlines()
     
-    base_dir = os.path.expanduser("~/Linux/century/")
+    # base_dir = os.path.expanduser("~/Linux/century/")
     
-    options = [
-    [1, "Remove Hacking Tools", lambda: subprocess.run(["bash", base_dir + "remove_hacking_tools.sh"], check=True), stat[0]],
-    [2, "Setup Firewall", lambda: subprocess.run(["bash", base_dir + "ufw.sh"], check=True), stat[1]],
-    [3, "Manage Users", lambda: subprocess.run(["bash", base_dir + "users.py"], check=True), stat[2]],
-    [4, "Check Sudoers", lambda: subprocess.run(["bash", base_dir + "sudoers.sh"], check=True), stat[3]],
-    [5, "Rohans Script", lambda: subprocess.run(["bash", base_dir + "rohans_script.sh"], check=True), stat[4]],
-    [6, "Set Password Policy", lambda: subprocess.run(["bash", base_dir + "password_policy.sh"], check=True), stat[5]],
-    [7, "Change Passwords", lambda: subprocess.run(["bash", base_dir + "passwords.sh"], check=True), stat[6]],
-    [8, "Harden Cron", lambda: subprocess.run(["bash", base_dir + "cron_hardening.sh"], check=True), stat[7]],
-    [9, "Configure Updates Policies", lambda: subprocess.run(["bash", base_dir + "update_policy.sh"], check=True), stat[8]],
-    [10, "ClamAV", lambda: subprocess.run(["bash", base_dir + "clamav.sh"], check=True), stat[9]],
-    [11, "Set proper permissions on system files", lambda: subprocess.run(["bash", base_dir + "sys_file_perms.sh"], check=True), stat[10]],
-    [12, "Stegseek", lambda: subprocess.run(["bash", base_dir + "stegseek.sh"], check=True), stat[11]],
-    [13, "Check Services", lambda: subprocess.run(["bash", base_dir + "check_services.sh"], check=True), stat[12]],
-    [14, "Nmap Self Scan", lambda: subprocess.run(["bash", base_dir + "nmap.sh"], check=True), stat[13]],
-    [15, "Find bad files", lambda: subprocess.run(["bash", base_dir + "locate_files.sh"], check=True), stat[14]],
-    [16, "Harden PAM", lambda: subprocess.run(["bash", base_dir + "PAM_hardening.sh"], check=True), stat[15]],
-    [17, "Harden SSHD", lambda: subprocess.run(["bash", base_dir + "sshd_hardening.sh"], check=True), stat[16]],
-    [18, "Harden /etc/sysctl.conf", lambda: subprocess.run(["bash", base_dir + "sysctl_hardening.sh"], check=True), stat[17]]
-    ]
+    # options = [
+    # [1, "Remove Hacking Tools", lambda: subprocess.run(["bash", base_dir + "remove_hacking_tools.sh"], check=True), stat[0]],
+    # [2, "Setup Firewall", lambda: subprocess.run(["bash", base_dir + "ufw.sh"], check=True), stat[1]],
+    # [3, "Manage Users", lambda: subprocess.run(["bash", base_dir + "users.py"], check=True), stat[2]],
+    # [4, "Check Sudoers", lambda: subprocess.run(["bash", base_dir + "sudoers.sh"], check=True), stat[3]],
+    # [5, "Rohans Script", lambda: subprocess.run(["bash", base_dir + "rohans_script.sh"], check=True), stat[4]],
+    # [6, "Set Password Policy", lambda: subprocess.run(["bash", base_dir + "password_policy.sh"], check=True), stat[5]],
+    # [7, "Change Passwords", lambda: subprocess.run(["bash", base_dir + "passwords.sh"], check=True), stat[6]],
+    # [8, "Harden Cron", lambda: subprocess.run(["bash", base_dir + "cron_hardening.sh"], check=True), stat[7]],
+    # [9, "Configure Updates Policies", lambda: subprocess.run(["bash", base_dir + "update_policy.sh"], check=True), stat[8]],
+    # [10, "ClamAV", lambda: subprocess.run(["bash", base_dir + "clamav.sh"], check=True), stat[9]],
+    # [11, "Set proper permissions on system files", lambda: subprocess.run(["bash", base_dir + "sys_file_perms.sh"], check=True), stat[10]],
+    # [12, "Stegseek", lambda: subprocess.run(["bash", base_dir + "stegseek.sh"], check=True), stat[11]],
+    # [13, "Check Services", lambda: subprocess.run(["bash", base_dir + "check_services.sh"], check=True), stat[12]],
+    # [14, "Nmap Self Scan", lambda: subprocess.run(["bash", base_dir + "nmap.sh"], check=True), stat[13]],
+    # [15, "Find bad files", lambda: subprocess.run(["bash", base_dir + "locate_files.sh"], check=True), stat[14]],
+    # [16, "Harden PAM", lambda: subprocess.run(["bash", base_dir + "PAM_hardening.sh"], check=True), stat[15]],
+    # [17, "Harden SSHD", lambda: subprocess.run(["bash", base_dir + "sshd_hardening.sh"], check=True), stat[16]],
+    # [18, "Harden /etc/sysctl.conf", lambda: subprocess.run(["bash", base_dir + "sysctl_hardening.sh"], check=True), stat[17]]
+    # ]
     # options = [
     # [1, "Remove Hacking Tools", lambda: os.system("bash " + "$HOME/Linux/century/remove_hacking_tools.sh"), stat[0]],
     # [2, "Setup Firewall", lambda: os.system("bash " + "$HOME/Linux/century/ufw.sh"), stat[1]],
@@ -228,26 +228,26 @@ if __name__ == "__main__":
     # [17, "Harden SSHD", lambda: os.system("bash " + "$HOME/Linux/century/sshd_hardening.sh"), stat[16]],
     # [18, "Harden /etc/sysctl.conf", lambda: os.system("bash " + "$HOME/Linux/century/sysctl_hardening.sh"), stat[17]]
     # ]
-    # options = [ skipcq: PY-W0069
-    # [1, "Remove Hacking Tools", lambda: os.system(f"bash /home/{user}/Linux/century/remove_hacking_tools.sh"), stat[0]],
-    # [2, "Setup Firewall", lambda: os.system(f"bash /home/{user}/Linux/century/ufw.sh"), stat[1]],
-    # [3, "Manage Users", lambda: os.system(f"bash /home/{user}/Linux/century/users.py"), stat[2]],
-    # [4, "Check Sudoers", lambda: os.system(f"bash /home/{user}/Linux/century/sudoers.sh"), stat[3]],
-    # [5, "Rohans Script", lambda: os.system(f"bash /home/{user}/Linux/century/rohans_script.sh"), stat[4]],
-    # [6, "Set Password Policy", lambda: os.system(f"bash /home/{user}/Linux/century/password_policy.sh"), stat[5]],
-    # [7, "Change Passwords", lambda: os.system(f"bash /home/{user}/Linux/century/passwords.sh"), stat[6]],
-    # [8, "Harden Cron", lambda: os.system(f"bash /home/{user}/Linux/century/cron_hardening.sh"), stat[7]],
-    # [9, "Configure Updates Policies", lambda: os.system(f"bash /home/{user}/Linux/century/update_policy.sh"), stat[8]],
-    # [10, "ClamAV", lambda: os.system(f"bash /home/{user}/Linux/century/clamav.sh"), stat[9]],
-    # [11, "Set proper permissions on system files", lambda: os.system(f"bash /home/{user}/Linux/century/sys_file_perms.sh"), stat[10]],
-    # [12, "Stegseek", lambda: os.system(f"bash /home/{user}/Linux/century/stegseek.sh"), stat[11]],
-    # [13, "Check Services", lambda: os.system(f"bash /home/{user}/Linux/century/check_services.sh"), stat[12]],
-    # [14, "Nmap Self Scan", lambda: os.system(f"bash /home/{user}/Linux/century/nmap.sh"), stat[13]],
-    # [15, "Find bad files", lambda: os.system(f"bash /home/{user}/Linux/century/locate_files.sh"), stat[14]],
-    # [16, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/PAM_hardening.sh"), stat[15]],
-    # [17, "Harden SSHD", lambda: os.system(f"bash /home/{user}/Linux/century/sshd_hardening.sh"), stat[16]],
-    # [18, "Harden /etc/sysctl.conf", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[17]]
-    # ]
+    options = [ 
+    [1, "Remove Hacking Tools", lambda: os.system(f"bash /home/{user}/Linux/century/remove_hacking_tools.sh"), stat[0]],
+    [2, "Setup Firewall", lambda: os.system(f"bash /home/{user}/Linux/century/ufw.sh"), stat[1]],
+    [3, "Manage Users", lambda: os.system(f"bash /home/{user}/Linux/century/users.py"), stat[2]],
+    [4, "Check Sudoers", lambda: os.system(f"bash /home/{user}/Linux/century/sudoers.sh"), stat[3]],
+    [5, "Rohans Script", lambda: os.system(f"bash /home/{user}/Linux/century/rohans_script.sh"), stat[4]],
+    [6, "Set Password Policy", lambda: os.system(f"bash /home/{user}/Linux/century/password_policy.sh"), stat[5]],
+    [7, "Change Passwords", lambda: os.system(f"bash /home/{user}/Linux/century/passwords.sh"), stat[6]],
+    [8, "Harden Cron", lambda: os.system(f"bash /home/{user}/Linux/century/cron_hardening.sh"), stat[7]],
+    [9, "Configure Updates Policies", lambda: os.system(f"bash /home/{user}/Linux/century/update_policy.sh"), stat[8]],
+    [10, "ClamAV", lambda: os.system(f"bash /home/{user}/Linux/century/clamav.sh"), stat[9]],
+    [11, "Set proper permissions on system files", lambda: os.system(f"bash /home/{user}/Linux/century/sys_file_perms.sh"), stat[10]],
+    [12, "Stegseek", lambda: os.system(f"bash /home/{user}/Linux/century/stegseek.sh"), stat[11]],
+    [13, "Check Services", lambda: os.system(f"bash /home/{user}/Linux/century/check_services.sh"), stat[12]],
+    [14, "Nmap Self Scan", lambda: os.system(f"bash /home/{user}/Linux/century/nmap.sh"), stat[13]],
+    [15, "Find bad files", lambda: os.system(f"bash /home/{user}/Linux/century/locate_files.sh"), stat[14]],
+    [16, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/PAM_hardening.sh"), stat[15]],
+    [17, "Harden SSHD", lambda: os.system(f"bash /home/{user}/Linux/century/sshd_hardening.sh"), stat[16]],
+    [18, "Harden /etc/sysctl.conf", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[17]]
+    ]
 
     while True:
         main()
