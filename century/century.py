@@ -132,7 +132,7 @@ def execute_option(choice):
     choice (int): The index of the option to execute.
     """
     try:
-        result = subprocess.run(options[choice][2], check=False)
+        result = options[choice][2]()
         if result.returncode == 1:
             write_status(choice, 1)
     except Exception as e:
