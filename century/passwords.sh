@@ -45,10 +45,10 @@ line_number=7
 new_content="0"
 file="status.txt"
 
-if [[ ! -f "$file" ]]; then
-    echo "Error: File not found."
-    exit 1
-fi
-
+echo "Before:"
+cat "$file"
 sed -i "${line_number}s/.*/$new_content/" "$file"
+echo "After:"
+cat "$file"
+
 exit 0
