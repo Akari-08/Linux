@@ -122,9 +122,8 @@ def execute_option(choice):
     """
     Executes a specified option and updates its status based on the result.
 
-    This function executes a command associated with the chosen option using `subprocess.run`. 
+    This function executes a command associated with the chosen option.
     It then updates the status of the option based on the return code of the command:
-    - "0" for success.
     - "1" for failure.
     - "2" if an exception occurs during execution.
 
@@ -132,12 +131,12 @@ def execute_option(choice):
     choice (int): The index of the option to execute.
     """
     try:
-        result = options[choice][2]()
-        if result.returncode == 1:
-            write_status(choice, 1)
+        result = options[choice][2]()  # Execute the lambda and get the result
+        if result == 1:
+            write_status(choice, 1)  # Mark as failed
     except Exception as e:
         print(f"An error occurred: {str(e)}")
-        write_status(choice, 2)
+        write_status(choice, 2)  # Mark as not tried due to exception
 
 
 ############################################################################################################
