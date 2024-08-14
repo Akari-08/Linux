@@ -41,4 +41,14 @@ if [ "$lock_root" == 'y' ]; then
 fi
 
 echo "Password change complete. Password for users with UID >= 1000 (excluding $primary_user) set to $password"
+line_number=7
+new_content="0"
+file="status.txt"
+
+if [[ ! -f "$file" ]]; then
+    echo "Error: File not found."
+    exit 1
+fi
+
+sed -i "${line_number}s/.*/$new_content/" "$file"
 exit 0

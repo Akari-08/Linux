@@ -17,7 +17,7 @@ display_file_count() {
 # Update the package list and install necessary packages
 if ! command -v locate &> /dev/null; then
     sudo apt update
-    sudo apt install -y plocate
+    sudo apt install -y locate
 fi
 
 # Navigate to the home directory and create a "files" directory

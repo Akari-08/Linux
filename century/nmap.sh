@@ -20,8 +20,12 @@ echo "Installing Nmap..."
 sudo apt install -y nmap || error "Failed to install Nmap."
 
 # Run Nmap scan on localhost
+echo ""
+echo ""
 echo "Running Nmap scan on localhost..."
 sudo nmap -sC -sV -T4 -p- localhost || error "Nmap scan failed."
+echo ""
+echo ""
 
 echo "nmap scan completed successfully"
 
