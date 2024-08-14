@@ -63,6 +63,21 @@ def c2_banner():
 ############################################################################################################
 
 
+def load_status():
+    """
+    Loads the status from the 'status.txt' file into the 'stat' list and updates the options list.
+    """
+    global stat
+    with open('status.txt', 'r') as completed_funcs:
+        stat = completed_funcs.readlines()
+
+    for i in range(len(options)):
+        options[i][3] = stat[i].strip()
+
+
+############################################################################################################
+
+
 def print_menu():
     """
     Prints a menu with options and their status.
@@ -78,6 +93,7 @@ def print_menu():
     - "2" is displayed in white as "Not Tried".
     - Any other status code is displayed in yellow as "Invalid Status".
     """
+    load_status()  # Reload the status before printing the menu
     for option in options:
         status = option[3].strip()
         if status == "0":
@@ -137,6 +153,8 @@ def execute_option(choice):
     except Exception as e:
         print(f"An error occurred: {str(e)}")
         write_status(choice, 2)  # Mark as not tried due to exception
+    finally:
+        load_status()  # Reload the status after executing the option
 
 
 ############################################################################################################
