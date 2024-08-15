@@ -40,7 +40,7 @@ if [ "$lock_root" == 'y' ]; then
     fi
 fi
 
-echo "Password change complete. Password for users with UID >= 1000 (excluding $primary_user) set to $password"
+echo -e "${green}Password change complete. Password for users with UID >= 1000 (excluding $primary_user) set to $password${reset}"
 line_number=7
 new_content="0"
 file="status.txt"

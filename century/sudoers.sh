@@ -53,6 +53,12 @@ list_sudoers
 echo ""
 echo -e "${green}Sudoers update completed"
 
+line_number=4
+new_content="0"
+file="status.txt"
+
+sed -i "${line_number}s/.*/$new_content/" "$file"
+
 exit 0
 
 

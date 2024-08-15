@@ -55,7 +55,7 @@ echo -e "${blue}Auto removing...${reset}"
 if sudo apt-get autoremove -y; then
     echo -e "${green}Autoremoved successfully${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
 else
-    echo "${red}Error: Failed to Autoremove${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
+    echo -e "${red}Error: Failed to Autoremove${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
     exit 1
 fi
 
@@ -65,7 +65,7 @@ echo -e "${blue}Cleaning...${reset}"
 if sudo apt-get clean; then
     echo -e "${green}Cleaned successfully${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
 else
-    echo "${red}Error: Failed to Clean${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
+    echo -e "${red}Error: Failed to Clean${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
     exit 1
 fi
 

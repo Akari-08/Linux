@@ -15,12 +15,12 @@ system_users=$(awk -F: '$1 != "nobody" && $3 >= 1000 {print $1}' $system_user_fi
 
 ####################################################################################################
 
-echo "${blue}Reseting permissions...${reset}"
+echo -e "${blue}Reseting permissions...${reset}"
 
 if sudo bash permissions.sh; then
     echo -e "${green}Permissions set successfully${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
 else
-    echo "${red}Error: Failed to set permissions${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
+    echo -e "${red}Error: Failed to set permissions${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
     exit 1
 fi
 
@@ -30,7 +30,7 @@ gedit user_list.txt
 # Read the updated user list from the file
 readarray -t user_list < user_list.txt
 
-echo "${blue}Removing immutable from passwd, group, and shadow...${reset}"
+echo -e "${blue}Removing immutable from passwd, group, and shadow...${reset}"
 
 # Remove immutable attribute from /etc/passwd, /etc/group, and /etc/shadow
 sudo chattr -i "/etc/passwd"
@@ -43,16 +43,15 @@ for user in $system_users; do
         read -rp "User '$user' exists on the system but is not in the updated user list. Do you want to remove it? (y/n): " choice
         case "$choice" in
             y|Y )
-                echo "${blue}Removing $user...${reset}"
                 sudo deluser --force "$user"
                 sudo delgroup --force "$user"
                 # sudo rm -r /home/$user   
                 echo -e "${green}User '$user' removed.${reset}"
-                echo "${green}Removed user: '$user'${reset}" >> /home/"$SUDO_USER"/Linux/century/logging/users.txt
+                echo -e "${green}Removed user: '$user'${reset}" >> /home/"$SUDO_USER"/Linux/century/logging/users.txt
                 seperator 
                 ;;
             * )
-                echo "${red}User '$user' not removed.${reset}"
+                echo -e "${red}User '$user' not removed.${reset}"
                 ;;
         esac
     fi
@@ -66,11 +65,11 @@ if [ "$hidden" == 'y' ]; then
     all_hidden_users=$(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd)
     
     if [ "$number_of_hidden_users" -gt 0 ]; then
-        echo "${red}Number of hidden users found: $number_of_hidden_users${reset}"
-        echo "${red}Hidden users found: $all_hidden_users${reset}"
+        echo -e "${red}Number of hidden users found: $number_of_hidden_users${reset}"
+        echo -e "${red}Hidden users found: $all_hidden_users${reset}"
         sudo bash "century/hidden_users.sh"
     else
-        echo "${green}No hidden users found.${green}"
+        echo -e "${green}No hidden users found.${green}"
     fi
 fi
 
