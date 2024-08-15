@@ -5,7 +5,7 @@ APPS_FILE="lists/malicious_apps.txt"
 
 green="\e[92m"
 red="\e[91m"
-blue="\e[94m"
+blue="\e[34m"
 white="\e[37m"
 reset="\e[0m"
 
@@ -15,20 +15,29 @@ if [ ! -f "$APPS_FILE" ]; then
     exit 1
 fi
 
-# Loop through each line in the file
-while IFS= read -r app
-do
+# Read the file into an array
+mapfile -t apps < "$APPS_FILE"
+
+# Loop through each app in the array
+for app in "${apps[@]}"; do
+    # Trim leading and trailing whitespace
+    app=$(echo "$app" | xargs)
+    
+    # Skip empty lines
+    [ -z "$app" ] && continue
+    
     # Check if the app is installed
-    if dpkg-query -W -f='${Status}' "$app" 2>/dev/null | grep -q "install ok installed"; then
+    if dpkg -l | grep -qw "^ii  $app "; then
         # Ask the user if they want to remove the app
-        read -p "Do you want to remove $app? (y/n): " choice
+        echo -e "Do you want to remove ${blue}$app${reset}? (y/n): \c"
+        read -r choice
         case "$choice" in
             y|Y )
                 echo "Removing $app..."
                 if sudo apt-get remove --purge -y "$app"; then
-                    echo "$app has been removed." | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
+                    echo -e "${green}$app has been removed.${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 else
-                    echo -e "${red}Failed to remove $app." | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
+                    echo -e "${red}Failed to remove $app.${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 fi
             ;;
             * )
@@ -38,7 +47,7 @@ do
     else
         echo "$app is not installed."
     fi
-done < "$APPS_FILE"
+done
 
 # Optionally, clean up any unused dependencies
 sudo apt-get autoremove -y
