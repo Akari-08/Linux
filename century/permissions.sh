@@ -65,3 +65,5 @@ chattr -i /etc/sudoers.d
 chattr -i /etc/sudoers.d/
 chattr -i /etc/sudoers
 chattr -i /etc/sudoers-
+
+exit 0

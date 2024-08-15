@@ -2,7 +2,6 @@
 
 source common.sh
 # File paths
-user_list_file="user_list.txt"
 system_user_file="/etc/passwd"
 
 green="\e[92m"
@@ -16,13 +15,22 @@ system_users=$(awk -F: '$1 != "nobody" && $3 >= 1000 {print $1}' $system_user_fi
 
 ####################################################################################################
 
-sudo bash permissions.sh
+echo "${blue}Reseting permissions...${reset}"
+
+if sudo bash permissions.sh; then
+    echo -e "${green}Permissions set successfully${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
+else
+    echo "${red}Error: Failed to set permissions${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
+    exit 1
+fi
 
 # Open the user list file in a text editor
-gedit "$user_list_file"
+gedit user_list.txt
 
 # Read the updated user list from the file
-readarray -t user_list < "$user_list_file"
+readarray -t user_list < user_list.txt
+
+echo "${blue}Removing immutable from passwd, group, and shadow...${reset}"
 
 # Remove immutable attribute from /etc/passwd, /etc/group, and /etc/shadow
 sudo chattr -i "/etc/passwd"
@@ -35,6 +43,7 @@ for user in $system_users; do
         read -rp "User '$user' exists on the system but is not in the updated user list. Do you want to remove it? (y/n): " choice
         case "$choice" in
             y|Y )
+                echo "${blue}Removing $user...${reset}"
                 sudo deluser --force "$user"
                 sudo delgroup --force "$user"
                 # sudo rm -r /home/$user   
@@ -76,9 +85,14 @@ if [ "$sudoer" == 'y' ]; then
     sudo bash sudoers.sh
 fi
 
-read -rp "Do you want to change all the passwords? (y/n): " password
-if [ "$password" == 'y' ]; then 
-    sudo bash passwords.sh
-fi
+echo -e "${green}Unauthorized users removed.${reset}"
 
-echo "Unauthorized users removed."
+line_number=3
+new_content="0"
+file="status.txt"
+
+sed -i "${line_number}s/.*/$new_content/" "$file"
+
+exit 0
+
+

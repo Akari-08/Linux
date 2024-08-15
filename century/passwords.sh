@@ -2,7 +2,7 @@
 source common.sh
 
 # Get the original user who ran the script and assign it to primary_user
-primary_user="$SUDO_USER"
+primary_user="$USER"
 
 # If $SUDO_USER is not set, fall back to the current user
 if [ -z "$primary_user" ]; then
