@@ -9,14 +9,17 @@ import sys
 
 # * TODO add "SUCCESSFUL" "FAILED" AND "NOT TRIED"
 # TODO make the script write the completed funcs instead of this script
+# ^^^ halfway done (need to add successful to all scripts)
 # ? UFW.sh should change the status of the script to "DONE" in the completed_funcs file not this file
 # 0 = Success
 # 1 = Failure
 # 2 = not tried
 # TODO fix the options for the scripts available
 # TODO fix the user path thingamajjiger
-
-# TODO Error function for shell -
+# TODO add auditd stuff 
+# https://docs.google.com/presentation/d/1gDeYF5aez6xMXwp6c14yI0XKyLTH-nmJyP9IXbkBgDM/edit#slide=id.gf6f9a4f325_0_102
+# slide 28
+# TODO add postgresql stuff
 
 ############################################################################################################
 
@@ -39,7 +42,7 @@ def c1_banner():
     print("██║     ██╔══╝  ██║╚██╗██║   ██║   ██║   ██║██╔══██╗  ╚██╔╝")
     print("╚██████╗███████╗██║ ╚████║   ██║   ╚██████╔╝██║  ██║   ██║")
     print(f" ╚═════╝╚══════╝╚═╝  ╚═══╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝   ╚═╝{Fore.WHITE}")
-    print("\n\nAutomated Hardening Script for Linux Servers\nFor Ubuntu Server 22.04 LTS\nDeveloped By Ahmad Abrar\n")
+    print("\n\nAutomated Hardening Script for Linux Servers\nFor Ubuntu Server 22.04 LTS")
 
 
 ############################################################################################################
@@ -209,7 +212,7 @@ if __name__ == "__main__":
     [5, "Rohans Script", lambda: os.system(f"bash /home/{user}/Linux/century/rohans_script.sh"), stat[4]],
     [6, "Set Password Policy", lambda: os.system(f"bash /home/{user}/Linux/century/password_policy.sh"), stat[5]],
     [7, "Change Passwords", lambda: os.system(f"bash /home/{user}/Linux/century/passwords.sh"), stat[6]],
-    [8, "Harden Cron", lambda: os.system(f"bash /home/{user}/Linux/century/cron.sh"), stat[7]],
+    [8, "Harden Cron", lambda: os.system(f"bash /home/{user}/Linux/century/cron_hardening.sh"), stat[7]],
     [9, "Configure Updates Policies", lambda: os.system(f"bash /home/{user}/Linux/century/update_policy.sh"), stat[8]],
     [10, "ClamAV", lambda: os.system(f"bash /home/{user}/Linux/century/clamav.sh"), stat[9]],
     [11, "Set proper permissions on system files", lambda: os.system(f"bash /home/{user}/Linux/century/sys_file_perms.sh"), stat[10]],

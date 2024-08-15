@@ -1,0 +1,9 @@
+avahi-daemon.service
+avahi-daemon.socket
+containerd
+cups
+dns
+nfs
+openarena
+postfix
+samba

@@ -25,9 +25,9 @@ nano "$user_list_file"
 readarray -t user_list < "$user_list_file"
 
 # Remove immutable attribute from /etc/passwd, /etc/group, and /etc/shadow
-remove_immutable "/etc/passwd"
-remove_immutable "/etc/group"
-remove_immutable "/etc/shadow"
+sudo chattr -i "/etc/passwd"
+sudo chattr -i "/etc/group"
+sudo chattr -i "/etc/shadow"
 
 # Check for users on the system with UID >= 1000 (excluding "nobody") not in the updated user list
 for user in $system_users; do
