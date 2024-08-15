@@ -19,13 +19,13 @@ fi
 while IFS= read -r app
 do
     # Check if the app is installed
-    if dpkg -l | grep -q "^ii  $app "; then
+    if dpkg-query -W -f='${Status}' "$app" 2>/dev/null | grep -q "install ok installed"; then
         # Ask the user if they want to remove the app
         read -p "Do you want to remove $app? (y/n): " choice
         case "$choice" in
             y|Y )
                 echo "Removing $app..."
-                if sudo apt-get remove --purge -y "$app", then
+                if sudo apt-get remove --purge -y "$app"; then
                     echo "$app has been removed." | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 else
                     echo -e "${red}Failed to remove $app." | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
