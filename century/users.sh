@@ -7,7 +7,7 @@ system_user_file="/etc/passwd"
 
 green="\e[92m"
 red="\e[91m"
-blue="\e[94m"
+blue="\e[34m"
 white="\e[37m"
 reset="\e[0m"
 
@@ -19,7 +19,7 @@ system_users=$(awk -F: '$1 != "nobody" && $3 >= 1000 {print $1}' $system_user_fi
 sudo bash permissions.sh
 
 # Open the user list file in a text editor
-nano "$user_list_file"
+gedit "$user_list_file"
 
 # Read the updated user list from the file
 readarray -t user_list < "$user_list_file"
@@ -50,6 +50,7 @@ for user in $system_users; do
 done
 
 # Check if hidden users should be removed 
+echo -e "Number of hidden users found: ${blue} $(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | wc -l) ${reset}"
 read -rp "Do you want to remove hidden users? (y/n): " hidden
 if [ "$hidden" == 'y' ]; then
     number_of_hidden_users=$(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | wc -l)

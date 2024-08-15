@@ -45,12 +45,7 @@ line_number=7
 new_content="0"
 file="status.txt"
 
-# echo "Before:"
-# cat "$file"
-# echo ""
 sed -i "${line_number}s/.*/$new_content/" "$file"
-# echo ""
-# echo "After:"
-# cat "$file"
+
 
 exit 0

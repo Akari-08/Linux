@@ -19,7 +19,7 @@ IFS=$'\n\t'
 
 green="\e[92m"
 red="\e[91m"
-blue="\e[94m"
+blue="\e[34m"
 white="\e[37m"
 reset="\e[0m"
 
@@ -55,7 +55,7 @@ reinstall_install_ufw() {
         read -rp "Would you like to reinstall UFW? (y/n):" reinstall
         if [ "$reinstall" == "y" ]; then
             color_echo "$blue" "Updating..."
-            if sudo apt update; then 
+            if sudo apt update; then
                 color_echo "$green" "Successfully updated" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
                 color_echo "$blue" "Purging UFW..."
                 if sudo apt purge -y ufw; then
@@ -81,7 +81,7 @@ reinstall_install_ufw() {
         read -rp "Would you like to install UFW? (y/n):" install
         if [ "$install" == "y" ]; then
             color_echo "$blue" "Updating..."
-            if sudo apt update; then 
+            if sudo apt update; then
                 color_echo "$green" "Successfully updated" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
             else
                 color_echo "$red" "Failed to update" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
@@ -147,13 +147,14 @@ traffic() {
 UFW_status() {
     if command -v ufw &> /dev/null; then
         color_echo "$blue" "Basic status of UFW..."
-        color_echo "$blue" "####################################################################################################" 
+        color_echo "$blue" "####################################################################################################"
         sudo ufw status
-        color_echo "$blue" "####################################################################################################" 
+        color_echo "$blue" "####################################################################################################"
         color_echo "$blue" "Verbose status of UFW..."
         color_echo "$blue" "####################################################################################################"
         sudo ufw status verbose
         color_echo "$blue" "####################################################################################################"
+    fi
 }
 
 ####################################################################################################
@@ -205,7 +206,7 @@ deny_ports() {
 reload() {
     color_echo "$blue" "Reloading UFW..."
     if sudo ufw reload
-    then 
+    then
         color_echo "$green" "Successfully reloaded UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
     else
         color_echo "$red" "Error: Failed to reload UFW" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
@@ -238,27 +239,13 @@ logging() {
 ####################################################################################################
 
 edit_ufw_sysctl() {
-        sudo nano /etc/ufw/sysctl.conf
-}
-
-####################################################################################################
-
-copy_user_rules() {
-    if [ ! -f "/home/$SUDO_USER/Linux/century/copies/user.rules" ]; then
-        color_echo "$blue" "Copying user.rules..."
-        if sudo cp "/etc/ufw/user.rules" "/home/$SUDO_USER/Linux/century/copies/user.rules"; then
-            color_echo "$green" "Successfully copied user.rules" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
-        else
-            color_echo "$red" "Error: Failed to copy user.rules" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
-            return 1  # Indicate failure by returning a non-zero exit code
-        fi
-    fi
+    sudo nano /etc/ufw/sysctl.conf
 }
 
 # ####################################################################################################
 
 copy_ufw_sysctl() {
-    if [ ! -f "$copy_sources_list" ]; then
+    if [ ! -f "/home/$SUDO_USER/Linux/century/copies/ufw_sysctl.conf" ]; then
         color_echo "$blue" "Copying ufw/sysctl.conf..."
         if sudo cp "/etc/ufw/sysctl.conf" "/home/$SUDO_USER/Linux/century/copies/ufw_sysctl.conf"; then
             color_echo "$green" "Successfully copied ufw_sysctl.conf" | tee -a "/home/$SUDO_USER/Linux/century/logging/logging.txt"
@@ -269,17 +256,13 @@ copy_ufw_sysctl() {
     fi
 }
 
-####################################################################################################
-
-clear
-copy_user_rules
-copy_ufw_sysctl
+###################################################################################################
 
 main() {
     while true; do
-        echo 
+        echo
         echo -e "\e[34m---------------------------------------------------------------------------------------------------------\e[00m"
-        echo -e "\e[93m[+]\e[00m ufw.sh - SELECT THE DESIRED OPTION"
+        echo -e "\e[33m[+]\e[00m ufw.sh - SELECT THE DESIRED OPTION"
         echo -e "\e[34m---------------------------------------------------------------------------------------------------------\e[00m"
         echo
         echo "1. Backup UFW configuration"
@@ -292,70 +275,82 @@ main() {
         echo "8. Enable logging and set to HIGH"
         echo "9. Edit /etc/ufw/sysctl.conf"
         echo "10. Reload UFW"
-        echo "11. Automatically configure UFW"
-        echo "12. exit"
-
-        read choice
-
-        echo 
-
-        case $choice in 
-
-            1) 
-                copy_user_rules
+        echo "11. Automatic"
+        
+        read -p "Enter the option number to execute (or 'q' to quit):" choice
+        
+        echo
+        
+        case $choice in
+            
+            1)
                 copy_ufw_sysctl
             ;;
-
+            
             2)
                 UFW_status
             ;;
-
+            
             3)
                 reinstall_install_ufw
             ;;
-
+            
             4)
                 disable_enable
             ;;
-
+            
             5)
                 traffic
             ;;
-
+            
             6)
                 allow_port
             ;;
-
+            
             7)
                 deny_ports
             ;;
-
+            
             8)
                 logging
             ;;
-
+            
             9)
                 edit_ufw_sysctl
             ;;
-
+            
             10)
                 reload
             ;;
-
+            
             11)
-                automatic
+                UFW_status
+                reinstall_install_ufw
+                disable_enable
+                copy_ufw_sysctl
+                traffic
+                logging
+                reload
+                UFW_status
             ;;
-
-            12)
+            
+            q)
+                line_number=2
+                new_content="0"
+                file="status.txt"
+                
+                sed -i "${line_number}s/.*/$new_content/" "$file"
                 exit 0
             ;;
-
-            *) 
+            
+            *)
                 echo "Invalid option. Please try again."
             ;;
         esac
     done
 }
+
+
 
 main
 

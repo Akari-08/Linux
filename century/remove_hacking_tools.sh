@@ -49,9 +49,11 @@ for app in "${apps[@]}"; do
     fi
 done
 
+echo -e "${blue}Auto removing...${reset}"
 # Optionally, clean up any unused dependencies
 sudo apt-get autoremove -y
 
+echo -e "${blue}Cleaning...${reset}"
 # Clean up the package cache
 sudo apt-get clean
 
@@ -61,5 +63,5 @@ file="status.txt"
 
 sed -i "${line_number}s/.*/$new_content/" "$file"
 
-echo -e "${green}Hacking tools have been removed." | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
+echo -e "${green}Hacking tools have been removed.${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
 exit 0

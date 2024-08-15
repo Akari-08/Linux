@@ -58,7 +58,7 @@ def c2_banner():
     """
     print("")
     print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
-    print(f"{Fore.YELLOW}[+]{Style.RESET_ALL} SELECT THE DESIRED OPTION")
+    print(f"{Fore.YELLOW}[+]{Style.RESET_ALL} century.py - SELECT THE DESIRED OPTION")
     print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
     print("")
 
@@ -151,7 +151,8 @@ def execute_option(choice):
     """
     try:
         result = options[choice][2]()  # Execute the lambda and get the result
-        if result == 1:
+        print(f"Debug: Result of execution for choice {choice} is {result}")  # Debugging line
+        if result != 0:
             write_status(choice, 1)  # Mark as failed
     except Exception as e:
         print(f"An error occurred: {str(e)}")
