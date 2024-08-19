@@ -67,4 +67,6 @@ if [ "$remove_virus" == "y" ]; then
     fi
 fi
 
-# Done
+status_success 9
+
+exit 0

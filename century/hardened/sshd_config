@@ -31,7 +31,7 @@ Port 22
 #Ciphers and keying
 #RekeyLimit default none
 
-Logging
+# Logging
 #SyslogFacility AUTH
 LogLevel VERBOSE
 

@@ -94,3 +94,20 @@ function toggle_service() {
     fi
 }
 
+status_success() {
+    line_number=$1
+    new_content="0"
+    file="status.txt"
+    
+    sed -i "${line_number}s/.*/$new_content/" "$file"
+}
+
+logging_command() {
+    if eval "$1"; then
+        echo -e "${green}$2${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/$3.txt"
+    else
+        echo -e "${red}Error: $2${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/$3.txt"
+        exit 1
+    fi
+}
+

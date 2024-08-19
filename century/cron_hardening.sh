@@ -29,10 +29,10 @@ if [[ "$answer2" =~ ^[Yy]$ ]]; then
     for i in "${cron_files[@]}"
     do
         echo -e "${blue}\nSetting permissions for $i${reset}"
-        if chown -R root:root "$i" && chmod -R og-rwx "$i"; then
-            echo -e "${green}Permissions set successfully!${reset}" | tee -a /home/$USER/Linux/century/logs/logging.txt
-        else
-            echo -e "${red}Failed to set permissions!${reset}" | tee -a /home/$USER/Linux/century/logs/logging.txt
-        fi
+        logging_command "chown -R root:root $i and chmod -R og-rwx $i" "Successfilly set permissions for $i" "Error: Failed to set permissions for $i" "logging"
     done
 fi
+
+status_success 8
+
+exit 0

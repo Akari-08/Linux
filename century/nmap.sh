@@ -27,5 +27,8 @@ sudo nmap -sC -sV -T4 -p- localhost || error "Nmap scan failed."
 echo ""
 echo ""
 
+
+status_success 14
+
 echo "nmap scan completed successfully"
 

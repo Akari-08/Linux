@@ -34,7 +34,7 @@ while [ "$add_users" == "y" ]; do
     fi
     sudo adduser "$add_users_list" adm
     sudo adduser "$add_users_list" sudo
-    echo -e "\033[92m${add_users_list} added\033[0m" | tee -a "/home/$SUDO_USER/Linux/century/logging/sudoers.txt"
+    echo -e "${green}${add_users_list} added${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/sudoers.txt"
 done
 
 read -rp "Would you like to remove any users? (y/n): " remove_users
@@ -45,19 +45,15 @@ while [ "$remove_users" == "y" ]; do
     fi
     sudo deluser "$remove_users_list" adm
     sudo deluser "$remove_users_list" sudo
-    echo -e "\033[92m${remove_users_list} removed\033[0m" | tee -a "/home/$SUDO_USER/Linux/century/logging/sudoers.txt"
+    echo -e "${green}${remove_users_list} removed${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/sudoers.txt"
 done
 
 list_sudoers
 
 echo ""
-echo -e "${green}Sudoers update completed"
+echo -e "${green}Sudoers update completed${reset}"
 
-line_number=4
-new_content="0"
-file="status.txt"
-
-sed -i "${line_number}s/.*/$new_content/" "$file"
+status_success 4
 
 exit 0
 

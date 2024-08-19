@@ -18,6 +18,8 @@ fi
 # Read the file into an array
 mapfile -t apps < "$APPS_FILE"
 
+echo -e "${blue}Removing hacking tools...${reset}"
+
 # Loop through each app in the array
 for app in "${apps[@]}"; do
     # Trim leading and trailing whitespace
@@ -34,11 +36,7 @@ for app in "${apps[@]}"; do
         case "$choice" in
             y|Y )
                 echo "Removing $app..."
-                if sudo apt-get remove --purge -y "$app"; then
-                    echo -e "${green}$app has been removed.${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
-                else
-                    echo -e "${red}Failed to remove $app.${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
-                fi
+                logging_command "sudo apt-get remove --purge -y $app" "$app has been removed" "Error: Failed to remove $app" "apps"
             ;;
             * )
                 echo "Skipping $app."
@@ -49,31 +47,57 @@ for app in "${apps[@]}"; do
     fi
 done
 
+GAMES_FILE="lists/games.txt"
+
+# Check if the file exists
+if [ ! -f "$GAMES_FILE" ]; then
+    echo "File $GAMES_FILE does not exist."
+    exit 1
+fi
+
+# Read the file into an array
+mapfile -t games < "$GAMES_FILE"
+
+echo -e "${blue}Removing games...${reset}"
+
+# Loop through each game in the array
+for game in "${games[@]}"; do
+    # Trim leading and trailing whitespace
+    game=$(echo "$game" | tr -d '\r' | xargs)
+    
+    # Skip empty lines
+    [ -z "$game" ] && continue
+    
+    # Check if the game is installed
+    if dpkg -l | grep -qw "^ii  $game "; then
+        # Ask the user if they want to remove the game
+        echo -e "Do you want to remove ${blue}$game${reset}? (y/n): \c"
+        read -r choice
+        case "$choice" in
+            y|Y )
+                echo "Removing $game..."
+                logging_command "sudo apt-get remove --purge -y $game" "$game has been removed" "Error: Failed to remove $game" "apps"
+            ;;
+            * )
+                echo "Skipping $game."
+            ;;
+        esac
+    else
+        echo "$game is not installed."
+    fi
+done
+
 echo -e "${blue}Auto removing...${reset}"
 
 # Optionally, clean up any unused dependencies
-if sudo apt-get autoremove -y; then
-    echo -e "${green}Autoremoved successfully${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
-else
-    echo -e "${red}Error: Failed to Autoremove${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
-    exit 1
-fi
+logging_command "sudo apt-get autoremove -y" "Autoremoved successfully" "Error: Failed to Autoremove" "apps"
 
 echo -e "${blue}Cleaning...${reset}"
 
 # Clean up the package cache
-if sudo apt-get clean; then
-    echo -e "${green}Cleaned successfully${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
-else
-    echo -e "${red}Error: Failed to Clean${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
-    exit 1
-fi
+logging_command "sudo apt-get clean" "Cleaned successfully" "Error: Failed to Clean" "apps"
 
-line_number=1
-new_content="0"
-file="status.txt"
-
-sed -i "${line_number}s/.*/$new_content/" "$file"
+status_success 1
 
 echo -e "${green}Hacking tools have been removed.${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
 

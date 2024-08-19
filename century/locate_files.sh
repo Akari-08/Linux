@@ -51,4 +51,4 @@ done
 total_files=$(cat "${file_names[@]}" | wc -l)
 echo "Total number of files: $total_files"
 
-# Done
+status_success 15

@@ -24,6 +24,8 @@ else
     exit 1
 fi
 
+logging_command "sudo bash permissions.sh" "Permissions set successfully" "Error: Failed to set permissions" "logging"
+
 # Open the user list file in a text editor
 gedit user_list.txt
 
@@ -86,11 +88,7 @@ fi
 
 echo -e "${green}Unauthorized users removed.${reset}"
 
-line_number=3
-new_content="0"
-file="status.txt"
-
-sed -i "${line_number}s/.*/$new_content/" "$file"
+status_success 3
 
 exit 0
 
