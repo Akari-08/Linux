@@ -151,6 +151,7 @@ def execute_option(choice):
     """
     try:
         result = options[choice][2]()  # Execute the lambda and get the result
+        print()
         print(f"Debug: Result of execution for choice {choice} is {result}")  # Debugging line
         if result != 0:
             write_status(choice, 1)  # Mark as failed
@@ -218,7 +219,7 @@ if __name__ == "__main__":
     [10, "ClamAV", lambda: os.system(f"bash /home/{user}/Linux/century/clamav.sh"), stat[9]],
     [11, "Set proper permissions on system files", lambda: os.system(f"bash /home/{user}/Linux/century/sys_file_perms.sh"), stat[10]],
     [12, "Stegseek", lambda: os.system(f"bash /home/{user}/Linux/century/stegseek.sh"), stat[11]],
-    [13, "Check Services", lambda: os.system(f"bash /home/{user}/Linux/century/check_services.sh"), stat[12]],
+    [13, "Disable non critical services", lambda: os.system(f"bash /home/{user}/Linux/century/services.sh"), stat[12]],
     [14, "Nmap Self Scan", lambda: os.system(f"bash /home/{user}/Linux/century/nmap.sh"), stat[13]],
     [15, "Find bad files", lambda: os.system(f"bash /home/{user}/Linux/century/locate_files.sh"), stat[14]],
     [16, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/PAM_hardening.sh"), stat[15]],

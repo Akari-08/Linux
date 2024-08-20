@@ -1,49 +1,42 @@
 #!/bin/bash
 
-# File containing the list of services to be removed
+source common.sh
+
+blue="\e[34m"
+reset="\e[0m"
+
 SERVICES_FILE="lists/non_critical_services.txt"
 
-green="\e[92m"
-red="\e[91m"
-blue="\e[34m"
-white="\e[37m"
-reset="\e[0m"
+############################################################################################################
+
+echo ""
+echo -e "${blue}Stopping non-critical services...${reset}"
+echo ""
 
 # Check if the file exists
 if [ ! -f "$SERVICES_FILE" ]; then
-    echo -e "${red}File $SERVICES_FILE does not exist.${reset}" | tee -a "/home/$USER/Linux/century/logging/services"
+    echo "File $SERVICES_FILE does not exist."
     exit 1
 fi
 
-# Read the file into an array
-mapfile -t services < "$SERVICES_FILE"
+# Read the file into an array, removing any carriage return characters
+mapfile -t services < <(sed 's/\r$//' "$SERVICES_FILE")
 
-echo -e "${blue}Disabling services...${reset}"
-
-# Loop through each app in the array
 for service in "${services[@]}"; do
-    # Trim leading and trailing whitespace
-    service=$(echo "$service" | xargs)
-    
-    # Skip empty lines
-    [ -z "$service" ] && continue
-    
-    # Check if the service is installed
-    if dpkg -l | grep -qw "^ii  $service "; then
-        # Ask the user if they want to remove the service
-        echo -e "Do you want to remove ${blue}$service${reset}? (y/n): \c"
-        read -r choice
-        case "$choice" in
-            y|Y )
-                echo "Removing $service..."
-                logging_command "sudo systemctl stop $service" "$service has been stopped" "Error: Failed to stop $service" "services"
-                logging_command "sudo systemctl disable $service" "$service has been disabled" "Error: Failed to disable $service" "services"
-            ;;
-            * )
-                echo "Skipping $service."
-            ;;
-        esac
+    if sudo systemctl is-active --quiet "$service"; then
+        read -p "Service $service is running. Do you want to stop it? (y/n) " response
+        if [ "$response" == "y" ]; then
+            echo "Stopping and disabling $service..."
+            logging_command "sudo systemctl stop $service" "$service has been stopped" "Error: Failed to stop $service" "services"
+            logging_command "sudo systemctl disable $service" "$service has been disabled" "Error: Failed to disable $service" "services"
+        else
+            echo "Service $service has not been stopped."
+        fi
     else
-        echo "$service is not installed."
+        echo "Service $service is not running."
     fi
 done
+
+status_success 13
+
+exit 0

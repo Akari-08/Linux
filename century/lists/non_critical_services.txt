@@ -6,4 +6,4 @@ dns
 nfs
 openarena
 postfix
-samba
+smbd
