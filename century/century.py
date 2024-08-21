@@ -222,7 +222,7 @@ if __name__ == "__main__":
     [13, "Disable non critical services", lambda: os.system(f"bash /home/{user}/Linux/century/services.sh"), stat[12]],
     [14, "Nmap Self Scan", lambda: os.system(f"bash /home/{user}/Linux/century/nmap.sh"), stat[13]],
     [15, "Find bad files", lambda: os.system(f"bash /home/{user}/Linux/century/locate_files.sh"), stat[14]],
-    [16, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/PAM_hardening.sh"), stat[15]],
+    [16, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/pam_hardening.sh"), stat[15]],
     [17, "Harden SSHD", lambda: os.system(f"bash /home/{user}/Linux/century/sshd_hardening.sh"), stat[16]],
     [18, "Harden /etc/sysctl.conf", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[17]]
     ]

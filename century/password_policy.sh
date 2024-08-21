@@ -12,6 +12,11 @@ if [ ! -f "/home/$USER/Linux/century/copies/login.defs.bak" ]; then
     logging_command "sudo cp /etc/login.defs /home/$USER/Linux/century/copies/login.defs.bak" "Successfully copied login.defs" "Error: Failed to copy login.defs" "logging"
 fi
 
+if cat /etc/pam.d/common-password | grep "password requisite pam_cracklib.so retry=3 minlen=8 difok=3 ucredit=-1 lcredit=-1 dcredit=-1 ocredit=-1" > /dev/null; then
+    echo -e "${blue} Password policy already set...${reset}"
+else
+    logging_command "sudo apt install libpam-cracklib -y" "Successfully installed libpam-cracklib" "Error: Failed to install libpam-cracklib" "apps"
+fi
 
 echo -e "${blue} Setting password policy...${reset}"
 sudo cp "/home/$USER/Linux/century/hardened/login.defs" "/etc/login.defs"
