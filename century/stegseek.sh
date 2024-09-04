@@ -8,7 +8,7 @@ fi
 
 # Navigate to your home directory
 # TODO test this part
-cd /home/"$SUDO_USER"
+cd /home/"$USER"
 
 # Install necessary dependencies
 sudo apt-get update
@@ -20,7 +20,7 @@ git clone https://github.com/RickdeJager/stegseek.git
 
 # TODO test this part
 # Navigate into the stegseek directory
-cd /home/"$SUDO_USER"/stegseek
+cd /home/"$USER"/stegseek
 
 # Create a build directory
 mkdir -p build
@@ -38,7 +38,7 @@ make
 sudo make install
 
 echo "Stegseek has been installed successfully."
-echo "Successfully installed Stegseek" >> /home/"$SUDO_USER"/Linux/century/logging/apps.txt
+echo "Successfully installed Stegseek" >> /home/"$USER"/Linux/century/logging/apps.txt
 
 separator
 

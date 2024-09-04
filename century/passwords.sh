@@ -30,6 +30,6 @@ fi
 
 echo -e "${green}Password change complete. Password for users with UID >= 1000 (excluding $primary_user) set to $password${reset}"
 
-status_success 7
+status_success 6
 
 exit 0

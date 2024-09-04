@@ -1,4 +1,10 @@
 #!/bin/bash
+source common.sh
+
+
+echo ""
+echo -e "${blue}Configuring update policy...${reset}"
+echo ""
 
 read -p "Would you like to set up automatic updates? [y/n]: " answer
 if [ "$answer" != "${answer#[Yy]}" ] ;then
@@ -68,3 +74,7 @@ if [ "$answer" != "${answer#[Yy]}" ] ;then
     # Clean up downloaded package files
     sudo apt clean
 fi
+
+status_success 10
+
+exit 0

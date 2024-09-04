@@ -180,7 +180,7 @@ deny_ports
 reload
 UFW_status
 
-status_success 2
+status_success 3
 
 exit 0
 

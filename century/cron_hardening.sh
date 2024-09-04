@@ -12,11 +12,7 @@ reset="\e[0m"
 if [ ! "$(diff -q /home/$USER/Linux/century/baselining/crontab /etc/crontab)" ]; then
     read -p "Crontab has been edited. Check for potential backdoors. Open crontab? [y/n]: " answer1
     if [[ "$answer1" =~ ^[Yy]$ ]]; then
-        if command -v gedit &> /dev/null; then
-            gedit /etc/crontab
-        else
-            echo -e "${red}gedit is not installed!${reset}"
-            exit 1
+            nano /etc/crontab
         fi
     fi
 else
@@ -33,6 +29,6 @@ if [[ "$answer2" =~ ^[Yy]$ ]]; then
     done
 fi
 
-status_success 8
+status_success 2
 
 exit 0

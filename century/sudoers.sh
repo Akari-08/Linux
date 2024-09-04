@@ -53,7 +53,7 @@ list_sudoers
 echo ""
 echo -e "${green}Sudoers update completed${reset}"
 
-status_success 4
+status_success 5
 
 exit 0
 

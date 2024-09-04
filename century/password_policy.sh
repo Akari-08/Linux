@@ -24,6 +24,6 @@ sudo cp "/home/$USER/Linux/century/hardened/login.defs" "/etc/login.defs"
 # Validation: Compare the files
 logging_command "diff -q /home/$USER/Linux/century/hardened/login.defs /etc/login.defs" "Password policy successfully set and validated" "Error: Validation failed. The applied login.defs does not match the expected content" "logging"
 
-status_success 6
+status_success 7
 
 exit 0
