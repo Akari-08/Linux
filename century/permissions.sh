@@ -93,7 +93,7 @@ if [[ $response1 == "y" ]]; then
     echo ""
     echo -e "${blue}############################################${reset}"
     echo ""
-    fi
+    
     echo -e "${green}Done configuring file permissions${reset}" | tee -a "home/$USER/Linux/century/logs/logging.txt"
 else
     echo -e "${blue}Skipping this section${reset}"

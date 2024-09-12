@@ -104,9 +104,9 @@ status_success() {
 
 logging_command() {
     if eval "$1"; then
-        echo -e "${green}$2${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/$3.txt"
+        echo -e "${green}$2${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/$4.txt"
     else
-        echo -e "${red}Error: $2${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/$3.txt"
+        echo -e "${red}$3${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/$4.txt"
         exit 1
     fi
 }

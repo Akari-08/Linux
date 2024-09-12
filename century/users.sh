@@ -17,13 +17,6 @@ system_users=$(awk -F: '$1 != "nobody" && $3 >= 1000 {print $1}' $system_user_fi
 
 echo -e "${blue}Reseting permissions...${reset}"
 
-if sudo bash permissions.sh; then
-    echo -e "${green}Permissions set successfully${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
-else
-    echo -e "${red}Error: Failed to set permissions${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
-    exit 1
-fi
-
 logging_command "sudo bash permissions.sh" "Permissions set successfully" "Error: Failed to set permissions" "logging"
 
 # Open the user list file in a text editor
@@ -71,7 +64,7 @@ if [ "$hidden" == 'y' ]; then
         echo -e "${red}Hidden users found: $all_hidden_users${reset}"
         sudo bash "century/hidden_users.sh"
     else
-        echo -e "${green}No hidden users found.${green}"
+        echo -e "${green}No hidden users found.${reset}"
     fi
 fi
 

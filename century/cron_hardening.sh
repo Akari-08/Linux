@@ -12,8 +12,7 @@ reset="\e[0m"
 if [ ! "$(diff -q /home/$USER/Linux/century/baselining/crontab /etc/crontab)" ]; then
     read -p "Crontab has been edited. Check for potential backdoors. Open crontab? [y/n]: " answer1
     if [[ "$answer1" =~ ^[Yy]$ ]]; then
-            nano /etc/crontab
-        fi
+        nano /etc/crontab
     fi
 else
     echo "Crontab has not been edited!"
@@ -25,7 +24,7 @@ if [[ "$answer2" =~ ^[Yy]$ ]]; then
     for i in "${cron_files[@]}"
     do
         echo -e "${blue}\nSetting permissions for $i${reset}"
-        logging_command "chown -R root:root $i and chmod -R og-rwx $i" "Successfilly set permissions for $i" "Error: Failed to set permissions for $i" "logging"
+        logging_command "chown -R root:root "$i" && chmod -R og-rwx "$i"" "Successfilly set permissions for $i" "Error: Failed to set permissions for $i" "logging"
     done
 fi
 

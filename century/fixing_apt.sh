@@ -14,13 +14,13 @@ source common.sh
 # Initialze colours and reset
 green="\e[92m"
 red="\e[91m"
-blue="\e[94m"
+blue="\e[34m"
 white="\e[37m"
 reset="\e[0m"
 
 # Location of source files for apt
 sources_list="/etc/apt/sources.list"
-copy_sources_list="/home/$USER/Linux/century/copies/sources.list"
+copy_sources_list="/home/$(logname)/Linux/century/copies/sources.list"
 hardened="$HOME/$SCRIPT_NAME/hardened/sources.list"
 url="https://packages.ubuntu.com/search?keywords=apt"
 
@@ -61,7 +61,8 @@ check_repository_configuration() {
 
 fix_apt_commands() {
     echo -e "${blue}Fixing apt using commands...${reset}"
-    logging_command "sudo apt update --fix-missing --fix-dependencies --fix-broken" "Successfully ran apt update --fix-missing --fix-dependencies --fix-broken" "Error: Failed to run apt update --fix-missing --fix-dependencies --fix-broken" "logging"
+    logging_command "sudo apt update --fix-missing" "Successfully ran sudo apt update --fix-missing" "Error: Failed to run sudo apt update --fix-missing" "logging"
+    logging_command "sudo apt-get install --fix-broken" "Successfully ran sudo apt-get install --fix-broken" "Error: Failed to run sudo apt-get install --fix-broken" "logging"
     logging_command "sudo dpkg --configure -a" "Successfully ran dpkg --configure -a" "Error: Failed to run dpkg --configure -a" "logging"
     logging_command "sudo apt-get install -f" "Successfully ran apt-get install -f" "Error: Failed to run apt-get install -f" "logging"
 }
@@ -72,13 +73,18 @@ cat_sources_list() {
     echo -e "${blue}####################################################################################################${reset}"
     while IFS= read -r line; do
         if [[ $line =~ ^\ *# ]]; then
-            echo -e "\e[38;5;245m$line${reset}"
+            # Extract the leading spaces, the first #, and the rest of the comment
+            leading_spaces=$(echo "$line" | sed -r 's/^( *).*$/\1/')
+            comment=$(echo "$line" | sed -r 's/^ *#(.*)$/\1/')
+            # Print the leading spaces, blue #, and grey comment
+            echo -e "${leading_spaces}${blue}#${reset}\e[38;5;245m${comment}${reset}"
         else
             echo "$line"
         fi
     done < "$sources_list"
     echo -e "${blue}####################################################################################################${reset}"
 }
+
 
 ####################################################################################################
 
@@ -112,12 +118,13 @@ main() {
     if [[ $read_sources_list == "y" ]]; then
         cat_sources_list
     fi
-    
 }
 
 main
 
 status_success 1
 
-echo -e "${green}Finished fixing apt${reset}" | tee -a /home/"$USER"/Linux/century/logging/logging.txt
+echo -e "${green}Finished fixing apt${reset}" | tee -a /home/$(logname)/Linux/century/logging/logging.txt
+
+exit 0
 

@@ -16,12 +16,13 @@ blue="\e[94m"
 white="\e[37m"
 reset="\e[0m"
 
-password="Old\$cona1"
+password="Old\$cona1longer"
 
 ############################################################################################################
 
+echo "password is $password"
 # Change the password for other users with UID >= 1000 (excluding the primary user)
-logging_command "awk -F\":\" -v primary=\"$primary_user\" -v password=\"$password\" '\$3 >= 1000 && \$1 != primary {print \$1 \":\" password}' /etc/passwd | sudo chpasswd" "Passwords changed successfully" "Error: Failed to change passwords" "users"
+logging_command "sudo awk -F\":\" -v primary=\"$primary_user\" -v password=\"$password\" '\$3 >= 1000 && \$1 != primary {print \$1 \":\" password}' /etc/passwd | sudo chpasswd" "Passwords changed successfully" "Error: Failed to change passwords" "users"
 
 read -rp "Would you like to lock root account? (y/n): " lock_root
 if [ "$lock_root" == 'y' ]; then

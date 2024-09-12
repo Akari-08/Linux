@@ -1,4 +1,5 @@
 #!/bin/bash
+source common.sh
 
 set -uo pipefail
 trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR
@@ -103,7 +104,10 @@ UFW_status() {
 allow_port() {
     if command -v ufw &> /dev/null; then
         while true; do
-            read -rp "Enter the port number to ALLOW a custom service: (CTRL+d to quit)" allow_port
+            read -rp "Enter the port number to ALLOW a custom service: (q to quit)" allow_port
+            if [ "$allow_port" == "q" ]; then
+                break
+            fi
             if [[ "$allow_port" =~ ^[0-9]+$ ]]; then
                 logging_command "sudo ufw allow "$allow_port"/tcp" "Successfully allowed port $allow_port" "Error: Failed to allow port $allow_port" "logging"
             else
@@ -120,7 +124,10 @@ allow_port() {
 deny_ports() {
     if command -v ufw &> /dev/null; then
         while true; do
-            read -rp "Enter the port number to DENY a custom service: (CTRL+d to quit)" deny_port
+            read -rp "Enter the port number to DENY a custom service: (q to quit)" deny_port
+            if [ "$deny_port" == "q" ]; then
+                break
+            fi
             if [[ "$deny_port" =~ ^[0-9]+$ ]]; then
                 logging_command "sudo ufw deny "$deny_port"/tcp" "Successfully denied port $deny_port" "Error: Failed to deny port $deny_port" "logging"
             else
@@ -168,6 +175,7 @@ copy_ufw_sysctl() {
 
 ###################################################################################################
 
+echo
 UFW_status
 reinstall_install_ufw
 disable_enable
@@ -180,7 +188,7 @@ deny_ports
 reload
 UFW_status
 
-status_success 3
+status_success 4
 
 exit 0
 
