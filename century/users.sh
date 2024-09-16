@@ -81,7 +81,7 @@ fi
 
 echo -e "${green}Unauthorized users removed.${reset}"
 
-status_success 4
+status_success 5
 
 exit 0
 

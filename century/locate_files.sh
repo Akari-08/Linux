@@ -1,4 +1,13 @@
 #!/bin/bash
+source common.sh
+
+green="\e[92m"
+red="\e[91m"
+blue="\e[34m"
+white="\e[37m"
+reset="\e[0m"
+
+####################################################################################################
 
 # Function to locate and save files with given extension
 save_files() {
@@ -7,6 +16,8 @@ save_files() {
     sudo locate --regex "\.$extension$" | sudo tee "$file_name" > /dev/null
 }
 
+####################################################################################################
+
 # Function to display the number of files in a category
 display_file_count() {
     local file_name=$1
@@ -14,16 +25,20 @@ display_file_count() {
     < "$file_name"  wc -l
 }
 
+####################################################################################################
+
 # Update the package list and install necessary packages
 if ! command -v locate &> /dev/null; then
     sudo apt update
     sudo apt install -y locate
 fi
 
-# Navigate to the home directory and create a "files" directory
-cd "$HOME"
-mkdir -p ~/files
-cd ~/files
+# Navigate to the logged-in user's home directory and create a "files" directory
+USER_HOME=$(eval echo ~${SUDO_USER:-$USER})
+echo "Navigating to $USER_HOME"
+cd "$USER_HOME"
+mkdir -p "$USER_HOME/files"
+cd "$USER_HOME/files"
 
 # Update the locate database
 echo " "
@@ -51,6 +66,6 @@ done
 total_files=$(cat "${file_names[@]}" | wc -l)
 echo "Total number of files: $total_files"
 
-status_success 15
+status_success 16
 
 exit 0

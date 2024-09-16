@@ -37,6 +37,6 @@ for service in "${services[@]}"; do
     fi
 done
 
-status_success 9
+status_success 10
 
 exit 0

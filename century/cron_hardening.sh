@@ -7,9 +7,8 @@ blue="\e[34m"
 white="\e[37m"
 reset="\e[0m"
 
-
 # Correct the path double slash and use $USER
-if [ ! "$(diff -q /home/$USER/Linux/century/baselining/crontab /etc/crontab)" ]; then
+if [ ! "$(diff -q baselining/crontab /etc/crontab)" ]; then
     read -p "Crontab has been edited. Check for potential backdoors. Open crontab? [y/n]: " answer1
     if [[ "$answer1" =~ ^[Yy]$ ]]; then
         nano /etc/crontab

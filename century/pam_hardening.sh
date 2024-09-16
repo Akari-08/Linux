@@ -41,6 +41,6 @@ else
     echo "Skipping changing owner to root and setting proper permissions for PAM."
 fi
 
-status_success 16
+status_success 12
 
 exit 0

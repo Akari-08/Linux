@@ -7,9 +7,10 @@ blue="\e[34m"
 white="\e[37m"
 reset="\e[0m"
 
-if [ ! -f "/home/$USER/Linux/century/copies/login.defs.bak" ]; then
+
+if [ ! -f "/home/$SUDO_USER/Linux/century/copies/login.defs.bak" ]; then
     echo -e "${blue} Copying ufw/sysctl.conf...${reset}"
-    logging_command "sudo cp /etc/login.defs /home/$USER/Linux/century/copies/login.defs.bak" "Successfully copied login.defs" "Error: Failed to copy login.defs" "logging"
+    logging_command "sudo cp /etc/login.defs /home/$SUDO_USER/Linux/century/copies/login.defs.bak" "Successfully copied login.defs" "Error: Failed to copy login.defs" "logging"
 fi
 
 if cat /etc/pam.d/common-password | grep "password requisite pam_cracklib.so retry=3 minlen=8 difok=3 ucredit=-1 lcredit=-1 dcredit=-1 ocredit=-1" > /dev/null; then
@@ -19,11 +20,11 @@ else
 fi
 
 echo -e "${blue} Setting password policy...${reset}"
-sudo cp "/home/$USER/Linux/century/hardened/login.defs" "/etc/login.defs"
+sudo cp "/home/$SUDO_USER/Linux/century/hardened/login.defs" "/etc/login.defs"
 
 # Validation: Compare the files
-logging_command "diff -q /home/$USER/Linux/century/hardened/login.defs /etc/login.defs" "Password policy successfully set and validated" "Error: Validation failed. The applied login.defs does not match the expected content" "logging"
+logging_command "diff -q /home/$SUDO_USER/Linux/century/hardened/login.defs /etc/login.defs" "Password policy successfully set and validated" "Error: Validation failed. The applied login.defs does not match the expected content" "logging"
 
-status_success 7
+status_success 8
 
 exit 0

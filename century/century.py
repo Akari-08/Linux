@@ -20,6 +20,7 @@ import sys
 # https://docs.google.com/presentation/d/1gDeYF5aez6xMXwp6c14yI0XKyLTH-nmJyP9IXbkBgDM/edit#slide=id.gf6f9a4f325_0_102
 # slide 28
 # TODO add postgresql stuff
+# TODO PAM hardening (minlen=8 at the end of success=2 line in common-password)
 
 ############################################################################################################
 

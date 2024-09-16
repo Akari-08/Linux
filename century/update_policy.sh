@@ -52,11 +52,6 @@ if [ "$answer" != "${answer#[Yy]}" ] ;then
     software-properties-gtk
 fi
 
-read -p "would you like to uncomment sources.list file? [y/n]: " answer
-if [ "$answer" != "${answer#[Yy]}" ] ;then
-    sudo sed -i -e 's/^#\s*\(deb\)/\1/' -e 's/^#\s*\(deb-src\)/\1/' /etc/apt/sources.list
-fi
-
 read -p "Would you like to update the package list? [y/n]: " answer
 if [ "$answer" != "${answer#[Yy]}" ] ;then
     # Update package lists
@@ -75,6 +70,6 @@ if [ "$answer" != "${answer#[Yy]}" ] ;then
     sudo apt clean
 fi
 
-status_success 10
+status_success 11
 
 exit 0

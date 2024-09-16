@@ -1,4 +1,5 @@
 #!/bin/bash
+source common.sh
 
 # File containing the list of apps to be removed
 APPS_FILE="lists/malicious_apps.txt"
@@ -97,7 +98,7 @@ echo -e "${blue}Cleaning...${reset}"
 # Clean up the package cache
 logging_command "sudo apt-get clean" "Cleaned successfully" "Error: Failed to Clean" "apps"
 
-status_success 8
+status_success 9
 
 echo -e "${green}Hacking tools have been removed.${reset}" | tee -a "/home/$SUDO_USER/Linux/century/logging/apps.txt"
 

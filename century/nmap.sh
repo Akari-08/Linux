@@ -50,7 +50,7 @@ echo "######################################################"
 echo ""
 
 
-status_success 14
+status_success 15
 
 echo -e "${green}nmap script completed successfully${reset}"
 
