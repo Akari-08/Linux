@@ -31,6 +31,10 @@ do
     fi
 done
 
+echo
+echo -e "${blue}############################################################################################################${reset}"
+echo
+
 read -p "Change owner to root and set proper permissions for PAM? [y/n]: " response
 if [ "$response" == "y" ];then
     echo -e "${blue}Changing owner to root...${reset}"
@@ -40,6 +44,10 @@ if [ "$response" == "y" ];then
 else
     echo "Skipping changing owner to root and setting proper permissions for PAM."
 fi
+
+echo
+echo -e "${blue}############################################################################################################${reset}"
+echo
 
 read -p "Would you like to harden common-auth? (y/n) " commonauth
 if [ "$commonauth" == "y" ]; then
@@ -61,6 +69,33 @@ if [ "$commonauth" == "y" ]; then
 
     echo "Word '$WORD_TO_REMOVE' removed from '$TARGET_FILE'."
 fi
+
+echo
+echo -e "${blue}############################################################################################################${reset}"
+echo
+
+# Prompt the user to add minlen=8 to common-password
+read -p "Would you like to harden common-password? (y/n) " commonpassword
+
+if [ "$commonpassword" == "y" ]; then
+    # Define the target file for common-password
+    PASSWORD_FILE="/etc/pam.d/common-password"
+    SUCCESS_LINE="success=2"
+
+    # Check if the common-password file exists
+    if [ ! -f "$PASSWORD_FILE" ]; then
+        echo "Error: File '$PASSWORD_FILE' not found!"
+        exit 1
+    fi
+
+    # Add minlen=8 to the line containing success=2
+    sed -i "/$SUCCESS_LINE/s/$/ minlen=8/" "$PASSWORD_FILE"
+
+    echo "'minlen=8' added to the line containing '$SUCCESS_LINE' in '$PASSWORD_FILE'."
+else
+    echo "No changes made to '$PASSWORD_FILE'."
+fi
+
 
 status_success 12
 
