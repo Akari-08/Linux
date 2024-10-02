@@ -41,6 +41,27 @@ else
     echo "Skipping changing owner to root and setting proper permissions for PAM."
 fi
 
+read -p "Would you like to harden common-auth? (y/n) " commonauth
+if [ "$commonauth" == "y" ]; then
+    # Define the target file
+    TARGET_FILE="/etc/pam.d/common-auth"
+    WORD_TO_REMOVE="nullok"
+
+    # Check if the file exists
+    if [ ! -f "$TARGET_FILE" ]; then
+        echo "Error: File '$TARGET_FILE' not found!"
+        exit 1
+    fi
+
+    # Remove the specified word from the file
+    sed -i "s/\b$WORD_TO_REMOVE\b//g" "$TARGET_FILE"
+
+    # Optionally, you can also remove extra whitespace that may be left behind
+    sed -i 's/  */ /g; s/^ //; s/ $//' "$TARGET_FILE"
+
+    echo "Word '$WORD_TO_REMOVE' removed from '$TARGET_FILE'."
+fi
+
 status_success 12
 
 exit 0
