@@ -7,3 +7,7 @@ nfs
 openarena
 postfix
 smbd
+ssh
+nginx
+ftp
+apache
