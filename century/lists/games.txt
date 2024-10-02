@@ -2,3 +2,4 @@ gnome-mahjongg
 gnome-mines
 gnome-sudoku
 aisleriot
+gamemode
