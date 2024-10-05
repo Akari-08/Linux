@@ -21,6 +21,8 @@ import sys
 # slide 28
 # TODO add postgresql stuff
 # TODO PAM hardening (minlen=8 at the end of success=2 line in common-password)
+# remove nullok from line 1 in common-auth
+# nullok allows blank passwords
 
 ############################################################################################################
 
