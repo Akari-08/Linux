@@ -222,7 +222,7 @@ if __name__ == "__main__":
     [11, "Configure Updates Policies", lambda: os.system(f"bash /home/{user}/Linux/century/update_policy.sh"), stat[10]],
     [12, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/pam_hardening.sh"), stat[11]],
     [13, "Harden SSHD", lambda: os.system(f"bash /home/{user}/Linux/century/sshd_hardening.sh"), stat[12]],
-    [14, "Harden /etc/sysctl.conf", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[13]],
+    [14, "Harden sysctl", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[13]],
     [15, "Nmap Self Scan", lambda: os.system(f"bash /home/{user}/Linux/century/nmap.sh"), stat[14]],
     [16, "Find bad files", lambda: os.system(f"bash /home/{user}/Linux/century/locate_files.sh"), stat[15]],
     [17, "ClamAV", lambda: os.system(f"bash /home/{user}/Linux/century/clamav.sh"), stat[16]],

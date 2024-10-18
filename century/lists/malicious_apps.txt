@@ -30,6 +30,7 @@ cutycapt
 davtest
 dbd
 deluge
+deluge-common
 dirb
 dns2tcp
 dnsenum

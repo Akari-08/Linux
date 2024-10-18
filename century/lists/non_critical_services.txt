@@ -2,6 +2,7 @@ avahi-daemon.service
 avahi-daemon.socket
 containerd
 cups
+dovecot
 dns
 nfs
 openarena

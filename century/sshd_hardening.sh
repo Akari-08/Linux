@@ -8,7 +8,7 @@ white="\e[37m"
 reset="\e[0m"
 
 if [ ! -f "/home/$SUDO_USER/Linux/century/copies/sshd_config.bak" ]; then
-    echo -e "${blue} Copying pwquality...${reset}"
+    echo -e "${blue} Copying ssh...${reset}"
     logging_command "sudo cp /etc/ssh/sshd_config /home/$SUDO_USER/Linux/century/copies/sshd_config.bak" "Successfully copied sshd_config" "Error: Failed to copy sshd_config" "logging"
 fi
 

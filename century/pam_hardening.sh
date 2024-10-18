@@ -16,20 +16,39 @@ echo ""
 echo -e "${blue}Hardening PAM...${reset}"
 echo ""
 
-for i in "${PAM_files[@]}"
-do
-    if [ ! "$(diff -q /home/$USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i)" ];then
-        read -p "$i is not the same as the exemplar. Would you like to replace it? [y/n]: " response
-        if [ "$response" == "y" ];then
-            echo -e "${blue}Backing up $i to /home/$USER/Linux/century/copies/$i...${reset}"
-            logging_command "cp /etc/pam.d/$i /home/$USER/Linux/century/copies/$i" "Successfully backed up $i to /home/$USER/Linux/century/copies/$i" "Error: Failed to back up $i to /home/$USER/Linux/century/copies/$i" "logging"
-            echo -e "${blue}Replacing $i with the baseline...${reset}"
-            logging_command "cp /home/$USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i" "Successfully replaced $i with the baseline." "Error: Failed to replace $i with the baseline." "logging"
+read -p "Would you like to backup all PAM files? [y/n]: " response_backup
+if [[ "$response_backup" == "y" || "$response_backup" == "Y" ]]; then
+    for i in "${PAM_files[@]}"
+    do
+        if [ -f /etc/pam.d/$i ]; then
+            echo -e "${blue}Backing up $i...${reset}"
+            logging_command "cp /etc/pam.d/$i /home/$USER/Linux/century/copies/pam.d/$i" "Successfully backed up $i." "Error: Failed to backup $i." "logging"
         else
-            echo "Skipping replacing $i."
+            echo -e "${red}Error: /etc/pam.d/$i does not exist.${reset}"
         fi
-    fi
-done
+    done
+else
+    echo "Skipping backing up all PAM files."
+fi
+
+
+read -p "Would you like to baseline all PAM files? [y/n]: " response_baseline
+if [[ "$response_baseline" == "y" || "$response_baseline" == "Y" ]]; then
+    for i in "${PAM_files[@]}"
+    do
+        if [ ! "$(diff -q /home/$USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i)" ];then
+            read -p "$i is not the same as the exemplar. Would you like to replace it? [y/n]: " response
+            if [ "$response" == "y" ];then
+                echo -e "${blue}Replacing $i with the baseline...${reset}"
+                logging_command "cp /home/$USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i" "Successfully replaced $i with the baseline." "Error: Failed to replace $i with the baseline." "logging"
+            else
+                echo "Skipping replacing $i."
+            fi
+        fi
+    done
+else
+    echo "Skipping backing up all PAM files."
+fi
 
 echo
 echo -e "${blue}############################################################################################################${reset}"
@@ -54,19 +73,19 @@ if [ "$commonauth" == "y" ]; then
     # Define the target file
     TARGET_FILE="/etc/pam.d/common-auth"
     WORD_TO_REMOVE="nullok"
-
+    
     # Check if the file exists
     if [ ! -f "$TARGET_FILE" ]; then
         echo "Error: File '$TARGET_FILE' not found!"
         exit 1
     fi
-
+    
     # Remove the specified word from the file
     sed -i "s/\b$WORD_TO_REMOVE\b//g" "$TARGET_FILE"
-
+    
     # Optionally, you can also remove extra whitespace that may be left behind
     sed -i 's/  */ /g; s/^ //; s/ $//' "$TARGET_FILE"
-
+    
     echo "Word '$WORD_TO_REMOVE' removed from '$TARGET_FILE'."
 fi
 
@@ -81,16 +100,16 @@ if [ "$commonpassword" == "y" ]; then
     # Define the target file for common-password
     PASSWORD_FILE="/etc/pam.d/common-password"
     SUCCESS_LINE="success=2"
-
+    
     # Check if the common-password file exists
     if [ ! -f "$PASSWORD_FILE" ]; then
         echo "Error: File '$PASSWORD_FILE' not found!"
         exit 1
     fi
-
+    
     # Add minlen=8 to the line containing success=2
     sed -i "/$SUCCESS_LINE/s/$/ minlen=8/" "$PASSWORD_FILE"
-
+    
     echo "'minlen=8' added to the line containing '$SUCCESS_LINE' in '$PASSWORD_FILE'."
 else
     echo "No changes made to '$PASSWORD_FILE'."
