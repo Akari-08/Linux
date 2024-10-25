@@ -88,11 +88,19 @@ cat_sources_list() {
 
 ####################################################################################################
 
+
 copy_sources_list() {
     if [ ! -f "$copy_sources_list" ]; then
         echo "Copying..."
         logging_command "sudo cp $sources_list $copy_sources_list" "Successfully copied sources.list" "Error: Failed to copy sources.list" "logging"
     fi
+}
+
+####################################################################################################
+
+
+remove_hashtag_deb() {
+    logging_command "sudo sed -i '/deb.*http\|http.*deb/s/^#\s*//' /etc/apt/sources.list" "Successfully uncommented sources.list" "Error: Failed to uncomment sources.list" "logging"
 }
 
 ####################################################################################################
@@ -110,6 +118,7 @@ main() {
     if [[ $read_sources_list == "y" ]]; then
         cat_sources_list
     fi
+    remove_hashtag_deb
     fix_apt_commands
     add_repo
     check_repository_configuration

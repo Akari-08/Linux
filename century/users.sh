@@ -62,7 +62,7 @@ if [ "$hidden" == 'y' ]; then
     if [ "$number_of_hidden_users" -gt 0 ]; then
         echo -e "${red}Number of hidden users found: $number_of_hidden_users${reset}"
         echo -e "${red}Hidden users found: $all_hidden_users${reset}"
-        sudo bash "century/hidden_users.sh"
+        sudo bash "hidden_users.sh"
     else
         echo -e "${green}No hidden users found.${reset}"
     fi
