@@ -13,7 +13,7 @@ password="Old\$cona1"
 ############################################################################################################
 
 # Get the original user who ran the script
-original_user=$(who am i | awk '{print $1}')
+original_user=$(whoami | awk '{print $1}')
 
 # Check if the script is run as root
 if [ "$original_user" == 'root' ]; then
