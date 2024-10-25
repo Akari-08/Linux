@@ -22,7 +22,7 @@ if [[ "$response_backup" == "y" || "$response_backup" == "Y" ]]; then
     do
         if [ -f /etc/pam.d/$i ]; then
             echo -e "${blue}Backing up $i...${reset}"
-            logging_command "cp /etc/pam.d/$i /home/$USER/Linux/century/copies/pam.d/$i" "Successfully backed up $i." "Error: Failed to backup $i." "logging"
+            logging_command "cp /etc/pam.d/$i /home/$SUDO_USER/Linux/century/copies/pam.d/$i" "Successfully backed up $i." "Error: Failed to backup $i." "logging"
         else
             echo -e "${red}Error: /etc/pam.d/$i does not exist.${reset}"
         fi
@@ -36,11 +36,11 @@ read -p "Would you like to baseline all PAM files? [y/n]: " response_baseline
 if [[ "$response_baseline" == "y" || "$response_baseline" == "Y" ]]; then
     for i in "${PAM_files[@]}"
     do
-        if [ ! "$(diff -q /home/$USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i)" ];then
+        if [ ! "$(diff -q /home/$SUDO_USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i)" ];then
             read -p "$i is not the same as the exemplar. Would you like to replace it? [y/n]: " response
             if [ "$response" == "y" ];then
                 echo -e "${blue}Replacing $i with the baseline...${reset}"
-                logging_command "cp /home/$USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i" "Successfully replaced $i with the baseline." "Error: Failed to replace $i with the baseline." "logging"
+                logging_command "cp /home/$SUDO_USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i" "Successfully replaced $i with the baseline." "Error: Failed to replace $i with the baseline." "logging"
             else
                 echo "Skipping replacing $i."
             fi
