@@ -3,3 +3,6 @@ gnome-mines
 gnome-sudoku
 aisleriot
 gamemode
+freeciv
+freeciv-server
+freeciv-client-gtk3

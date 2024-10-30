@@ -7,22 +7,10 @@ import sys
 # from stdfunc import *
 # import sanity
 
-# * TODO add "SUCCESSFUL" "FAILED" AND "NOT TRIED"
-# TODO make the script write the completed funcs instead of this script
-# ^^^ halfway done (need to add successful to all scripts)
-# ? UFW.sh should change the status of the script to "DONE" in the completed_funcs file not this file
-# 0 = Success
-# 1 = Failure
-# 2 = not tried
-# TODO fix the options for the scripts available
-# TODO fix the user path thingamajjiger
 # TODO add auditd stuff 
 # https://docs.google.com/presentation/d/1gDeYF5aez6xMXwp6c14yI0XKyLTH-nmJyP9IXbkBgDM/edit#slide=id.gf6f9a4f325_0_102
 # slide 28
 # TODO add postgresql stuff
-# TODO PAM hardening (minlen=8 at the end of success=2 line in common-password)
-# remove nullok from line 1 in common-auth
-# nullok allows blank passwords
 
 ############################################################################################################
 

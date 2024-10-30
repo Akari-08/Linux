@@ -47,13 +47,38 @@ if [ "$answer" != "${answer#[Yy]}" ] ;then
     echo "Configuration updated in $apt_periodic_file" | tee -a logging/logging.txt
 fi
 
-read -p "Would you like to open the Software & Updates GUI? [y/n]: " answer
-if [ "$answer" != "${answer#[Yy]}" ] ;then
+read -p "Would you like to open the Software & Updates GUI? [y/n]: " guianswer
+if [ "$guianswer" != "${guianswer#[Yy]}" ] ;then
     software-properties-gtk
 fi
 
-read -p "Would you like to update the package list? [y/n]: " answer
-if [ "$answer" != "${answer#[Yy]}" ] ;then
+read -p "Would you like to uodate important packages? [y/n]: " ipanswer
+if [ "$ipanswer" != "${ipanswer#[Yy]}" ] ;then
+    # Update package lists
+    sudo apt update
+    
+    sudo apt upgrade -y ssh
+    sudo apt upgrade -y systemd
+    sudo apt upgrade -y nginx
+    sudo apt upgrade -y chromium-browser
+    sudo apt upgrade -y firefox
+    sudo apt upgrade -y google-chrome-stable
+    sudo apt upgrade -y nginx
+    sudo apt upgrade -y libreoffice
+    sudo apt upgrade -y thunderbird
+    sudo apt upgrade -y
+    sudo apt upgrade -y
+    
+    
+    # Remove unnecessary packages
+    sudo apt autoremove -y
+    
+    # Clean up downloaded package files
+    sudo apt clean
+fi
+
+read -p "Would you like to update the package list? [y/n]: " apanswer
+if [ "$apanswer" != "${apanswer#[Yy]}" ] ;then
     # Update package lists
     sudo apt update
     
