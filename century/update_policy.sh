@@ -57,8 +57,8 @@ if [ "$ipanswer" != "${ipanswer#[Yy]}" ] ;then
     # Update package lists
     sudo apt update
     
-    sudo apt upgrade -y ssh
     sudo apt upgrade -y systemd
+    sudo apt upgrade -y ssh
     sudo apt upgrade -y nginx
     sudo apt upgrade -y chromium-browser
     sudo apt upgrade -y firefox
@@ -66,9 +66,6 @@ if [ "$ipanswer" != "${ipanswer#[Yy]}" ] ;then
     sudo apt upgrade -y nginx
     sudo apt upgrade -y libreoffice
     sudo apt upgrade -y thunderbird
-    sudo apt upgrade -y
-    sudo apt upgrade -y
-    
     
     # Remove unnecessary packages
     sudo apt autoremove -y

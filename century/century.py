@@ -207,7 +207,7 @@ if __name__ == "__main__":
     [8, "Set Password Policy", lambda: os.system(f"bash /home/{user}/Linux/century/password_policy.sh"), stat[7]],
     [9, "Remove Hacking Tools/games", lambda: os.system(f"bash /home/{user}/Linux/century/remove_hacking_tools.sh"), stat[8]],
     [10, "Disable non critical services", lambda: os.system(f"bash /home/{user}/Linux/century/services.sh"), stat[9]],
-    [11, "Configure Updates Policies", lambda: os.system(f"bash /home/{user}/Linux/century/update_policy.sh"), stat[10]],
+    [11, "Updates Policies/Updates", lambda: os.system(f"bash /home/{user}/Linux/century/update_policy.sh"), stat[10]],
     [12, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/pam_hardening.sh"), stat[11]],
     [13, "Harden SSHD", lambda: os.system(f"bash /home/{user}/Linux/century/sshd_hardening.sh"), stat[12]],
     [14, "Harden sysctl", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[13]],
