@@ -1,0 +1,3 @@
+# Ignore everything, this is a placeholder for git
+*
+!.gitignore
