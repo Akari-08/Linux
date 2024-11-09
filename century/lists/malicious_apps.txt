@@ -57,6 +57,7 @@ fierce
 fiked
 fimap
 findmyhash
+fingerd
 firewalk
 fping
 fragroute
@@ -115,7 +116,6 @@ lib-sane-common
 lib-sane1:amd64
 lib-wireshark-data
 lib-wireshark15:amd64
-lib-wiretap12:amd64
 lib-wiretap12:amd64
 lib-wsutil13:amd64
 librttopo1:amd64
@@ -186,11 +186,21 @@ python3-kismetcapturertlamr
 python3-pcapy
 python3-scapy
 python3-sniffio
+rbootd
+rcmd
 rcracki-mt
 rebind
 recon-ng
 responder
+rexd
+rexecd
+rlogind
+rquotad
+rshd
+rstatd
 ruby-cms-scanner
+rusersd
+rwalld
 samba
 sane-airscan
 sane-utils
@@ -223,6 +233,7 @@ tcpdump
 tcpick
 tcpreplay
 tcpxtract
+telnet
 testdisk
 tftpd
 thc-ipv6
