@@ -1,6 +1,4 @@
 #!/bin/bash
-#This is a script written by Ryan Galligher in order to assist him in fixing vulnerabilities in the CyberPatriot competition.
-#This code comes as is and may not work on future versions of Linux or software it attempts to fix. Always test this on a non-competition image before use.
 
 
 #------------NOTE THIS-------------
@@ -18,6 +16,10 @@
 #SCRIPT EXPECTS TO BE RUN ON THE USER WHO IS LOGGED IN’S DESKTOP.
 
 #save all of the logs before you begin messing with stuff
+
+echo "DO NOT RUN"
+exit 1
+
 mkdir logs
 echo "auth log:" > logs/authLogs.txt
 cat /var/log/auth.log >> logs/authLogs.txt
@@ -51,7 +53,7 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 #change root password
-yes "H3LL0@" | passwd
+yes "Old\$cona1" | passwd
 echo "Finished with changing root password"
 echo "" > usersChanged.txt
 

@@ -66,6 +66,11 @@ done
 total_files=$(cat "${file_names[@]}" | wc -l)
 echo "Total number of files: $total_files"
 
+read -p "Do you want to view all *.mp3 files? (y/n): " view_files
+if [ "$view_files" == "y" ]; then
+    sudo find / -name *.mp3 2>/dev/null
+fi
+
 status_success 16
 
 exit 0

@@ -15,7 +15,7 @@ fi
 echo -e "${blue} Hardening sysctl.conf...${reset}"
 sudo cp "/home/$SUDO_USER/Linux/century/hardened/sysctl.conf" "/etc/sysctl.conf"
 
-logging_command "sudo sysctl -p" "Successfully ran sysctl -p" "Error: Failed to run sysctl -p" "logging"
+logging_command "sudo sysctl -p" "Successfully ran sudo sysctl -p" "Error: Failed to run sudo sysctl -p" "logging"
 
 status_success 14
 

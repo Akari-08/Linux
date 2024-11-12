@@ -12,6 +12,45 @@ PAM_files=("common-account" "common-auth" "common-session" "common-password" "ch
 
 ############################################################################################################
 
+configure_faillock() {
+    # Step 1: Create the faillock config file
+    sudo touch /usr/share/pam-configs/faillock
+    
+    # Step 2: Write content to the faillock config file
+    sudo bash -c 'cat > /usr/share/pam-configs/faillock << EOF
+Name: Enforce failed login attempt counter
+Default: no
+Priority: 0
+Auth-Type: Primary
+Auth:
+[default=die] pam_faillock.so authfail sufficient pam_faillock.so authsucc
+EOF'
+    
+    echo "Configured /usr/share/pam-configs/faillock"
+    
+    # Step 3: Create the faillock_notify config file
+    sudo touch /usr/share/pam-configs/faillock_notify
+    
+    # Step 4: Write content to the faillock_notify config file
+    sudo bash -c 'cat > /usr/share/pam-configs/faillock_notify << EOF
+Name: Notify on failed login attempts
+Default: no
+Priority: 1024
+Auth-Type: Primary
+Auth:
+requisite pam_faillock.so preauth
+EOF'
+    
+    echo "Configured /usr/share/pam-configs/faillock_notify"
+    
+    # Step 5: Update PAM configuration
+    sudo pam-auth-update
+    
+    echo "Select 'Notify on failed login attempts' and 'Enforce failed login attempt counter' with the spacebar, then select <Ok> to finish."
+}
+
+############################################################################################################
+
 echo ""
 echo -e "${blue}Hardening PAM...${reset}"
 echo ""
@@ -21,6 +60,7 @@ if [[ "$response_backup" == "y" || "$response_backup" == "Y" ]]; then
     for i in "${PAM_files[@]}"
     do
         if [ -f /etc/pam.d/$i ]; then
+            mkdir -p /home/$SUDO_USER/Linux/century/copies/pam.d
             echo -e "${blue}Backing up $i...${reset}"
             logging_command "cp /etc/pam.d/$i /home/$SUDO_USER/Linux/century/copies/pam.d/$i" "Successfully backed up $i." "Error: Failed to backup $i." "logging"
         else
@@ -30,7 +70,6 @@ if [[ "$response_backup" == "y" || "$response_backup" == "Y" ]]; then
 else
     echo "Skipping backing up all PAM files."
 fi
-
 
 read -p "Would you like to baseline all PAM files? [y/n]: " response_baseline
 if [[ "$response_baseline" == "y" || "$response_baseline" == "Y" ]]; then
@@ -115,6 +154,12 @@ else
     echo "No changes made to '$PASSWORD_FILE'."
 fi
 
+read -p "Would you like to configure faillock? [y/n]: " response
+if [ "$response" == "y" ];then
+    configure_faillock
+else
+    echo "Skipping configuring faillock."
+fi
 
 status_success 12
 

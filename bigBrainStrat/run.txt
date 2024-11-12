@@ -1,0 +1,11 @@
+Anti-DDOS-Master:
+# bash ./anti-ddos.sh
+
+Harbian-audit-master:
+# cp etc/default.cfg /etc/default/cis-hardening
+# sed -i "s#CIS_ROOT_DIR=.*#CIS_ROOT_DIR='$(pwd)'#" /etc/default/cis-hardening
+# bin/hardening.sh --init
+# bin/hardening.sh --audit-all
+# bin/hardening.sh --set-hardening-level 5
+# bin/hardening.sh --apply 
+

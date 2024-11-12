@@ -5,12 +5,12 @@ umask 0027
 
 date
 echo "Please ensure the time and date are set properly!"
-sleep 5
+sleep 3
 
-echo "Setting up https secured mirrors only"
-cat confs/etc-pacman-d-mirrorlist > /etc/pacman.d/mirrorlist
+# echo "Setting up https secured mirrors only"
+# cat confs/etc-pacman-d-mirrorlist > /etc/pacman.d/mirrorlist
 
-### Modification inside our 
+### Modification inside our
 echo "Setting up Language preferences..."
 cat confs/etc-locale-gen > /etc/locale.gen
 cat confs/etc-locale-conf > /etc/locale.conf
@@ -20,7 +20,7 @@ echo "Setting Environmental variables for Language options..."
 export LANG=C
 export LANGUAGE=en_GB
 
-loadkeys /usr/share/kbd/keymaps/i386/qwerty/uk.map.gz
+#loadkeys /usr/share/kbd/keymaps/i386/qwerty/uk.map.gz
 
 echo "Setting up WPA Supplicant..."
 cat confs/etc-wpa_supplicant-wpa-supplicant-conf > /etc/wpa_supplicant/wpa_supplicant.conf
@@ -36,89 +36,89 @@ echo "DHCP Lease should be ready"
 
 echo "Creating Directories and Mount points..."
 
-mount /dev/mapper/root /mnt
-sleep 2
+#mount /dev/mapper/root /mnt
+#sleep 2
 
-mkdir /mnt/boot
-mkdir /mnt/home
-mkdir /mnt/var
-mkdir /mnt/media
+# mkdir /mnt/boot
+# mkdir /mnt/home
+# mkdir /mnt/var
+# mkdir /mnt/media
 
-mount -o acl /dev/mapper/home /mnt/home
-sleep 2
+# mount -o acl /dev/mapper/home /mnt/home
+# sleep 2
 
-mount -o acl /dev/mapper/var /mnt/var
-sleep 2
+# mount -o acl /dev/mapper/var /mnt/var
+# sleep 2
 
-mount -o acl /dev/sda2 /mnt/boot
-sleep 2
+# mount -o acl /dev/sda2 /mnt/boot
+# sleep 2
 
-mkdir /mnt/boot/efi
+# mkdir /mnt/boot/efi
 
-mount /dev/sda1 /mnt/boot/efi
-sleep 2
+# mount /dev/sda1 /mnt/boot/efi
+# sleep 2
 
 # We have to initialize a keyring before we can do any of this...
 
-gpg2 --refresh-keys
+#gpg2 --refresh-keys
 
-echo "Refreshing keys for packages"
-# Same thing goes for pacmans key ring...
-pacman-key --init
-pacman-key --refresh-keys --keyserver pgp.mit.edu
-sleep 1
-echo "Key update for packages completed"
-sleep 5
-pacman-key --updatedb
+# echo "Refreshing keys for packages"
+# # Same thing goes for pacmans key ring...
+# pacman-key --init
+# pacman-key --refresh-keys --keyserver pgp.mit.edu
+# sleep 1
+# echo "Key update for packages completed"
+# sleep 5
+# pacman-key --updatedb
 
-cat confs/etc-makepkg-conf > /etc/makepkg.conf
+# cat confs/etc-makepkg-conf > /etc/makepkg.conf
 
-echo "PACMan update initialising..."
-pacman -Sy
-echo "Running Installation package update finished..."
-pacstrap /mnt base hardening-wrapper
-sleep 3
+# echo "PACMan update initialising..."
+# pacman -Sy
+# echo "Running Installation package update finished..."
+# pacstrap /mnt base hardening-wrapper
+# sleep 3
 
-# Yes done a second time to make sure it is not overwritten..."
-cat confs/etc-makepkg-conf > /mnt/etc/makepkg.conf
+# # Yes done a second time to make sure it is not overwritten..."
+# cat confs/etc-makepkg-conf > /mnt/etc/makepkg.conf
 
-# Insure Kernel is generated correctly during update..."
-cat confs/etc-mkinitcpio-conf > /mnt/etc/mkinitcpio.conf
+# # Insure Kernel is generated correctly during update..."
+# cat confs/etc-mkinitcpio-conf > /mnt/etc/mkinitcpio.conf
 
-pacstrap /mnt libsystemd systemd systemd-swap  
-sleep 3
-pacstrap /mnt device-mapper btrfs-progs lvm2 dosfstools 
-sleep 3
-pacstrap /mnt busybox inxi dmidecode
-sleep 3
-pacstrap /mnt base-devel arch-install-scripts
-sleep 3
-# Extra packages for kernel compilation...
-pacstrap /mnt xmlto docbook-xsl kmod inetutils bc crda ed
-sleep 1
-pacstrap /mnt bash bashdb bash-docs 
-sleep 2
-pacstrap /mnt zsh grml-zsh-config
-sleep 2
-pacstrap /mnt sudo intel-ucode mkinitcpio htop strace tcpdump openssh net-tools
-sleep 2
-pacstrap /mnt checksec lynis rkhunter
-sleep 2
-pacstrap /mnt arptables iptables
-sleep 2
-pacstrap /mnt quota-tools wpa_supplicant dialog
-sleep 2
-pacstrap /mnt qemu qemu-arch-extra
-sleep 2
-pacstrap /mnt xorg xfce4 xfce4-goodies ffmpeg ffmpegthumbnailer libodfgen poppler-glib poppler-data libgsf libopenraw 
-sleep 2
-pacstrap /mnt grsec-common linux-grsec-headers linux-grsec
-sleep 2
-pacstrap /mnt paxd pax-utils paxtest gradm
-sleep 2
-pacstrap /mnt efibootmgr 
-sleep 2
-pacstrap /mnt logrotate aide
+# pacstrap /mnt libsystemd systemd systemd-swap
+# sleep 3
+# pacstrap /mnt device-mapper btrfs-progs lvm2 dosfstools
+# sleep 3
+# pacstrap /mnt busybox inxi dmidecode
+# sleep 3
+# pacstrap /mnt base-devel arch-install-scripts
+# sleep 3
+# # Extra packages for kernel compilation...
+# pacstrap /mnt xmlto docbook-xsl kmod inetutils bc crda ed
+# sleep 1
+# pacstrap /mnt bash bashdb bash-docs
+# sleep 2
+# pacstrap /mnt zsh grml-zsh-config
+# sleep 2
+# pacstrap /mnt sudo intel-ucode mkinitcpio htop strace tcpdump openssh net-tools
+# sleep 2
+# pacstrap /mnt checksec lynis rkhunter
+# sleep 2
+# pacstrap /mnt arptables iptables
+# sleep 2
+# pacstrap /mnt quota-tools wpa_supplicant dialog
+# sleep 2
+# pacstrap /mnt qemu qemu-arch-extra
+# sleep 2
+# pacstrap /mnt xorg xfce4 xfce4-goodies ffmpeg ffmpegthumbnailer libodfgen poppler-glib poppler-data libgsf libopenraw
+# sleep 2
+# pacstrap /mnt grsec-common linux-grsec-headers linux-grsec
+# sleep 2
+# pacstrap /mnt paxd pax-utils paxtest gradm
+# sleep 2
+# pacstrap /mnt efibootmgr
+# sleep 2
+# pacstrap /mnt logrotate aide
 ##########################################################################################
 echo "Running installation package update completed!"
 sleep 2

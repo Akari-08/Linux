@@ -52,7 +52,7 @@ if [ "$guianswer" != "${guianswer#[Yy]}" ] ;then
     software-properties-gtk
 fi
 
-read -p "Would you like to uodate important packages? [y/n]: " ipanswer
+read -p "Would you like to update important packages? [y/n]: " ipanswer
 if [ "$ipanswer" != "${ipanswer#[Yy]}" ] ;then
     # Update package lists
     sudo apt update
@@ -66,6 +66,8 @@ if [ "$ipanswer" != "${ipanswer#[Yy]}" ] ;then
     sudo apt upgrade -y nginx
     sudo apt upgrade -y libreoffice
     sudo apt upgrade -y thunderbird
+    sudo apt upgrade -y perl
+    sudo apt upgrade -y php
     
     # Remove unnecessary packages
     sudo apt autoremove -y

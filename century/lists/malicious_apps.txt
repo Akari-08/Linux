@@ -139,6 +139,7 @@ nessus
 netcat
 netcat-bsd
 netcat-openbsd
+netcat-traditional
 netdiscover
 netsed
 netsniff-ng
