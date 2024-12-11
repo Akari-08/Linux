@@ -211,11 +211,12 @@ if __name__ == "__main__":
     [12, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/pam_hardening.sh"), stat[11]],
     [13, "Harden SSHD", lambda: os.system(f"bash /home/{user}/Linux/century/sshd_hardening.sh"), stat[12]],
     [14, "Harden sysctl", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[13]],
-    [15, "Nmap Self Scan", lambda: os.system(f"bash /home/{user}/Linux/century/nmap.sh"), stat[14]],
-    [16, "Find bad files", lambda: os.system(f"bash /home/{user}/Linux/century/locate_files.sh"), stat[15]],
-    [17, "ClamAV", lambda: os.system(f"bash /home/{user}/Linux/century/clamav.sh"), stat[16]],
-    [18, "Rohans Script", lambda: os.system(f"bash /home/{user}/Linux/century/rohans_script.sh"), stat[17]],
-    [19, "Stegseek", lambda: os.system(f"bash /home/{user}/Linux/century/stegseek.sh"), stat[18]]
+    [15, "Harden Apache2", lambda: os.system(f"bash /home/{user}/Linux/century/apache.sh"), stat[14]],
+    [16, "Nmap Self Scan", lambda: os.system(f"bash /home/{user}/Linux/century/nmap.sh"), stat[16]],
+    [17, "Find bad files", lambda: os.system(f"bash /home/{user}/Linux/century/locate_files.sh"), stat[16]],
+    [18, "ClamAV", lambda: os.system(f"bash /home/{user}/Linux/century/clamav.sh"), stat[17]],
+    [19, "Rohans Script", lambda: os.system(f"bash /home/{user}/Linux/century/rohans_script.sh"), stat[18]],
+    [20, "Stegseek", lambda: os.system(f"bash /home/{user}/Linux/century/stegseek.sh"), stat[19]]
     ]
 
     while True:

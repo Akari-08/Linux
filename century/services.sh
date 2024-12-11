@@ -27,8 +27,7 @@ for service in "${services[@]}"; do
         read -p "Service $service is running. Do you want to stop it? (y/n) " response
         if [ "$response" == "y" ]; then
             echo "Stopping and disabling $service..."
-            logging_command "sudo systemctl stop $service" "$service has been stopped" "Error: Failed to stop $service" "services"
-            logging_command "sudo systemctl disable $service" "$service has been disabled" "Error: Failed to disable $service" "services"
+            logging_command "sudo apt purge $service" "$service has been purged" "Error: Failed to purge $service" "services"
         else
             echo "Service $service has not been stopped."
         fi

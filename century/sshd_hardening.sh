@@ -15,6 +15,9 @@ fi
 echo -e "${blue} Hardening sshd_config...${reset}"
 sudo cp "/home/$SUDO_USER/Linux/century/hardened/sshd_config" "/etc/ssh/sshd_config"
 
+echo -e "${blue}Setting permissions...${reset}"
+logging_command "sudo chmod 644 /etc/ssh/sshd_config /etc/ssh/ssh_config /etc/ssh/moduli /etc/ssh/ssh_import_id" "Successfully set permissions for ssh" "Error: Failed to set permissions for ssh" "logging"
+
 status_success 13
 
 exit 0

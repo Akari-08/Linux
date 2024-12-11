@@ -17,6 +17,7 @@ burpsuite
 cain
 cainandabel
 casefile
+changeme
 chaosreader
 chkrootkit
 cisco-auditing-tool
@@ -149,6 +150,7 @@ ngrep
 nikto
 nishang
 nmap
+nmap-common
 nmapsi4
 ntop
 oclhashcat
@@ -228,6 +230,7 @@ sslyze
 stegcracker
 stegseek
 stunnel4
+sucrack
 tcl
 tcl8.6
 tcpdump
@@ -253,6 +256,7 @@ unicorn-magic
 uniscan
 unix-privesc-check
 urlcrazy
+unworkable
 vsftp
 vuze    
 w3af
@@ -265,6 +269,7 @@ wifite
 wireshark
 wpscan
 x11vnc
+xbitmaps
 xinetd
 xplico
 yersinia

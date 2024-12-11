@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
 
-#   ==================================
-#   | Walnut HS Cyber Security Club  |
-#   |            Team 1              |
-#   |     Linux Hardening Script     |
-#   ==================================
-
 if [[ -z $DRYRUN ]]; then
     DRYRUN=false
 fi
@@ -39,19 +33,19 @@ fi
 # OS Detection
 if (lsb_release -a 2>/dev/null | grep -q 16.04); then
     OS=u16
-elif (lsb_release -a 2>/dev/null | grep -q 18.04); then
+    elif (lsb_release -a 2>/dev/null | grep -q 18.04); then
     OS=u18
-elif (lsb_release -a 2>/dev/null | grep -q 20.04); then
+    elif (lsb_release -a 2>/dev/null | grep -q 20.04); then
     OS=u20
-elif (lsb_release -a 2>/dev/null | grep -q 'Debian.* 8'); then
+    elif (lsb_release -a 2>/dev/null | grep -q 'Debian.* 8'); then
     OS=d8
-elif (lsb_release -a 2>/dev/null | grep -q 'Debian.* 9'); then
+    elif (lsb_release -a 2>/dev/null | grep -q 'Debian.* 9'); then
     OS=d9
-elif (lsb_release -a 2>/dev/null | grep -q 'Debian.* 10'); then
+    elif (lsb_release -a 2>/dev/null | grep -q 'Debian.* 10'); then
     OS=d10
-elif (lsb_release -a 2>/dev/null | grep -q 'Debian.* 11'); then
+    elif (lsb_release -a 2>/dev/null | grep -q 'Debian.* 11'); then
     OS=d11
-elif [[ $DRYRUN = true ]]; then
+    elif [[ $DRYRUN = true ]]; then
     OS=u18
 else
     echo "Failed to identify OS version"
@@ -136,7 +130,7 @@ ptodo() {
 }
 pmodule() {
     echo -e "${purple}-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=$reset"
-    echo -e "${purple}     Module :: $*$reset" 
+    echo -e "${purple}     Module :: $*$reset"
     echo -e "${purple}-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=$reset"
     echo >> $RUNLOG
     echo "`pdate`  MOD: $*" >> $RUNLOG
@@ -161,7 +155,7 @@ ready() {
 # Package Management
 apti() {
     local packages=""
-    for i in "$@"; do 
+    for i in "$@"; do
         if ! [[ -z $(apt-cache madison $i 2>/dev/null) ]]; then
             packages="$packages $i"
         fi
@@ -170,7 +164,7 @@ apti() {
 }
 aptr() {
     local packages=""
-    for i in "$@"; do 
+    for i in "$@"; do
         if dpkg -s $1 &>/dev/null; then
             packages="$packages $i"
         fi
@@ -227,7 +221,7 @@ print() {
 
 # - Modules must be able to access MOD=$BASE/mods/mod_name RC=$MOD/rc
 # - A module must have mod.sh, or if nonexistent, one or both of use.sh and
-#   disuse.sh 
+#   disuse.sh
 # - if the latter files exist, then the module must be considered in 03.config
 # - Modules may register packages that must be installed if module is used and
 #   removed otherwise
@@ -253,7 +247,7 @@ harden() {
     # TODO: acquire a list of services from all possible distros (for diffing against)
     # TODO: https://www.open-scap.org/security-policies/scap-security-guide/#install
     # TODO: systemd/{system,user}.comf
-
+    
     for dir in $BASE/mods/??.*/; do
         if [[ $(modpri $dir) != xx ]]; then
             mod $(modname $dir)
@@ -266,33 +260,33 @@ mod() {
         perror "No module name specified"
         return 1
     fi
-
+    
     local mod=$1
     MOD=$(echo $BASE/mods/??.$mod)
     RC=$MOD/rc
     mkdir -p $DATA/mods/
-
+    
     if [[ ! -d $MOD ]]; then
         perror "Module $mod does not exist"
         return 1
     fi
-
+    
     if [[ -f $MOD/masked ]]; then
         perror "Module $mod is masked"
         return 1
     fi
-
+    
     pmodule $mod
-
+    
     if [[ $DRYRUN = true ]]; then
         pignore "Module $mod will be ignored (dry run)"
         return
     fi
-
+    
     if [[ -f $DATA/mods/$mod ]]; then
         pwarn "Rerunning module $1"
     fi
-
+    
     # Install dependencies for manually run modules.
     # Dependencies for normal modules are managed by mod-deps
     if [[ $(modpri $mod) = xx && -f $MOD/pkgs && ! -f $MOD/pkgs_installed ]]; then
@@ -301,7 +295,7 @@ mod() {
         touch $MOD/pkgs_installed
         psuccess "Installed dependencies"
     fi
-
+    
     local status=ok
     # If config exists, run mod.sh if module name is found
     # If config does not exist, always run mod.sh
@@ -309,19 +303,19 @@ mod() {
         pinfo "Running $mod/mod.sh"
         bash $MOD/mod.sh || status=failed
     fi
-
+    
     # If config does not exist, do nothing
     # If config exists, run use.sh if this module name is found, run disuse.sh otherwise
     if [[ ! -e $DATA/config ]]; then
         :
-    elif use $mod && [[ -f $MOD/use.sh ]]; then
+        elif use $mod && [[ -f $MOD/use.sh ]]; then
         pinfo "Running $mod/use.sh"
         bash $MOD/use.sh || status=failed
-    elif ! use $mod && [[ -f $MOD/disuse.sh ]]; then
+        elif ! use $mod && [[ -f $MOD/disuse.sh ]]; then
         pinfo "Running $mod/disuse.sh"
         bash $MOD/disuse.sh || status=failed
     fi
-
+    
     touch $DATA/mods/$mod
     [[ $status = failed ]] && perror "Module $mod finished with errors"
 }
