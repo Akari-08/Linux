@@ -146,20 +146,22 @@ if [ "$commonpassword" == "y" ]; then
         exit 1
     fi
     
-    # Add minlen=8 to the line containing success=2
-    sed -i "/$SUCCESS_LINE/s/$/ minlen=8/" "$PASSWORD_FILE"
+    # Add minlen=8 and remember=5 to the line containing success=2
+    sed -i "/$SUCCESS_LINE/s/$/ minlen=8 remember=N/" "$PASSWORD_FILE"
     
-    echo "'minlen=8' added to the line containing '$SUCCESS_LINE' in '$PASSWORD_FILE'."
+    echo "'minlen=8' and 'remember=N' added to the line containing '$SUCCESS_LINE' in '$PASSWORD_FILE'."
 else
     echo "No changes made to '$PASSWORD_FILE'."
 fi
 
+# Prompt for faillock configuration
 read -p "Would you like to configure faillock? [y/n]: " response
-if [ "$response" == "y" ];then
+if [ "$response" == "y" ]; then
     configure_faillock
 else
     echo "Skipping configuring faillock."
 fi
+
 
 status_success 12
 

@@ -71,6 +71,6 @@ if [ "$view_files" == "y" ]; then
     sudo find / -name *.mp3 2>/dev/null
 fi
 
-status_success 16
+status_success 17
 
 exit 0
