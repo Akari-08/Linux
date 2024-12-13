@@ -24,12 +24,12 @@ mapfile -t services < <(sed 's/\r$//' "$SERVICES_FILE")
 
 for service in "${services[@]}"; do
     if sudo systemctl is-active --quiet "$service"; then
-        read -p "Service $service is running. Do you want to stop it? (y/n) " response
+        read -p "Service $service is running. Do you want to purge? (y/n) " response
         if [ "$response" == "y" ]; then
-            echo "Stopping and disabling $service..."
+            echo "Purging $service..."
             logging_command "sudo apt purge $service" "$service has been purged" "Error: Failed to purge $service" "services"
         else
-            echo "Service $service has not been stopped."
+            echo "Service $service has not been purged."
         fi
     else
         echo "Service $service is not running."

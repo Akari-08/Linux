@@ -147,9 +147,9 @@ if [ "$commonpassword" == "y" ]; then
     fi
     
     # Add minlen=8 and remember=5 to the line containing success=2
-    sed -i "/$SUCCESS_LINE/s/$/ minlen=8 remember=N/" "$PASSWORD_FILE"
+    sed -i "/$SUCCESS_LINE/s/$/ minlen=8 remember=10/" "$PASSWORD_FILE"
     
-    echo "'minlen=8' and 'remember=N' added to the line containing '$SUCCESS_LINE' in '$PASSWORD_FILE'."
+    echo "'minlen=8' and 'remember=10' added to the line containing '$SUCCESS_LINE' in '$PASSWORD_FILE'."
 else
     echo "No changes made to '$PASSWORD_FILE'."
 fi
