@@ -11,6 +11,7 @@ source common.sh
 #     exit 1
 # fi
 
+
 # Initialze colours and reset
 green="\e[92m"
 red="\e[91m"
@@ -20,7 +21,7 @@ reset="\e[0m"
 
 # Location of source files for apt
 sources_list="/etc/apt/sources.list"
-copy_sources_list="/home/$(logname)/Linux/century/copies/sources.list"
+copy_sources_list="/home/$SUDO_USER/Linux/century/copies/sources.list"
 hardened="$HOME/$SCRIPT_NAME/hardened/sources.list"
 url="https://packages.ubuntu.com/search?keywords=apt"
 

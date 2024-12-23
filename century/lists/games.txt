@@ -6,3 +6,5 @@ gamemode
 freeciv
 freeciv-server
 freeciv-client-gtk3
+endless-sky
+endless-sky-data
