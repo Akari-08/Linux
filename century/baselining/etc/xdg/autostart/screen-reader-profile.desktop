@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Screen Reader Accessibility Profile
+Exec=/usr/bin/casper-a11y-enable blindness
+NoDisplay=true
+AutostartCondition=GSettings org.gnome.desktop.a11y.applications screen-reader-enabled
+X-GNOME-AutoRestart=false
+OnlyShowIn=GNOME;MATE;Unity;

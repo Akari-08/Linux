@@ -1,0 +1,2 @@
+#/etc/apt/sources.list
+deb cdrom:[Linux Mint 21.3 _Virginia_ - Release amd64 20240109]/ jammy contrib main
