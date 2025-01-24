@@ -52,30 +52,6 @@ if [ "$guianswer" != "${guianswer#[Yy]}" ] ;then
     software-properties-gtk
 fi
 
-read -p "Would you like to update important packages? [y/n]: " ipanswer
-if [ "$ipanswer" != "${ipanswer#[Yy]}" ] ;then
-    # Update package lists
-    sudo apt update
-    
-    sudo apt upgrade -y systemd
-    sudo apt upgrade -y ssh
-    sudo apt upgrade -y nginx
-    sudo apt upgrade -y chromium-browser
-    sudo apt upgrade -y firefox
-    sudo apt upgrade -y google-chrome-stable
-    sudo apt upgrade -y nginx
-    sudo apt upgrade -y libreoffice
-    sudo apt upgrade -y thunderbird
-    sudo apt upgrade -y perl
-    sudo apt upgrade -y php
-    
-    # Remove unnecessary packages
-    sudo apt autoremove -y
-    
-    # Clean up downloaded package files
-    sudo apt clean
-fi
-
 read -p "Would you like to update the package list? [y/n]: " apanswer
 if [ "$apanswer" != "${apanswer#[Yy]}" ] ;then
     # Update package lists
@@ -84,6 +60,9 @@ if [ "$apanswer" != "${apanswer#[Yy]}" ] ;then
     # Upgrade all installed packages
     sudo apt upgrade -y
     
+    # Update package lists
+    sudo apt update
+
     # Perform a full upgrade (handles package changes, dependencies, etc.)
     sudo apt full-upgrade -y
     

@@ -27,6 +27,7 @@ cisco-torch
 cmospwd
 config-guess
 copy-router-config
+containerd
 crackmapexec
 cracmapexec
 creddump
