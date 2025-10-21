@@ -52,6 +52,11 @@ if [ "$guianswer" != "${guianswer#[Yy]}" ] ;then
     software-properties-gtk
 fi
 
+read -p "Would you like to open the Software & Updates GUI (MINT)? [y/n]: " guianswer2
+if [ "$guianswer2" != "${guianswer2#[Yy]}" ] ;then
+    mintupdate
+fi
+
 read -p "Would you like to update the package list? [y/n]: " apanswer
 if [ "$apanswer" != "${apanswer#[Yy]}" ] ;then
     # Update package lists
