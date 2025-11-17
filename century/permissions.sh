@@ -99,6 +99,74 @@ else
     echo -e "${blue}Skipping this section${reset}"
 fi
 
+echo
+echo -e "${blue}############################################################################################################${reset}"
+echo
+
+# Additional permission hardening from bigBrainStrat (harbian-audit)
+echo -e "${blue}Applying additional permission checks from bigBrainStrat...${reset}"
+
+# Set permissions for important system files
+echo -e "${blue}Setting permissions for critical system configuration files...${reset}"
+
+# hosts.allow and hosts.deny permissions
+if [ -f "/etc/hosts.allow" ]; then
+    logging_command "sudo chmod 644 /etc/hosts.allow && sudo chown root:root /etc/hosts.allow" "Successfully set permissions for hosts.allow" "Error: Failed to set permissions for hosts.allow" "logging"
+fi
+
+if [ -f "/etc/hosts.deny" ]; then
+    logging_command "sudo chmod 644 /etc/hosts.deny && sudo chown root:root /etc/hosts.deny" "Successfully set permissions for hosts.deny" "Error: Failed to set permissions for hosts.deny" "logging"
+fi
+
+# /etc/issue, /etc/issue.net, /etc/motd permissions
+for file in /etc/issue /etc/issue.net /etc/motd; do
+    if [ -f "$file" ]; then
+        logging_command "sudo chmod 644 $file && sudo chown root:root $file" "Successfully set permissions for $file" "Error: Failed to set permissions for $file" "logging"
+    fi
+done
+
+# Check for world-writable files
+echo -e "${blue}Checking for world-writable files (this may take a while)...${reset}"
+read -p "Do you want to search for world-writable files? [y/n]: " search_writable
+if [[ "$search_writable" =~ ^[Yy]$ ]]; then
+    echo -e "${blue}Searching for world-writable files (excluding /proc and /sys)...${reset}"
+    world_writable_files=$(sudo find / -xdev -type f -perm -0002 ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null | head -20)
+    
+    if [ -n "$world_writable_files" ]; then
+        echo -e "${red}Found world-writable files:${reset}"
+        echo "$world_writable_files"
+        echo "$world_writable_files" > /home/$SUDO_USER/Linux/century/logging/world_writable_files.txt
+        echo -e "${blue}List saved to logging/world_writable_files.txt${reset}"
+    else
+        echo -e "${green}No world-writable files found${reset}"
+    fi
+fi
+
+# Check for unowned files
+echo -e "${blue}Checking for unowned files...${reset}"
+read -p "Do you want to search for unowned files? [y/n]: " search_unowned
+if [[ "$search_unowned" =~ ^[Yy]$ ]]; then
+    echo -e "${blue}Searching for unowned files (excluding /proc and /sys)...${reset}"
+    unowned_files=$(sudo find / -xdev -nouser -o -nogroup ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null | head -20)
+    
+    if [ -n "$unowned_files" ]; then
+        echo -e "${red}Found unowned files:${reset}"
+        echo "$unowned_files"
+        echo "$unowned_files" > /home/$SUDO_USER/Linux/century/logging/unowned_files.txt
+        echo -e "${blue}List saved to logging/unowned_files.txt${reset}"
+    else
+        echo -e "${green}No unowned files found${reset}"
+    fi
+fi
+
+# Set proper permissions for grub configuration if it exists
+if [ -f "/boot/grub/grub.cfg" ]; then
+    echo -e "${blue}Setting permissions for grub.cfg...${reset}"
+    logging_command "sudo chmod 600 /boot/grub/grub.cfg && sudo chown root:root /boot/grub/grub.cfg" "Successfully set permissions for grub.cfg" "Error: Failed to set permissions for grub.cfg" "logging"
+fi
+
+echo -e "${green}Additional permission hardening complete${reset}"
+
 status_success 3
 
 exit 0

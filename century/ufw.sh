@@ -141,6 +141,46 @@ deny_ports() {
 
 ####################################################################################################
 
+# Deny common insecure ports (from bigBrainStrat)
+deny_insecure_ports() {
+    if command -v ufw &> /dev/null; then
+        color_echo "$blue" "Denying commonly insecure ports..."
+        
+        # Deny telnet
+        logging_command "sudo ufw deny telnet" "Successfully denied telnet" "Error: Failed to deny telnet" "logging"
+        
+        # Deny NFS (2049)
+        logging_command "sudo ufw deny 2049" "Successfully denied NFS port 2049" "Error: Failed to deny NFS port" "logging"
+        
+        # Deny printer service (515)
+        logging_command "sudo ufw deny 515" "Successfully denied printer port 515" "Error: Failed to deny printer port" "logging"
+        
+        # Deny rpc/portmapper (111)
+        logging_command "sudo ufw deny 111" "Successfully denied RPC port 111" "Error: Failed to deny RPC port" "logging"
+        
+        # Deny common malicious port (1337)
+        logging_command "sudo ufw deny 1337" "Successfully denied port 1337" "Error: Failed to deny port 1337" "logging"
+        
+        color_echo "$green" "Insecure ports denied successfully"
+    else
+        echo "UFW is not installed."
+    fi
+}
+
+####################################################################################################
+
+# Limit SSH access to prevent brute force (from bigBrainStrat)
+limit_ssh() {
+    if command -v ufw &> /dev/null; then
+        color_echo "$blue" "Limiting SSH connections to prevent brute force..."
+        logging_command "sudo ufw limit 22/tcp" "Successfully limited SSH connections" "Error: Failed to limit SSH" "logging"
+    else
+        echo "UFW is not installed."
+    fi
+}
+
+####################################################################################################
+
 reload() {
     color_echo "$blue" "Reloading UFW..."
     logging_command "sudo ufw reload" "Successfully reloaded UFW" "Error: Failed to reload UFW" "logging"
@@ -181,6 +221,8 @@ reinstall_install_ufw
 disable_enable
 copy_ufw_sysctl
 traffic
+deny_insecure_ports
+limit_ssh
 logging
 reload
 allow_port

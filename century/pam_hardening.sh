@@ -162,6 +162,60 @@ else
     echo "Skipping configuring faillock."
 fi
 
+echo
+echo -e "${blue}############################################################################################################${reset}"
+echo
+
+# Additional PAM hardening from bigBrainStrat scripts
+read -p "Would you like to apply advanced password policies from bigBrainStrat? [y/n]: " apply_advanced
+if [ "$apply_advanced" == "y" ]; then
+    echo -e "${blue}Applying advanced password policies...${reset}"
+    
+    # Check if pam_cracklib or pam_pwquality is available
+    if dpkg -l | grep -q libpam-pwquality; then
+        echo -e "${blue}Using pam_pwquality for password policies...${reset}"
+        
+        # Add comprehensive password requirements (from bigBrainStrat CyberPatriot scripts)
+        # minlen=8: minimum password length
+        # difok=3: number of characters that must be different from old password
+        # reject_username: reject passwords containing username
+        # minclass=3: minimum character classes (upper, lower, digit, other)
+        # maxrepeat=2: maximum consecutive repeated characters
+        # dcredit=1, ucredit=1, lcredit=1, ocredit=1: require at least one digit, upper, lower, other
+        
+        if ! grep -q "pam_pwquality.so" /etc/pam.d/common-password; then
+            echo -e "${blue}Adding pam_pwquality configuration...${reset}"
+            sudo sed -i '/pam_unix.so/i password requisite pam_pwquality.so retry=3 minlen=8 difok=3 reject_username minclass=3 maxrepeat=2 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1' /etc/pam.d/common-password
+        fi
+        
+        # Add password history (remember last 24 passwords)
+        if ! grep -q "pam_pwhistory.so" /etc/pam.d/common-password; then
+            echo -e "${blue}Adding password history configuration...${reset}"
+            sudo sed -i '/pam_unix.so/i password requisite pam_pwhistory.so use_authtok remember=24 enforce_for_root' /etc/pam.d/common-password
+        fi
+        
+        echo -e "${green}Advanced password policies applied successfully${reset}"
+    elif dpkg -l | grep -q libpam-cracklib; then
+        echo -e "${blue}Using pam_cracklib for password policies...${reset}"
+        
+        if ! grep -q "pam_cracklib.so" /etc/pam.d/common-password; then
+            echo -e "${blue}Adding pam_cracklib configuration...${reset}"
+            sudo sed -i '/pam_unix.so/i password requisite pam_cracklib.so retry=3 minlen=8 difok=3 reject_username minclass=3 maxrepeat=2 dcredit=1 ucredit=1 lcredit=1 ocredit=1' /etc/pam.d/common-password
+        fi
+        
+        if ! grep -q "pam_pwhistory.so" /etc/pam.d/common-password; then
+            echo -e "${blue}Adding password history configuration...${reset}"
+            sudo sed -i '/pam_unix.so/i password requisite pam_pwhistory.so use_authtok remember=24 enforce_for_root' /etc/pam.d/common-password
+        fi
+        
+        echo -e "${green}Advanced password policies applied successfully${reset}"
+    else
+        echo -e "${red}Neither pam_pwquality nor pam_cracklib is installed. Skipping advanced policies.${reset}"
+        echo -e "${blue}Consider installing: sudo apt install libpam-pwquality${reset}"
+    fi
+else
+    echo "Skipping advanced password policies."
+fi
 
 status_success 12
 

@@ -98,5 +98,67 @@ disable_sudo_coredumps
 
 echo -e "${green}Core dumps have been disabled successfully at boot time.${reset}"
 
+echo
+echo -e "${blue}############################################################################################################${reset}"
+echo
+
+# Additional core dump hardening from bigBrainStrat (harbian-audit)
+echo -e "${blue}Applying additional core dump restrictions from bigBrainStrat...${reset}"
+
+# Disable apport (Ubuntu crash reporting) if it exists
+if systemctl list-unit-files | grep -q "^apport.service"; then
+    echo -e "${blue}Checking apport service...${reset}"
+    if systemctl is-active --quiet apport 2>/dev/null; then
+        read -p "Apport (crash reporting) is active. Disable it? [y/n]: " disable_apport
+        if [[ "$disable_apport" =~ ^[Yy]$ ]]; then
+            echo -e "${blue}Stopping and disabling apport...${reset}"
+            sudo systemctl stop apport 2>/dev/null
+            sudo systemctl disable apport 2>/dev/null
+            sudo systemctl mask apport 2>/dev/null
+            echo -e "${green}Apport has been disabled${reset}"
+            logging_command "echo 'Disabled apport'" "Successfully disabled apport" "Error: Failed to disable apport" "logging"
+        fi
+    else
+        echo -e "${green}Apport is already disabled${reset}"
+    fi
+fi
+
+# Disable coredump service if it exists (from bigBrainStrat harbian-audit)
+if systemctl list-unit-files | grep -q "systemd-coredump"; then
+    echo -e "${blue}Checking systemd-coredump service...${reset}"
+    read -p "Do you want to disable systemd-coredump service? [y/n]: " disable_coredump
+    if [[ "$disable_coredump" =~ ^[Yy]$ ]]; then
+        echo -e "${blue}Disabling systemd-coredump...${reset}"
+        
+        # Create systemd-coredump override to disable it
+        sudo mkdir -p /etc/systemd/coredump.conf.d/
+        echo "[Coredump]" | sudo tee /etc/systemd/coredump.conf.d/disable.conf > /dev/null
+        echo "Storage=none" | sudo tee -a /etc/systemd/coredump.conf.d/disable.conf > /dev/null
+        echo "ProcessSizeMax=0" | sudo tee -a /etc/systemd/coredump.conf.d/disable.conf > /dev/null
+        
+        sudo systemctl daemon-reload
+        echo -e "${green}systemd-coredump has been configured to store no core dumps${reset}"
+        logging_command "echo 'Disabled systemd-coredump'" "Successfully disabled systemd-coredump" "Error: Failed to disable systemd-coredump" "logging"
+    fi
+fi
+
+# Ensure kernel.core_uses_pid is set (from bigBrainStrat)
+echo -e "${blue}Configuring kernel.core_uses_pid...${reset}"
+if ! grep -q "kernel.core_uses_pid" /etc/sysctl.conf /etc/sysctl.d/* 2>/dev/null; then
+    echo "kernel.core_uses_pid=1" | sudo tee -a /etc/sysctl.d/9999-disable-core-dump.conf > /dev/null
+    sudo sysctl -w kernel.core_uses_pid=1
+    echo -e "${green}Set kernel.core_uses_pid=1${reset}"
+fi
+
+# Verify all core dump settings
+echo
+echo -e "${blue}Verifying core dump settings...${reset}"
+echo -e "${blue}fs.suid_dumpable: $(sysctl -n fs.suid_dumpable)${reset}"
+echo -e "${blue}kernel.core_pattern: $(sysctl -n kernel.core_pattern)${reset}"
+echo -e "${blue}kernel.core_uses_pid: $(sysctl -n kernel.core_uses_pid)${reset}"
+echo -e "${blue}Current ulimit -c: $(ulimit -c)${reset}"
+echo
+
+echo -e "${green}All core dump restrictions applied successfully${reset}"
 
 status_success 16
