@@ -23,7 +23,7 @@
 
 ## 🚀 Overview
 
-**Century** is a comprehensive, modular, and competition-ready Linux hardening framework specifically designed for CyberPatriot competitions and professional system administrators. Built from extensive analysis of **380+ security scripts** from the bigBrainStrat collection, Century provides battle-tested hardening techniques in a safe, maintainable, and user-friendly package.
+**Century** is a comprehensive, modular, and competition-ready Linux hardening framework specifically designed for CyberPatriot competitions and professional system administrators. Built from extensive analysis of **380+ security scripts** from 13 open-source security projects, Century provides battle-tested hardening techniques in a safe, maintainable, and user-friendly package.
 
 ### Key Features
 
@@ -64,7 +64,7 @@
 3. [Architecture](#architecture)
 4. [Modules Overview](#modules-overview)
 5. [Security Features](#security-features)
-6. [bigBrainStrat Integration](#bigbrainstrat-integration)
+6. [Security Research & Integration](#security-research--integration)
 7. [Usage Guide](#usage-guide)
 8. [Configuration](#configuration)
 9. [Logging and Reporting](#logging-and-reporting)
@@ -163,7 +163,7 @@ sudo python3 century.py  # Select option 21 (Security Scan)
 
 ```
 Linux/
-├── century/                        # Main hardening framework
+├── century/                        # Main hardening framework (75+ shell scripts, 6 Python files)
 │   ├── lib/                       # Shared libraries
 │   │   ├── logger.py              # Python logging framework (460 lines)
 │   │   ├── utils.py               # Python utilities (570 lines)
@@ -173,19 +173,79 @@ Linux/
 │   │
 │   ├── logging/                   # Log files (auto-created)
 │   ├── backups/                   # File backups (auto-created)
-│   ├── reports/                   # Generated reports
+│   ├── baselining/                # System baseline snapshots
+│   ├── copies/                    # Temporary file copies
 │   ├── lists/                     # Configuration lists
-│   ├── hardened/                  # Hardened config templates
+│   │   ├── malicious_apps.txt     # Prohibited software list
+│   │   ├── games.txt              # Games to remove
+│   │   ├── non_critical_services.txt  # Services safe to disable
+│   │   └── rootkits_backdoors.txt # Known malware signatures
 │   │
-│   ├── century.py                 # Main orchestrator
-│   ├── *_enhanced.sh              # Enhanced bash modules
-│   ├── *.sh                       # Hardening modules (20+ scripts)
+│   ├── hardened/                  # Hardened config templates
+│   │   ├── sshd_config            # Secure SSH configuration
+│   │   ├── sysctl.conf            # Kernel security parameters
+│   │   ├── login.defs             # Password/login policies
+│   │   ├── pwquality.conf         # Password quality rules
+│   │   ├── sources.list           # Secure APT sources
+│   │   └── vsftpd.conf            # FTP server config
+│   │
+│   ├── century.py                 # Main orchestrator (interactive menu)
+│   ├── initialize.sh              # Setup script
+│   ├── common.sh                  # Modern bash library v3.0
+│   │
+│   ├── System Hardening:
+│   │   ├── fixing_apt.sh          # APT configuration
+│   │   ├── cron_hardening.sh      # Cron security
+│   │   ├── permissions.sh         # File permissions
+│   │   ├── disable_core_dumps.sh  # Core dump control
+│   │   └── update_policy.sh       # Automatic updates
+│   │
+│   ├── Network Security:
+│   │   ├── ufw.sh                 # Firewall (v3.0, 27+ ports blocked)
+│   │   ├── sshd_hardening.sh      # SSH hardening (v3.0)
+│   │   ├── sysctl_hardening.sh    # Kernel params (v3.0, 80+ params)
+│   │   └── nmap.sh                # Port scanner (v3.0)
+│   │
+│   ├── User Management:
+│   │   ├── hidden_users.sh        # User auditing (v3.0, 7 checks)
+│   │   ├── hidden_users_enhanced.sh  # Enhanced version
+│   │   ├── users.sh               # User management
+│   │   ├── sudoers.sh             # Sudoers auditing
+│   │   ├── passwords.sh           # Password changes
+│   │   ├── password_policy.sh     # Password policies
+│   │   └── groups.sh              # Group management
+│   │
+│   ├── Services & Software:
+│   │   ├── services.sh            # Service mgmt (v3.0, 50+ services)
+│   │   ├── services_enhanced.sh   # Enhanced version
+│   │   └── remove_hacking_tools.sh  # Remove prohibited software
+│   │
+│   ├── Authentication:
+│   │   └── pam_hardening.sh       # PAM configuration
+│   │
+│   ├── Applications:
+│   │   ├── apache.sh              # Apache hardening
+│   │   └── browser.sh             # Browser security
+│   │
+│   ├── Security Auditing:
+│   │   ├── clamav.sh              # Antivirus scanning
+│   │   ├── stegseek.sh            # Steganography detection
+│   │   ├── locate_files.sh        # File discovery
+│   │   ├── rootkits_backdoors.sh  # Rootkit detection
+│   │   └── suid.sh                # SUID file auditing
+│   │
+│   ├── Utilities:
+│   │   ├── kernel.sh              # Kernel installation
+│   │   └── baselining.sh          # System baselining
+│   │
 │   ├── config.json                # Configuration file
 │   └── status.txt                 # Module execution tracking
 │
-├── bigBrainStrat/                 # Source scripts (380+ files, 13 projects)
-├── Testing/                       # Test scripts
-└── mini_scripts/                  # Utility scripts
+└── Testing/                       # Test and development scripts
+    ├── test1.sh                   # General testing
+    ├── colour.sh / colour.py      # Color output demos
+    ├── create_hidden_users.sh     # Test user creation
+    └── create_users.sh            # Regular user creation
 ```
 
 ### Core Components
@@ -211,6 +271,155 @@ Linux/
 - Smart user detection (sudo/non-sudo)
 - Consistent error handling patterns
 - Exported color variables for all scripts
+
+---
+
+## 📁 Complete File Reference
+
+### Orchestration & Core
+
+| File | Purpose | Details |
+|------|---------|---------|
+| **century.py** | Main orchestrator | Interactive menu system, 20+ modules organized by category |
+| **initialize.sh** | Setup script | Creates directories, sets up environment |
+| **common.sh** | Bash library v3.0 | 350 lines, 15+ utility functions, strict error handling |
+| **config.json** | Configuration | JSON-based settings for all modules |
+| **status.txt** | Execution tracking | Records completion status of each module |
+
+### System Hardening (5 scripts)
+
+| File | Purpose | Key Features |
+|------|---------|-------------|
+| **fixing_apt.sh** | APT security | Update sources, auto-updates, unattended-upgrades |
+| **cron_hardening.sh** | Cron security | Restrict access, permissions, allow/deny lists |
+| **permissions.sh** | File permissions | World-writable files, unowned files, system permissions |
+| **disable_core_dumps.sh** | Core dump control | Disable apport, configure systemd-coredump |
+| **update_policy.sh** | Update automation | Configure automatic security updates |
+
+### Network Security (4 scripts) - All v3.0
+
+| File | Purpose | Key Features | Status |
+|------|---------|-------------|--------|
+| **ufw.sh** | Firewall | 27+ blocked ports, SSH rate limit, IPv6 support | ✨ v3.0 |
+| **sshd_hardening.sh** | SSH security | Modern ciphers, KEX, MACs, CIS benchmarks | ✨ v3.0 |
+| **sysctl_hardening.sh** | Kernel hardening | 80+ parameters, ASLR, IP spoofing protection | ✨ v3.0 |
+| **nmap.sh** | Port scanning | 4-stage scanning, service detection | ✨ v3.0 |
+
+### User Management (7 scripts)
+
+| File | Purpose | Key Features | Status |
+|------|---------|-------------|--------|
+| **hidden_users.sh** | User auditing | 7 security checks, UID 0 detection, duplicate detection | ✨ v3.0 |
+| **hidden_users_enhanced.sh** | Enhanced auditing | Modular functions, comprehensive logging | Enhanced |
+| **users.sh** | User management | List and manage system users (UID >= 1000) |
+| **sudoers.sh** | Sudo auditing | NOPASSWD detection, permissions check, UID 0 audit |
+| **passwords.sh** | Password changes | Bulk password updates for users |
+| **password_policy.sh** | Password policy | Aging, complexity, history enforcement |
+| **groups.sh** | Group management | Group membership auditing and management |
+
+### Services & Software (3 scripts)
+
+| File | Purpose | Key Features | Status |
+|------|---------|-------------|--------|
+| **services.sh** | Service management | 50+ services, 7 risk categories (CRITICAL→LOW) | ✨ v3.0 |
+| **services_enhanced.sh** | Enhanced service mgmt | Comprehensive safety checks, detailed logging | Enhanced |
+| **remove_hacking_tools.sh** | Software removal | Remove hacking tools, games, media players from lists |
+
+### Authentication (1 script)
+
+| File | Purpose | Key Features |
+|------|---------|-------------|
+| **pam_hardening.sh** | PAM configuration | Password rules, history, cracklib/pwquality |
+
+### Application Hardening (2 scripts)
+
+| File | Purpose | Key Features |
+|------|---------|-------------|
+| **apache.sh** | Apache security | Security headers, disable risky modules |
+| **browser.sh** | Browser hardening | Browser security configuration |
+
+### Security Auditing (5 scripts)
+
+| File | Purpose | Key Features |
+|------|---------|-------------|
+| **clamav.sh** | Antivirus | ClamAV installation and full system scan |
+| **stegseek.sh** | Steganography | Detect hidden data in image files |
+| **locate_files.sh** | File discovery | Find media files, SUID files, configs, backups |
+| **rootkits_backdoors.sh** | Rootkit detection | Scan for rootkits and backdoors |
+| **suid.sh** | SUID auditing | Find and audit SUID/SGID files against whitelist |
+
+### Utilities (2 scripts)
+
+| File | Purpose | Key Features |
+|------|---------|-------------|
+| **kernel.sh** | Kernel management | Install new kernel, update GRUB, reboot |
+| **baselining.sh** | System baselining | Create baseline, compare with Meld |
+
+### Legacy Scripts (2 scripts)
+
+| File | Purpose |
+|------|---------|
+| **sshd_hardening_old.sh** | Previous SSH hardening version (preserved for reference) |
+| **sysctl_hardening_old.sh** | Previous kernel hardening version (preserved for reference) |
+
+### Python Libraries (lib/ directory)
+
+| File | Lines | Purpose |
+|------|-------|---------|
+| **logger.py** | 460 | Comprehensive logging: JSON/text output, action tracking, summaries |
+| **utils.py** | 570 | BackupManager, command execution, confirmations, progress bars |
+| **config.py** | 270 | Configuration management, JSON support, dataclass-based |
+| **cyberpatriot_checks.py** | 730 | Security checker with 7 categories of checks |
+| **common_functions.sh** | 715 | Legacy bash utilities (retained for compatibility) |
+
+### Configuration Lists (lists/ directory)
+
+| File | Size | Purpose |
+|------|------|---------|
+| **malicious_apps.txt** | 3KB | List of prohibited/malicious applications to remove |
+| **games.txt** | 150B | List of games to remove for compliance |
+| **non_critical_services.txt** | 328B | Services that can be safely disabled |
+| **rootkits_backdoors.txt** | 10B | Known rootkit/backdoor signatures |
+
+### Hardened Templates (hardened/ directory)
+
+| File | Purpose |
+|------|---------|
+| **sshd_config** | Secure SSH daemon configuration with modern crypto |
+| **sysctl.conf** | Kernel security parameters template |
+| **login.defs** | Password and login policy configuration |
+| **pwquality.conf** | Password quality requirements (complexity, length) |
+| **sources.list** | Secure APT package sources for Ubuntu 22.04 |
+| **vsftpd.conf** | Hardened FTP server configuration |
+
+### Testing Scripts (Testing/ directory)
+
+| File | Purpose |
+|------|---------|
+| **test1.sh** | General testing script |
+| **colour.sh** | Bash color output demonstration |
+| **colour.py** | Python color output demonstration |
+| **create_hidden_users.sh** | Create test users for detection testing |
+| **create_users.sh** | Create regular test users |
+
+### Auto-Generated Directories
+
+| Directory | Purpose |
+|-----------|---------|
+| **logging/** | Session logs, JSON logs, module logs (auto-created) |
+| **backups/** | Timestamped backups of modified files (auto-created) |
+| **baselining/** | System baseline snapshots for comparison |
+| **copies/** | Temporary file copies during processing |
+
+### Repository Statistics
+
+- **Total Shell Scripts**: 75
+- **Total Python Files**: 6
+- **Modernized Scripts (v3.0)**: 7 core scripts
+- **Configuration Lists**: 4 files
+- **Hardened Templates**: 6 files
+- **Python Library Lines**: ~2,700+
+- **Total Lines Added (v3.0)**: ~2,500+
 
 ---
 
@@ -313,11 +522,13 @@ Linux/
 
 ---
 
-## 🧠 bigBrainStrat Integration
+## 🧠 Security Research & Integration
 
-### What is bigBrainStrat?
+### Research Foundation
 
-The `bigBrainStrat` folder contains **380+ security hardening scripts** from **13 different open-source projects**, representing years of collective cybersecurity knowledge.
+Century was built after extensive analysis of **380+ security hardening scripts** from **13 different open-source projects** (collectively referred to as "bigBrainStrat" research), representing years of collective cybersecurity knowledge. These techniques have been integrated, modernized, and adapted into the Century framework.
+
+**Note**: The source scripts are not included in this repository; only the integrated and modernized implementations are provided.
 
 ### Integrated Projects
 
@@ -340,8 +551,8 @@ The `bigBrainStrat` folder contains **380+ security hardening scripts** from **1
 ### Integration Statistics
 
 - **900+ lines** of security code added to 14 scripts
-- **380+ scripts** analyzed from bigBrainStrat
-- **100+ unique techniques** integrated
+- **380+ scripts** analyzed and researched
+- **100+ unique techniques** integrated and modernized
 - **30+ insecure services** identified for removal
 - **20+ kernel parameters** added to sysctl
 - **7 security check categories** implemented
@@ -829,9 +1040,9 @@ We welcome contributions! Fork the repository, create a feature branch, make cha
 
 **Century Framework** - Created for CyberPatriot competitions and professional Linux hardening
 
-### bigBrainStrat Contributors
+### Security Research Sources
 
-This project integrates techniques from 13 open-source security repositories:
+This project integrates security techniques researched from 13 open-source security repositories:
 
 - harbian-audit (CIS benchmarks)
 - CyberPatriot-Scripts (Matthew Bierman)
