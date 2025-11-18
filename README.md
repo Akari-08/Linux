@@ -10,6 +10,15 @@
 
 ## 🎯 Recent Major Updates (November 2024)
 
+**Century v3.1 - CIS Benchmark Expansion:**
+- 🆕 4 new CIS benchmark hardening scripts added
+- 📋 10 additional modules integrated into century.py (20→30 modules)
+- 🔐 Comprehensive system auditing with auditd (CIS 4.1)
+- 💾 Filesystem hardening with secure mount options (CIS 1.1)
+- 🔒 GRUB bootloader password protection (CIS 1.4)
+- 🛡️ AppArmor mandatory access control (CIS 1.6)
+- ✅ All existing scripts now accessible via orchestrator
+
 **Century v3.0 - Complete Modernization:**
 - ✨ 7 core scripts completely rewritten (~2,500+ lines modernized)
 - 🔒 150+ security parameters configured (was ~30)
@@ -469,7 +478,32 @@ Linux/
 | 18 | locate_files.sh | File Discovery | Media files, SUID files, config/backup files |
 | 19 | clamav.sh | Malware Scanning | ClamAV installation and full system scan |
 | 20 | stegseek.sh | Steganography Detection | Find hidden data in images |
-| 21 | Security Scan | Comprehensive Audit | 7 security check categories |
+| 24 | suid.sh | SUID File Audit | Find and validate SUID/SGID binaries |
+| 25 | rootkits_backdoors.sh | Rootkit Detection | rkhunter, chkrootkit, lynis scans |
+
+### Additional User & Group Management
+
+| # | Script | Purpose | Key Features | Status |
+|---|--------|---------|-------------|--------|
+| 21 | hidden_users.sh | User Auditing | 7 security checks, hidden root, empty passwords | ✨ **v3.0** |
+| 22 | hidden_users_enhanced.sh | Enhanced User Audit | Modular functions, detailed logging | Enhanced |
+| 23 | groups.sh | Group Management | Display groups with UID > 1000 | |
+
+### CIS Benchmark Hardening (NEW)
+
+| # | Script | Purpose | CIS Section | Key Features | Status |
+|---|--------|---------|-------------|-------------|--------|
+| 27 | auditd_hardening.sh | System Auditing | CIS 4.1 | 80+ audit rules, immutable config, comprehensive logging | ✨ **NEW** |
+| 28 | filesystem_hardening.sh | Filesystem Security | CIS 1.1 | Mount options (nodev, nosuid, noexec), sticky bit, USB disable | ✨ **NEW** |
+| 29 | bootloader_hardening.sh | GRUB Security | CIS 1.4 | Password protection, permissions, single-user auth | ✨ **NEW** |
+| 30 | access_control_hardening.sh | Mandatory Access Control | CIS 1.6 | AppArmor installation, profile enforcement, GRUB integration | ✨ **NEW** |
+
+### Other Security Tools
+
+| # | Script | Purpose | Key Features |
+|---|--------|---------|-------------|
+| 26 | browser.sh | Browser Security | Configure Firefox, Chrome, or Chromium security |
+| 77 | Security Scan | Comprehensive Audit | 7 security check categories (menu option) |
 
 ---
 
@@ -790,6 +824,110 @@ source lib/common_functions.sh && log_info "Test"
 ---
 
 ## 📜 CHANGELOG
+
+### Version 3.1 - November 2024 (CIS Benchmark Expansion)
+
+This release adds comprehensive CIS benchmark hardening scripts and integrates all existing scripts into the century.py orchestrator.
+
+#### 🆕 New CIS Benchmark Hardening Scripts
+
+**auditd_hardening.sh - System Auditing (CIS 4.1)**
+- **Lines**: 280+ lines of comprehensive audit configuration
+- **Features**:
+  - Configure auditd daemon for system accounting
+  - 80+ audit rules covering all CIS 4.1 requirements
+  - Track sudoers changes, login/logout events, time modifications
+  - Monitor user/group changes, network configuration, MAC policy
+  - Audit file permissions, access attempts, privileged commands
+  - Track file system mounts, deletions, kernel module loading
+  - Immutable audit configuration (requires reboot to modify)
+- **CIS Coverage**: 4.1.1 through 4.1.17
+
+**filesystem_hardening.sh - Filesystem Security (CIS 1.1)**
+- **Lines**: 300+ lines of filesystem hardening
+- **Features**:
+  - Configure /tmp with nodev, nosuid, noexec options
+  - Harden /dev/shm shared memory with security options
+  - Configure /var/tmp with appropriate mount options
+  - Set nodev on /home partition
+  - Set sticky bit on world-writable directories
+  - Disable automounting and USB storage
+  - Verify separate partitions for critical directories
+- **CIS Coverage**: 1.1.2 through 1.1.23
+
+**bootloader_hardening.sh - GRUB Security (CIS 1.4)**
+- **Lines**: 260+ lines of bootloader hardening
+- **Features**:
+  - Set GRUB password with PBKDF2 encryption
+  - Configure file permissions on grub.cfg (0400)
+  - Require authentication for single user mode
+  - Disable GRUB recovery mode
+  - Add kernel hardening parameters (audit=1)
+  - Comprehensive verification and testing
+- **CIS Coverage**: 1.4.1 through 1.4.4
+
+**access_control_hardening.sh - AppArmor MAC (CIS 1.6)**
+- **Lines**: 290+ lines of MAC configuration
+- **Features**:
+  - Install and enable AppArmor
+  - Configure AppArmor in GRUB bootloader
+  - Enable and enforce AppArmor profiles
+  - Configure profiles for common services
+  - Comprehensive profile status checking
+  - Usage tips and troubleshooting guide
+- **CIS Coverage**: 1.6.1.1 through 1.6.1.4
+
+#### 📋 Integration of Existing Scripts
+
+**10 Additional Modules Added to century.py:**
+1. **Module 21**: `hidden_users.sh` - User security auditing (v3.0)
+2. **Module 22**: `hidden_users_enhanced.sh` - Enhanced user auditing
+3. **Module 23**: `groups.sh` - Group management
+4. **Module 24**: `suid.sh` - SUID/SGID file auditing
+5. **Module 25**: `rootkits_backdoors.sh` - Rootkit detection
+6. **Module 26**: `browser.sh` - Browser security configuration
+7. **Module 27**: `auditd_hardening.sh` - CIS 4.1 Auditing
+8. **Module 28**: `filesystem_hardening.sh` - CIS 1.1 Filesystems
+9. **Module 29**: `bootloader_hardening.sh` - CIS 1.4 Bootloader
+10. **Module 30**: `access_control_hardening.sh` - CIS 1.6 AppArmor
+
+#### 🎯 Century.py Orchestrator Enhancements
+
+- **Total Modules**: Increased from 20 to 30 (+50%)
+- **New Category**: Added "cis-benchmark" category for CIS-specific scripts
+- **Menu Update**: Security Scan moved to option 77 (was 21)
+- **Status Tracking**: Extended to support 30 modules
+- **Organization**: Scripts now grouped into 10 categories
+
+#### 📊 Impact Summary
+
+**Script Statistics:**
+- **New Scripts**: 4 CIS benchmark scripts (~1,100 lines)
+- **Total Scripts**: 37 shell scripts in century/
+- **Integrated Scripts**: 30 scripts accessible via century.py
+- **CIS Coverage**: 30+ CIS benchmark requirements
+
+**Security Coverage:**
+- **System Auditing**: Comprehensive auditd with 80+ rules
+- **Filesystem Security**: Complete mount option hardening
+- **Boot Security**: GRUB password + kernel parameters
+- **Access Control**: AppArmor MAC enforcement
+- **User Auditing**: Multiple user security checks
+- **Rootkit Detection**: rkhunter, chkrootkit, lynis
+
+#### 🔧 Technical Details
+
+**All New Scripts Include:**
+- ✅ Source common.sh for utility functions
+- ✅ Comprehensive logging with timestamps
+- ✅ Automatic backups before modifications
+- ✅ User confirmation prompts
+- ✅ Detailed summaries and verification
+- ✅ Error handling and rollback support
+- ✅ Color-coded output for clarity
+- ✅ CIS benchmark references
+
+---
 
 ### Version 3.0 - November 2024 (Major Modernization)
 
