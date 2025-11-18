@@ -1,8 +1,8 @@
 #!/bin/bash
 ################################################################################
-# Century Scripts - Service Management
-# Disables non-critical and insecure services for CyberPatriot hardening
-# Updated with comprehensive service checks and modern best practices
+# Century Scripts - Comprehensive Service Management
+# Consolidated from services.sh and services_enhanced.sh
+# Optimized for CyberPatriot competitions with modern service detection
 ################################################################################
 
 # Source common functions
@@ -12,220 +12,385 @@ source "$SCRIPT_DIR/common.sh"
 # Verify root access
 require_root
 
-SERVICES_FILE="${CENTURY_ROOT}/lists/non_critical_services.txt"
-
 echo ""
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Century Service Hardening${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
-echo -e "${cyan}This script will disable non-critical and insecure services${reset}"
+echo -e "${cyan}Comprehensive service auditing and hardening for CyberPatriot${reset}"
 echo ""
 
+# Initialize counters
+SERVICES_DISABLED=0
+SERVICES_REMOVED=0
+SERVICES_SKIPPED=0
+
 ################################################################################
-# Process Services from File
+# Enhanced Service Functions
 ################################################################################
 
-if [ -f "$SERVICES_FILE" ]; then
-    echo -e "${blue}Processing services from: ${SERVICES_FILE}${reset}"
-    echo ""
+# Check if service exists and get detailed status
+get_service_status() {
+    local service="$1"
     
-    # Read file into array, handling both Unix and Windows line endings
-    mapfile -t services < <(sed 's/\r$//' "$SERVICES_FILE" | grep -v "^#" | grep -v "^$")
+    # Check if service file exists
+    if ! systemctl list-unit-files "${service}.service" &>/dev/null 2>&1; then
+        echo "not_installed"
+        return
+    fi
     
-    echo -e "${cyan}Found ${#services[@]} services to check${reset}"
-    separator
+    # Get active and enabled status
+    local is_active=false
+    local is_enabled=false
     
-    for service in "${services[@]}"; do
-        # Skip empty lines and comments
-        [ -z "$service" ] && continue
-        [[ "$service" =~ ^# ]] && continue
-        
-        # Check if service exists
-        if ! systemctl list-unit-files "${service}.service" &>/dev/null; then
-            echo -e "${dim}${service}: Not installed (skipping)${reset}"
-            continue
-        fi
-        
-        # Check if service is active
-        if systemctl is-active --quiet "${service}.service" 2>/dev/null; then
-            echo -e "${red}⚠ ${service} is RUNNING${reset}"
-            
-            if YN_prompt "  Stop and purge ${service}?" N; then
-                # Stop and disable first
-                disable_service "$service"
-                
-                # Offer to purge the package
-                echo -e "${blue}  Purging package ${service}...${reset}"
-                if apt-get purge -y "$service" &>/dev/null; then
-                    echo -e "${green}  ✓ ${service} has been purged${reset}"
-                    echo "Purged: $service" >> "${LOGGING_DIR}/services_removed.txt"
-                else
-                    echo -e "${yellow}  ⚠ Could not purge ${service} (may not be a package)${reset}"
-                fi
-            else
-                echo -e "${yellow}  Skipped ${service}${reset}"
-            fi
-        elif systemctl is-enabled --quiet "${service}.service" 2>/dev/null; then
+    systemctl is-active --quiet "${service}.service" 2>/dev/null && is_active=true
+    systemctl is-enabled --quiet "${service}.service" 2>/dev/null && is_enabled=true
+    
+    if $is_active && $is_enabled; then
+        echo "active_enabled"
+    elif $is_active; then
+        echo "active_disabled"
+    elif $is_enabled; then
+        echo "inactive_enabled"
+    else
+        echo "inactive_disabled"
+    fi
+}
+
+# Disable service with comprehensive error handling
+disable_service_safe() {
+    local service="$1"
+    local severity="$2"
+    local auto="${3:-false}"
+    
+    local status=$(get_service_status "$service")
+    
+    # Skip if not installed
+    if [ "$status" = "not_installed" ]; then
+        echo -e "${dim}${service}: Not installed (skipping)${reset}"
+        return 0
+    fi
+    
+    # Skip if already disabled
+    if [ "$status" = "inactive_disabled" ]; then
+        echo -e "${dim}${service}: Already disabled${reset}"
+        return 0
+    fi
+    
+    # Display status
+    case "$status" in
+        "active_enabled")
+            echo -e "${red}⚠ ${service}: RUNNING and ENABLED${reset}"
+            ;;
+        "active_disabled")
+            echo -e "${yellow}${service}: Running but not enabled${reset}"
+            ;;
+        "inactive_enabled")
             echo -e "${yellow}${service}: Enabled but not running${reset}"
-            if YN_prompt "  Disable ${service}?" Y; then
-                disable_service "$service"
-            fi
+            ;;
+    esac
+    
+    # Auto-disable critical services or prompt for others
+    local should_disable=false
+    if [ "$auto" = "true" ] || [ "$severity" = "CRITICAL" ]; then
+        should_disable=true
+        echo -e "  ${red}Auto-disabling ${severity} service${reset}"
+    else
+        if YN_prompt "  Disable and stop ${service}?" Y; then
+            should_disable=true
+        fi
+    fi
+    
+    if [ "$should_disable" = "true" ]; then
+        # Stop the service
+        if systemctl stop "${service}.service" &>/dev/null; then
+            echo -e "  ${green}✓ Stopped${reset}"
         else
-            echo -e "${dim}${service}: Already disabled${reset}"
+            echo -e "  ${yellow}⚠ Could not stop (may already be stopped)${reset}"
         fi
         
-        echo ""
-    done
-else
-    echo -e "${yellow}Warning: Services file not found: ${SERVICES_FILE}${reset}"
-    echo -e "${yellow}Continuing with hardcoded insecure services list...${reset}"
-    echo ""
-fi
+        # Disable the service
+        if systemctl disable "${service}.service" &>/dev/null; then
+            echo -e "  ${green}✓ Disabled${reset}"
+            ((SERVICES_DISABLED++))
+            echo "$(date '+%Y-%m-%d %H:%M:%S') - Disabled: $service" >> "${LOGGING_DIR}/services_disabled.txt"
+            
+            # Mask critical services to prevent re-enabling
+            if [ "$severity" = "CRITICAL" ]; then
+                systemctl mask "${service}.service" &>/dev/null
+                echo -e "  ${green}✓ Masked (cannot be re-enabled)${reset}"
+            fi
+            
+            return 0
+        else
+            echo -e "  ${red}✗ Failed to disable${reset}"
+            return 1
+        fi
+    else
+        echo -e "  ${yellow}Skipped${reset}"
+        ((SERVICES_SKIPPED++))
+        return 2
+    fi
+}
+
+# Remove service package entirely
+remove_service_package() {
+    local service="$1"
+    local package="${2:-$service}"
+    
+    if YN_prompt "  Also remove package '${package}'?" N; then
+        echo -e "  ${blue}Removing package...${reset}"
+        if apt-get purge -y "$package" &>/dev/null; then
+            echo -e "  ${green}✓ Package removed${reset}"
+            ((SERVICES_REMOVED++))
+            echo "$(date '+%Y-%m-%d %H:%M:%S') - Removed: $package" >> "${LOGGING_DIR}/services_removed.txt"
+            return 0
+        else
+            echo -e "  ${yellow}⚠ Could not remove package${reset}"
+            return 1
+        fi
+    fi
+}
 
 separator
 
 ################################################################################
-# Comprehensive Insecure Services Check (CyberPatriot Focus)
+# Service Categories (Organized by Risk Level)
 ################################################################################
 
-echo -e "${blue}${bold}Checking Comprehensive Insecure Services List${reset}"
-echo -e "${cyan}Based on CyberPatriot competition requirements and security best practices${reset}"
+echo -e "${red}${bold}[CRITICAL] Plain-Text Protocol Services${reset}"
+echo -e "${cyan}These services transmit data without encryption${reset}"
 echo ""
 
-# Comprehensive list of insecure/unnecessary services
-# Categorized for better understanding
-declare -A SERVICE_CATEGORIES
+# CRITICAL - Plain text protocols (auto-disable)
+declare -a CRITICAL_SERVICES=(
+    "telnet"
+    "rsh-server"
+    "rsh"
+    "rlogin"
+    "rexec"
+    "tftp"
+    "ftp"
+    "vsftpd"
+)
 
-# Network Services - Plain Text Protocols (CRITICAL)
-SERVICE_CATEGORIES[CRITICAL_PLAINTEXT]="telnet rsh-server rsh-client rlogin tftp talk ntalk finger"
-
-# Old Internet Services (CRITICAL)
-SERVICE_CATEGORIES[CRITICAL_INETD]="inetd xinetd openbsd-inetd"
-
-# Insecure RPC Services (HIGH)
-SERVICE_CATEGORIES[HIGH_RPC]="nis ypserv ypbind rpc.yppasswdd rpc.ypupdated portmap rpcbind"
-
-# Test/Debug Services (HIGH)
-SERVICE_CATEGORIES[HIGH_TEST]="chargen-dgram chargen-stream daytime-dgram daytime-stream discard-dgram discard-stream echo-dgram echo-stream time-dgram time-stream"
-
-# File Sharing (MEDIUM - May be needed)
-SERVICE_CATEGORIES[MEDIUM_SHARING]="nfs-server nfs-kernel-server samba smbd nmbd vsftpd proftpd pure-ftpd"
-
-# Network Discovery (MEDIUM)
-SERVICE_CATEGORIES[MEDIUM_DISCOVERY]="avahi-daemon cups cups-browsed"
-
-# Mail Services (MEDIUM - May be needed)
-SERVICE_CATEGORIES[MEDIUM_MAIL]="sendmail postfix exim4 dovecot"
-
-# Database Services (MEDIUM - May be needed)
-SERVICE_CATEGORIES[MEDIUM_DATABASE]="mysql mariadb postgresql mongodb redis-server"
-
-# Web Services (MEDIUM - May be needed)
-SERVICE_CATEGORIES[MEDIUM_WEB]="apache2 nginx lighttpd"
-
-# DNS/DHCP (MEDIUM - May be needed)
-SERVICE_CATEGORIES[MEDIUM_NETSERV]="bind9 named isc-dhcp-server dhcpd dnsmasq"
-
-# SNMP (MEDIUM)
-SERVICE_CATEGORIES[MEDIUM_SNMP]="snmpd snmptrapd"
-
-# Remote Access (LOW - Often needed but check)
-SERVICE_CATEGORIES[LOW_REMOTE]="vnc4server vncserver xrdp"
-
-# Sync Services (LOW)
-SERVICE_CATEGORIES[LOW_SYNC]="rsync rsyncd"
-
-# Process each category
-for category in "${!SERVICE_CATEGORIES[@]}"; do
-    # Extract severity from category name
-    severity="${category%%_*}"
-    category_name="${category#*_}"
-    
-    # Color based on severity
-    case "$severity" in
-        CRITICAL) severity_color="$red" ;;
-        HIGH) severity_color="$bright_red" ;;
-        MEDIUM) severity_color="$yellow" ;;
-        LOW) severity_color="$cyan" ;;
-        *) severity_color="$white" ;;
-    esac
-    
-    echo -e "${severity_color}${bold}[$severity] ${category_name} Services${reset}"
-    
-    # Convert space-separated services to array
-    IFS=' ' read -ra category_services <<< "${SERVICE_CATEGORIES[$category]}"
-    
-    local_count=0
-    for service in "${category_services[@]}"; do
-        # Check if service exists
-        if systemctl list-unit-files "${service}.service" &>/dev/null 2>&1 || \
-           systemctl list-units --all "${service}.service" &>/dev/null 2>&1; then
-            
-            is_active=$(systemctl is-active "${service}.service" 2>/dev/null || echo "inactive")
-            is_enabled=$(systemctl is-enabled "${service}.service" 2>/dev/null || echo "disabled")
-            
-            if [ "$is_active" = "active" ] || [ "$is_enabled" = "enabled" ]; then
-                echo -e "  ${severity_color}⚠ ${service}${reset} [Active: $is_active, Enabled: $is_enabled]"
-                ((local_count++))
-                
-                # Auto-disable CRITICAL services, prompt for others
-                if [ "$severity" = "CRITICAL" ]; then
-                    if YN_prompt "    CRITICAL: Disable ${service} immediately?" Y; then
-                        disable_service "$service"
-                        echo "CRITICAL: Disabled $service" >> "${LOGGING_DIR}/services_disabled.txt"
-                    fi
-                elif [ "$severity" = "HIGH" ]; then
-                    if YN_prompt "    HIGH RISK: Disable ${service}?" Y; then
-                        disable_service "$service"
-                        echo "HIGH: Disabled $service" >> "${LOGGING_DIR}/services_disabled.txt"
-                    fi
-                else
-                    if YN_prompt "    Disable ${service}?" N; then
-                        disable_service "$service"
-                        echo "$severity: Disabled $service" >> "${LOGGING_DIR}/services_disabled.txt"
-                    fi
-                fi
-            fi
-        fi
-    done
-    
-    if [ $local_count -eq 0 ]; then
-        echo -e "  ${green}✓ No services in this category are running${reset}"
-    fi
+for service in "${CRITICAL_SERVICES[@]}"; do
+    disable_service_safe "$service" "CRITICAL" "true"
     echo ""
 done
 
 separator
 
-################################################################################
-# Summary and Recommendations
-################################################################################
-
-echo -e "${green}${bold}Service Hardening Complete${reset}"
+echo -e "${red}${bold}[HIGH] Obsolete and Dangerous Services${reset}"
+echo -e "${cyan}Outdated services that should never be running${reset}"
 echo ""
 
-if [ -f "${LOGGING_DIR}/services_disabled.txt" ]; then
-    disabled_count=$(wc -l < "${LOGGING_DIR}/services_disabled.txt")
-    echo -e "${cyan}Services modified: ${disabled_count}${reset}"
-    echo -e "${cyan}Details saved to: ${LOGGING_DIR}/services_disabled.txt${reset}"
+# HIGH - Obsolete dangerous services
+declare -a HIGH_RISK_SERVICES=(
+    "nis"
+    "rpcbind"
+    "portmap"
+    "inetd"
+    "xinetd"
+    "chargen"
+    "daytime"
+    "discard"
+    "echo"
+    "time"
+    "finger"
+    "talk"
+    "ntalk"
+)
+
+for service in "${HIGH_RISK_SERVICES[@]}"; do
+    disable_service_safe "$service" "HIGH"
+    echo ""
+done
+
+separator
+
+echo -e "${yellow}${bold}[MEDIUM] Optional Network Services${reset}"
+echo -e "${cyan}Services that are often unnecessary in competitions${reset}"
+echo ""
+
+# MEDIUM - Optional services
+declare -a MEDIUM_RISK_SERVICES=(
+    "avahi-daemon"
+    "cups"
+    "cups-browsed"
+    "bluetooth"
+    "smbd"
+    "nmbd"
+    "samba"
+    "nfs-server"
+    "nfs-kernel-server"
+    "rpc-statd"
+    "snmpd"
+    "snmptrapd"
+)
+
+for service in "${MEDIUM_RISK_SERVICES[@]}"; do
+    disable_service_safe "$service" "MEDIUM"
+    echo ""
+done
+
+separator
+
+echo -e "${yellow}${bold}[LOW] Database and Application Services${reset}"
+echo -e "${cyan}Review based on competition requirements${reset}"
+echo ""
+
+# LOW - Database/Application services (check requirements first)
+declare -a LOW_RISK_SERVICES=(
+    "mysql"
+    "mysqld"
+    "mariadb"
+    "postgresql"
+    "mongodb"
+    "redis"
+    "memcached"
+    "apache2"
+    "nginx"
+    "dovecot"
+    "postfix"
+    "bind9"
+    "named"
+)
+
+echo -e "${cyan}Review these based on your README requirements:${reset}"
+echo ""
+
+for service in "${LOW_RISK_SERVICES[@]}"; do
+    status=$(get_service_status "$service")
+    if [ "$status" != "not_installed" ]; then
+        echo -e "${cyan}Found: ${service} (${status})${reset}"
+        disable_service_safe "$service" "LOW"
+        echo ""
+    fi
+done
+
+separator
+
+################################################################################
+# External Services File Processing
+################################################################################
+
+SERVICES_FILE="${SCRIPT_DIR}/lists/non_critical_services.txt"
+
+if [ -f "$SERVICES_FILE" ]; then
+    echo -e "${blue}${bold}Processing Additional Services from List${reset}"
+    echo -e "${cyan}Reading: ${SERVICES_FILE}${reset}"
+    echo ""
+    
+    # Read and process file
+    while IFS= read -r service || [ -n "$service" ]; do
+        # Skip empty lines and comments
+        [ -z "$service" ] && continue
+        [[ "$service" =~ ^[[:space:]]*# ]] && continue
+        
+        # Trim whitespace
+        service=$(echo "$service" | tr -d '\r' | xargs)
+        [ -z "$service" ] && continue
+        
+        disable_service_safe "$service" "MEDIUM"
+        echo ""
+    done < "$SERVICES_FILE"
+    
+    separator
 fi
 
-if [ -f "${LOGGING_DIR}/services_removed.txt" ]; then
-    removed_count=$(wc -l < "${LOGGING_DIR}/services_removed.txt")
-    echo -e "${cyan}Packages purged: ${removed_count}${reset}"
-    echo -e "${cyan}Details saved to: ${LOGGING_DIR}/services_removed.txt${reset}"
+################################################################################
+# Service Enumeration and Discovery
+################################################################################
+
+echo -e "${cyan}${bold}[INFO] Running Service Enumeration${reset}"
+echo -e "${cyan}Checking for running services...${reset}"
+echo ""
+
+# List all running services
+echo -e "${cyan}Currently running services:${reset}"
+running_services=$(systemctl list-units --type=service --state=running --no-pager --no-legend | awk '{print $1}' | sed 's/.service$//')
+
+if [ -n "$running_services" ]; then
+    echo "$running_services" | while read -r service; do
+        # Skip essential system services
+        case "$service" in
+            systemd-*|dbus|cron|rsyslog|ssh|sshd|networkd|udev|getty*)
+                continue
+                ;;
+        esac
+        echo -e "  ${cyan}• ${service}${reset}"
+    done
+    
+    echo ""
+    total_running=$(echo "$running_services" | wc -l)
+    echo -e "${cyan}Total running services: ${total_running}${reset}"
+else
+    echo -e "${green}✓ Minimal services running${reset}"
 fi
 
 echo ""
+separator
+
+################################################################################
+# Network Service Detection
+################################################################################
+
+echo -e "${cyan}${bold}[INFO] Checking for Network Listeners${reset}"
+echo -e "${cyan}Services listening on network ports...${reset}"
+echo ""
+
+if command_exists ss; then
+    echo -e "${cyan}TCP Listeners:${reset}"
+    ss -tlnp 2>/dev/null | grep LISTEN | awk '{print $4, $6}' | while read -r addr process; do
+        echo -e "  ${cyan}${addr} -> ${process}${reset}"
+    done
+    echo ""
+elif command_exists netstat; then
+    echo -e "${cyan}TCP Listeners:${reset}"
+    netstat -tlnp 2>/dev/null | grep LISTEN | awk '{print $4, $7}' | while read -r addr process; do
+        echo -e "  ${cyan}${addr} -> ${process}${reset}"
+    done
+    echo ""
+else
+    echo -e "${yellow}⚠ No network tools available (ss or netstat)${reset}"
+fi
+
+separator
+
+################################################################################
+# Summary Report
+################################################################################
+
+echo ""
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Service Hardening Summary${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+echo -e "${green}Services Disabled: ${SERVICES_DISABLED}${reset}"
+echo -e "${green}Packages Removed: ${SERVICES_REMOVED}${reset}"
+echo -e "${yellow}Services Skipped: ${SERVICES_SKIPPED}${reset}"
+echo ""
+
+if [ $SERVICES_DISABLED -gt 0 ]; then
+    echo -e "${green}✓ System attack surface reduced${reset}"
+fi
+
+echo ""
+echo -e "${cyan}Logs saved to:${reset}"
+echo -e "  ${cyan}• ${LOGGING_DIR}/services_disabled.txt${reset}"
+echo -e "  ${cyan}• ${LOGGING_DIR}/services_removed.txt${reset}"
+echo ""
+
 echo -e "${yellow}Next Steps:${reset}"
-echo -e "  1. Review remaining active services with: systemctl list-units --type=service --state=active"
-echo -e "  2. Check for services listening on network ports: ss -tulpn"
-echo -e "  3. Verify no unexpected services restart on reboot: systemctl list-unit-files --state=enabled"
-echo -e "  4. Configure firewall to block unused ports (run ufw.sh)"
-
-status_success 10
-
+echo -e "  ${cyan}1. Review README for required services${reset}"
+echo -e "  ${cyan}2. Re-enable any needed services${reset}"
+echo -e "  ${cyan}3. Run 'systemctl list-units --type=service --state=running'${reset}"
+echo -e "  ${cyan}4. Verify critical services (SSH, etc.) still work${reset}"
 echo ""
-echo -e "${green}✓ Service management completed successfully${reset}"
+
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
 exit 0
