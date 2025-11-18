@@ -10,8 +10,8 @@ import re
 import subprocess
 from typing import List, Dict, Tuple, Optional
 from pathlib import Path
-from logger import CenturyLogger, ActionType
-from utils import run_command
+from .logger import CenturyLogger, ActionType
+from .utils import run_command
 
 
 class CyberPatriotChecker:
