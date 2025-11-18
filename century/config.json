@@ -1,0 +1,56 @@
+{
+  "paths": {
+    "century_root": "/home/runner/Linux/century",
+    "log_dir": "/home/runner/Linux/century/logging",
+    "backup_dir": "/home/runner/Linux/century/backups",
+    "report_dir": "/home/runner/Linux/century/reports",
+    "lib_dir": "/home/runner/Linux/century/lib",
+    "lists_dir": "/home/runner/Linux/century/lists"
+  },
+  "logging": {
+    "console_output": true,
+    "json_output": true,
+    "min_level": "INFO",
+    "log_rotation": true,
+    "max_log_files": 50
+  },
+  "backup": {
+    "auto_backup": true,
+    "backup_before_modify": true,
+    "max_backups_per_file": 10,
+    "compression": false
+  },
+  "safety": {
+    "require_confirmation": true,
+    "require_explicit_yes": false,
+    "allow_root_operations": true,
+    "check_permissions_before_modify": true,
+    "dry_run_mode": false
+  },
+  "security_checks": {
+    "check_malware": true,
+    "check_unauthorized_users": true,
+    "check_suspicious_services": true,
+    "check_startup_scripts": true,
+    "check_suid_files": true,
+    "check_world_writable": true,
+    "check_empty_passwords": true,
+    "check_duplicate_uids": true
+  },
+  "service": {
+    "auto_disable_insecure": false,
+    "services_whitelist": [],
+    "services_blacklist": [
+      "telnet",
+      "rsh-server",
+      "rsh",
+      "nis",
+      "tftp",
+      "talk",
+      "inetd",
+      "xinetd"
+    ]
+  },
+  "version": "2.0.0",
+  "name": "Century CyberPatriot Hardening Suite"
+}
