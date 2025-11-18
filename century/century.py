@@ -217,6 +217,86 @@ class CenturyOrchestrator:
                 'category': 'audit',
                 'requires_root': False
             },
+            {
+                'id': 21,
+                'name': 'Audit User Security',
+                'script': 'hidden_users.sh',
+                'description': 'Comprehensive user security auditing (v3.0)',
+                'category': 'users',
+                'requires_root': True
+            },
+            {
+                'id': 22,
+                'name': 'Enhanced User Audit',
+                'script': 'hidden_users_enhanced.sh',
+                'description': 'Enhanced user auditing with detailed checks',
+                'category': 'users',
+                'requires_root': True
+            },
+            {
+                'id': 23,
+                'name': 'Manage Groups',
+                'script': 'groups.sh',
+                'description': 'Display and manage system groups',
+                'category': 'users',
+                'requires_root': True
+            },
+            {
+                'id': 24,
+                'name': 'Audit SUID Files',
+                'script': 'suid.sh',
+                'description': 'Find and audit SUID/SGID files',
+                'category': 'audit',
+                'requires_root': True
+            },
+            {
+                'id': 25,
+                'name': 'Rootkit Detection',
+                'script': 'rootkits_backdoors.sh',
+                'description': 'Scan for rootkits and backdoors',
+                'category': 'audit',
+                'requires_root': True
+            },
+            {
+                'id': 26,
+                'name': 'Browser Security',
+                'script': 'browser.sh',
+                'description': 'Configure browser security settings',
+                'category': 'security',
+                'requires_root': False
+            },
+            {
+                'id': 27,
+                'name': 'CIS: Auditd Hardening',
+                'script': 'auditd_hardening.sh',
+                'description': 'Configure system auditing (CIS 4.1)',
+                'category': 'cis-benchmark',
+                'requires_root': True
+            },
+            {
+                'id': 28,
+                'name': 'CIS: Filesystem Hardening',
+                'script': 'filesystem_hardening.sh',
+                'description': 'Harden filesystem mount options (CIS 1.1)',
+                'category': 'cis-benchmark',
+                'requires_root': True
+            },
+            {
+                'id': 29,
+                'name': 'CIS: Bootloader Hardening',
+                'script': 'bootloader_hardening.sh',
+                'description': 'Secure GRUB bootloader (CIS 1.4)',
+                'category': 'cis-benchmark',
+                'requires_root': True
+            },
+            {
+                'id': 30,
+                'name': 'CIS: Access Control',
+                'script': 'access_control_hardening.sh',
+                'description': 'Configure AppArmor MAC (CIS 1.6)',
+                'category': 'cis-benchmark',
+                'requires_root': True
+            },
         ]
     
     def _load_status(self):
@@ -306,7 +386,7 @@ class CenturyOrchestrator:
                 print(f"  {Fore.CYAN}{module['id']:2d}.{Style.RESET_ALL} {module['name']:30s} {status_str}")
         
         print(f"\n{Fore.YELLOW}Special Options:{Style.RESET_ALL}")
-        print(f"  {Fore.CYAN}21.{Style.RESET_ALL} Run Security Scan (CyberPatriot checks)")
+        print(f"  {Fore.CYAN}77.{Style.RESET_ALL} Run Security Scan (CyberPatriot checks)")
         print(f"  {Fore.CYAN}88.{Style.RESET_ALL} Run All Modules")
         print(f"  {Fore.CYAN}99.{Style.RESET_ALL} Generate Report")
         print(f"  {Fore.CYAN} 0.{Style.RESET_ALL} Exit")
@@ -474,7 +554,7 @@ class CenturyOrchestrator:
                     self.logger.info("User exited application")
                     break
                 
-                elif choice_num == 21:
+                elif choice_num == 77:
                     self.run_security_scan()
                     input(f"\n{Fore.CYAN}Press Enter to continue...{Style.RESET_ALL}")
                 
