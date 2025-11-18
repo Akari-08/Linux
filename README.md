@@ -112,7 +112,7 @@ python3 -c "from lib.config import create_default_config; create_default_config(
 
 ```bash
 cd ~/Linux/century
-sudo python3 century_enhanced.py
+sudo python3 century.py
 ```
 
 The interactive menu organizes all hardening modules by category:
@@ -130,7 +130,7 @@ The interactive menu organizes all hardening modules by category:
 
 **Phase 1: Assessment (5 min)**
 ```bash
-sudo python3 century_enhanced.py  # Select option 21 (Security Scan)
+sudo python3 century.py  # Select option 21 (Security Scan)
 ```
 
 **Phase 2: User Security (10 min)** - Modules 5, 6, 7, 8
@@ -163,8 +163,7 @@ Linux/
 │   ├── lists/                     # Configuration lists
 │   ├── hardened/                  # Hardened config templates
 │   │
-│   ├── century_enhanced.py        # Enhanced orchestrator
-│   ├── century.py                 # Original orchestrator
+│   ├── century.py                 # Main orchestrator
 │   ├── *_enhanced.sh              # Enhanced bash modules
 │   ├── *.sh                       # Hardening modules (20+ scripts)
 │   ├── config.json                # Configuration file

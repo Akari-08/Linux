@@ -1,223 +1,533 @@
+#!/usr/bin/env python3
+"""
+Century Scripts - Enhanced Orchestrator
+Main entry point for CyberPatriot competition hardening
+Version 2.0 - Complete rewrite with modular architecture
+"""
+
 import os
-import subprocess
-from colorama import Fore, Style
 import sys
+from pathlib import Path
 
-# ? These dont work don't know why and how to fix it
-# from stdfunc import *
-# import sanity
+# Add lib directory to Python path
+lib_dir = Path(__file__).parent / 'lib'
+sys.path.insert(0, str(lib_dir))
 
-# TODO add auditd stuff 
-# https://docs.google.com/presentation/d/1gDeYF5aez6xMXwp6c14yI0XKyLTH-nmJyP9IXbkBgDM/edit#slide=id.gf6f9a4f325_0_102
-# slide 28
-# TODO add postgresql stuff
+from logger import get_logger, ActionType, LogLevel
+from utils import (
+    print_banner, print_section, print_status, confirm_action,
+    create_menu, require_root, get_current_user, BackupManager
+)
+from config import get_config, CenturyConfig
+from cyberpatriot_checks import CyberPatriotChecker
+from colorama import Fore, Style, init
 
-############################################################################################################
+# Initialize colorama
+init(autoreset=True)
 
 
-def c1_banner():
+class CenturyOrchestrator:
     """
-    Prints a stylized banner for the Automated Hardening Script.
-
-    This function prints a decorative banner in blue color using ASCII art. It includes the following text:
-    - "Automated Hardening Script for Linux Servers"
-    - "For Ubuntu Server 22.04 LTS"
-
-    The banner is printed in blue, and the text color is reset to white after printing.
+    Main orchestrator for Century hardening scripts.
+    Manages execution of all hardening modules with comprehensive logging and error handling.
     """
-    print(f"{Fore.BLUE}")
-    print(" ██████╗███████╗███╗   ██╗████████╗██╗   ██╗██████╗ ██╗   ██╗")
-    print("██╔════╝██╔════╝████╗  ██║╚══██╔══╝██║   ██║██╔══██╗╚██╗ ██╔╝")
-    print("██║     █████╗  ██╔██╗ ██║   ██║   ██║   ██║██████╔╝ ╚████╔╝")
-    print("██║     ██╔══╝  ██║╚██╗██║   ██║   ██║   ██║██╔══██╗  ╚██╔╝")
-    print("╚██████╗███████╗██║ ╚████║   ██║   ╚██████╔╝██║  ██║   ██║")
-    print(f" ╚═════╝╚══════╝╚═╝  ╚═══╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝   ╚═╝{Fore.WHITE}")
-    print("\n\nAutomated Hardening Script for Linux Servers\nFor Ubuntu Server 22.04 LTS")
-
-
-############################################################################################################
-
-
-def c2_banner():
-    """
-    Prints a decorative banner for selecting options.
-
-    This function prints a decorative banner with empty lines before and after the banner content. 
-    The banner includes horizontal lines in blue color and a prompt message in yellow color.
-    The text color is reset after printing each line.
-    """
-    print("")
-    print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
-    print(f"{Fore.YELLOW}[+]{Style.RESET_ALL} century.py - SELECT THE DESIRED OPTION")
-    print(f"{Fore.BLUE}---------------------------------------------------------------------------------------------------------{Style.RESET_ALL}")
-    print("")
-
-
-############################################################################################################
-
-
-def load_status():
-    """
-    Loads the status from the 'status.txt' file into the 'stat' list and updates the options list.
-    """
-    global stat
-    with open('status.txt', 'r') as completed_funcs:
-        stat = completed_funcs.readlines()
-
-    for i in range(len(options)):
-        options[i][3] = stat[i].strip()
-
-
-############################################################################################################
-
-
-def print_menu():
-    """
-    Prints a menu with options and their status.
-
-    This function iterates through a list of options, each containing:
-    - An identifier for the option.
-    - A description of the option.
-    - A status code indicating the result (as a string).
-
-    Depending on the status code:
-    - "0" is displayed in green as "Successful".
-    - "1" is displayed in red as "Failed".
-    - "2" is displayed in white as "Not Tried".
-    - Any other status code is displayed in yellow as "Invalid Status".
-    """
-    load_status()  # Reload the status before printing the menu
-    for option in options:
-        status = option[3].strip()
-        if status == "0":
-            print(f"{option[0]} : {option[1]} : {Fore.GREEN}Successful{Style.RESET_ALL}")
-        elif status == "1":
-            print(f"{option[0]} : {option[1]} : {Fore.RED}Failed{Style.RESET_ALL}")
-        elif status == "2":
-            print(f"{option[0]} : {option[1]} : {Fore.WHITE}Not Tried{Style.RESET_ALL}")
-        else:
-            print(f"{option[0]} : {option[1]} : {Fore.YELLOW}Invalid Status{Style.RESET_ALL}")
-
-
-############################################################################################################
-
-
-def write_status(num, status):
-    """
-    Updates the status of an option and writes the updated status to a file.
-
-    This function updates the status of a specified option both in memory and in a file.
     
-    Args:
-    num (int): The index of the option to update.
-    status (str): The new status to assign to the option.
-
-    The function performs the following actions:
-    - Updates the status of the specified option in the 'stat' list.
-    - Updates the status of the specified option in the 'options' list.
-    - Writes the updated 'stat' list to the 'status.txt' file.
-    """
-    stat[num] = f"{status}\n"
-    options[num][3] = f"{status}\n"
-
-    with open("status.txt", "w") as status_file:
-        status_file.writelines(stat)
-
-
-############################################################################################################
-
-
-def execute_option(choice):
-    """
-    Executes a specified option and updates its status based on the result.
-
-    This function executes a command associated with the chosen option.
-    It then updates the status of the option based on the return code of the command:
-    - "1" for failure.
-    - "2" if an exception occurs during execution.
-
-    Args:
-    choice (int): The index of the option to execute.
-    """
-    try:
-        result = options[choice][2]()  # Execute the lambda and get the result
-        print()
-        print(f"Debug: Result of execution for choice {choice} is {result}")  # Debugging line
-        if result != 0:
-            write_status(choice, 1)  # Mark as failed
-    except Exception as e:
-        print(f"An error occurred: {str(e)}")
-        write_status(choice, 2)  # Mark as not tried due to exception
-    finally:
-        load_status()  # Reload the status after executing the option
-
-
-############################################################################################################
+    def __init__(self):
+        """Initialize the orchestrator"""
+        self.config = get_config()
+        self.logger = get_logger("century_orchestrator", log_dir=self.config.paths.log_dir)
+        self.backup_manager = BackupManager(self.config.paths.backup_dir)
+        self.user = get_current_user()
+        self.century_root = Path(self.config.paths.century_root)
+        self.status_file = self.century_root / "status.txt"
+        
+        # Load module definitions
+        self.modules = self._define_modules()
+        self.status = self._load_status()
+        
+        self.logger.info("Century Orchestrator initialized")
+        self.logger.info(f"User: {self.user}")
+        self.logger.info(f"Century Root: {self.century_root}")
+    
+    def _define_modules(self):
+        """
+        Define all hardening modules with metadata.
+        
+        Returns:
+            List of module dictionaries
+        """
+        return [
+            {
+                'id': 1,
+                'name': 'Configure APT',
+                'script': 'fixing_apt.sh',
+                'description': 'Configure package manager for security updates',
+                'category': 'system',
+                'requires_root': True
+            },
+            {
+                'id': 2,
+                'name': 'Harden Cron',
+                'script': 'cron_hardening.sh',
+                'description': 'Secure cron jobs and scheduled tasks',
+                'category': 'system',
+                'requires_root': True
+            },
+            {
+                'id': 3,
+                'name': 'Set File Permissions',
+                'script': 'permissions.sh',
+                'description': 'Set proper permissions on system files',
+                'category': 'filesystem',
+                'requires_root': True
+            },
+            {
+                'id': 4,
+                'name': 'Setup Firewall',
+                'script': 'ufw.sh',
+                'description': 'Configure UFW firewall rules',
+                'category': 'network',
+                'requires_root': True
+            },
+            {
+                'id': 5,
+                'name': 'Manage Users',
+                'script': 'users.sh',
+                'description': 'Audit and manage user accounts',
+                'category': 'users',
+                'requires_root': True
+            },
+            {
+                'id': 6,
+                'name': 'Check Sudoers',
+                'script': 'sudoers.sh',
+                'description': 'Audit sudoers configuration',
+                'category': 'users',
+                'requires_root': True
+            },
+            {
+                'id': 7,
+                'name': 'Change Passwords',
+                'script': 'passwords.sh',
+                'description': 'Force password changes for users',
+                'category': 'users',
+                'requires_root': True
+            },
+            {
+                'id': 8,
+                'name': 'Set Password Policy',
+                'script': 'password_policy.sh',
+                'description': 'Configure password complexity and aging',
+                'category': 'users',
+                'requires_root': True
+            },
+            {
+                'id': 9,
+                'name': 'Remove Hacking Tools',
+                'script': 'remove_hacking_tools.sh',
+                'description': 'Remove prohibited software and games',
+                'category': 'software',
+                'requires_root': True
+            },
+            {
+                'id': 10,
+                'name': 'Disable Services',
+                'script': 'services.sh',
+                'description': 'Disable non-critical and insecure services',
+                'category': 'services',
+                'requires_root': True
+            },
+            {
+                'id': 11,
+                'name': 'Updates Policy',
+                'script': 'update_policy.sh',
+                'description': 'Configure automatic security updates',
+                'category': 'system',
+                'requires_root': True
+            },
+            {
+                'id': 12,
+                'name': 'Harden PAM',
+                'script': 'pam_hardening.sh',
+                'description': 'Configure PAM authentication policies',
+                'category': 'security',
+                'requires_root': True
+            },
+            {
+                'id': 13,
+                'name': 'Harden SSH',
+                'script': 'sshd_hardening.sh',
+                'description': 'Secure SSH daemon configuration',
+                'category': 'network',
+                'requires_root': True
+            },
+            {
+                'id': 14,
+                'name': 'Harden Sysctl',
+                'script': 'sysctl_hardening.sh',
+                'description': 'Configure kernel security parameters',
+                'category': 'kernel',
+                'requires_root': True
+            },
+            {
+                'id': 15,
+                'name': 'Harden Apache',
+                'script': 'apache.sh',
+                'description': 'Secure Apache web server',
+                'category': 'services',
+                'requires_root': True
+            },
+            {
+                'id': 16,
+                'name': 'Disable Core Dumps',
+                'script': 'disable_core_dumps.sh',
+                'description': 'Disable core dump generation',
+                'category': 'system',
+                'requires_root': True
+            },
+            {
+                'id': 17,
+                'name': 'Nmap Self Scan',
+                'script': 'nmap.sh',
+                'description': 'Scan system for open ports',
+                'category': 'audit',
+                'requires_root': False
+            },
+            {
+                'id': 18,
+                'name': 'Find Bad Files',
+                'script': 'locate_files.sh',
+                'description': 'Search for suspicious files',
+                'category': 'audit',
+                'requires_root': True
+            },
+            {
+                'id': 19,
+                'name': 'ClamAV Scan',
+                'script': 'clamav.sh',
+                'description': 'Run antivirus scan',
+                'category': 'audit',
+                'requires_root': True
+            },
+            {
+                'id': 20,
+                'name': 'Stegseek Scan',
+                'script': 'stegseek.sh',
+                'description': 'Check for steganography',
+                'category': 'audit',
+                'requires_root': False
+            },
+        ]
+    
+    def _load_status(self):
+        """
+        Load status from status.txt file.
+        
+        Returns:
+            List of status codes
+        """
+        try:
+            with open(self.status_file, 'r') as f:
+                return [line.strip() for line in f.readlines()]
+        except FileNotFoundError:
+            self.logger.warning(f"Status file not found: {self.status_file}")
+            # Create default status (all "2" = not tried)
+            status = ['2'] * len(self.modules)
+            self._save_status(status)
+            return status
+        except Exception as e:
+            self.logger.error(f"Error loading status: {e}")
+            return ['2'] * len(self.modules)
+    
+    def _save_status(self, status):
+        """
+        Save status to status.txt file.
+        
+        Args:
+            status: List of status codes
+        """
+        try:
+            with open(self.status_file, 'w') as f:
+                f.write('\n'.join(status) + '\n')
+        except Exception as e:
+            self.logger.error(f"Error saving status: {e}")
+    
+    def _update_status(self, module_index, status_code):
+        """
+        Update status for a specific module.
+        
+        Args:
+            module_index: Index of module in list (0-based)
+            status_code: Status code (0=success, 1=failed, 2=not tried)
+        """
+        self.status[module_index] = str(status_code)
+        self._save_status(self.status)
+        self.logger.info(f"Updated status for module {module_index + 1} to {status_code}")
+    
+    def print_main_banner(self):
+        """Print the main Century banner"""
+        print(f"{Fore.BLUE}")
+        print(" ██████╗███████╗███╗   ██╗████████╗██╗   ██╗██████╗ ██╗   ██╗")
+        print("██╔════╝██╔════╝████╗  ██║╚══██╔══╝██║   ██║██╔══██╗╚██╗ ██╔╝")
+        print("██║     █████╗  ██╔██╗ ██║   ██║   ██║   ██║██████╔╝ ╚████╔╝")
+        print("██║     ██╔══╝  ██║╚██╗██║   ██║   ██║   ██║██╔══██╗  ╚██╔╝")
+        print("╚██████╗███████╗██║ ╚████║   ██║   ╚██████╔╝██║  ██║   ██║")
+        print(f" ╚═════╝╚══════╝╚═╝  ╚═══╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝   ╚═╝{Style.RESET_ALL}")
+        print(f"\n{Fore.CYAN}Enhanced CyberPatriot Hardening Suite v2.0{Style.RESET_ALL}")
+        print(f"{Fore.CYAN}For Ubuntu Server - Competition Ready{Style.RESET_ALL}\n")
+    
+    def print_menu(self):
+        """Print the interactive menu"""
+        print_section("HARDENING MODULES", Fore.CYAN)
+        
+        # Group modules by category
+        categories = {}
+        for module in self.modules:
+            category = module['category']
+            if category not in categories:
+                categories[category] = []
+            categories[category].append(module)
+        
+        # Display modules by category
+        for category, mods in sorted(categories.items()):
+            print(f"\n{Fore.YELLOW}▸ {category.upper()}{Style.RESET_ALL}")
+            for module in mods:
+                idx = module['id'] - 1
+                status = self.status[idx]
+                
+                # Format status
+                if status == '0':
+                    status_str = f"{Fore.GREEN}✓ Success{Style.RESET_ALL}"
+                elif status == '1':
+                    status_str = f"{Fore.RED}✗ Failed{Style.RESET_ALL}"
+                else:
+                    status_str = f"{Fore.WHITE}○ Not Run{Style.RESET_ALL}"
+                
+                print(f"  {Fore.CYAN}{module['id']:2d}.{Style.RESET_ALL} {module['name']:30s} {status_str}")
+        
+        print(f"\n{Fore.YELLOW}Special Options:{Style.RESET_ALL}")
+        print(f"  {Fore.CYAN}21.{Style.RESET_ALL} Run Security Scan (CyberPatriot checks)")
+        print(f"  {Fore.CYAN}88.{Style.RESET_ALL} Run All Modules")
+        print(f"  {Fore.CYAN}99.{Style.RESET_ALL} Generate Report")
+        print(f"  {Fore.CYAN} 0.{Style.RESET_ALL} Exit")
+    
+    def execute_module(self, module):
+        """
+        Execute a hardening module.
+        
+        Args:
+            module: Module dictionary
+            
+        Returns:
+            Exit code (0=success, non-zero=failure)
+        """
+        module_id = module['id']
+        module_name = module['name']
+        script_name = module['script']
+        
+        self.logger.info(f"Executing module: {module_name}")
+        print_section(f"Executing: {module_name}", Fore.BLUE)
+        print(f"{Fore.WHITE}Description: {module['description']}{Style.RESET_ALL}\n")
+        
+        # Build script path
+        script_path = self.century_root / script_name
+        
+        if not script_path.exists():
+            self.logger.error(f"Script not found: {script_path}")
+            print_status(f"Script not found: {script_path}", "error")
+            return 1
+        
+        # Confirm execution
+        if self.config.safety.require_confirmation:
+            if not confirm_action(f"Execute '{module_name}'?", default=True):
+                self.logger.info(f"User cancelled execution of {module_name}")
+                print_status("Execution cancelled", "warning")
+                return 2
+        
+        # Check root requirement
+        if module['requires_root'] and not os.geteuid() == 0:
+            self.logger.error(f"Module {module_name} requires root access")
+            print_status("This module requires root access", "error")
+            return 1
+        
+        # Execute script
+        self.logger.info(f"Running script: {script_path}")
+        try:
+            import subprocess
+            result = subprocess.run(
+                ['bash', str(script_path)],
+                cwd=str(self.century_root),
+                capture_output=False
+            )
+            
+            exit_code = result.returncode
+            
+            if exit_code == 0:
+                self.logger.success(f"Module {module_name} completed successfully")
+                print_status(f"Module completed successfully", "success")
+                self._update_status(module_id - 1, 0)
+            else:
+                self.logger.error(f"Module {module_name} failed with exit code {exit_code}")
+                print_status(f"Module failed with exit code {exit_code}", "error")
+                self._update_status(module_id - 1, 1)
+            
+            return exit_code
+            
+        except Exception as e:
+            self.logger.error(f"Error executing module {module_name}: {e}")
+            print_status(f"Error: {e}", "error")
+            self._update_status(module_id - 1, 1)
+            return 1
+    
+    def run_security_scan(self):
+        """Run comprehensive security checks"""
+        print_section("CyberPatriot Security Scan", Fore.MAGENTA)
+        
+        self.logger.info("Starting comprehensive security scan...")
+        checker = CyberPatriotChecker(self.logger)
+        
+        results = checker.run_all_checks()
+        
+        # Display results summary
+        print_section("Security Scan Results", Fore.YELLOW)
+        
+        total_findings = sum(len(findings) for findings in results.values())
+        print(f"\n{Fore.CYAN}Total Findings: {total_findings}{Style.RESET_ALL}\n")
+        
+        for check_name, findings in results.items():
+            if findings:
+                print(f"{Fore.YELLOW}▸ {check_name.replace('_', ' ').title()}: {len(findings)} findings{Style.RESET_ALL}")
+                
+                # Show high/critical findings
+                critical_findings = [f for f in findings if f.get('severity') in ['CRITICAL', 'HIGH']]
+                if critical_findings:
+                    for finding in critical_findings[:5]:  # Show first 5
+                        severity = finding.get('severity', 'UNKNOWN')
+                        desc = finding.get('description', 'No description')
+                        color = Fore.RED if severity == 'CRITICAL' else Fore.YELLOW
+                        print(f"  {color}[{severity}]{Style.RESET_ALL} {desc}")
+        
+        print(f"\n{Fore.CYAN}Full results saved to log file{Style.RESET_ALL}")
+        self.logger.info("Security scan complete")
+    
+    def run_all_modules(self):
+        """Run all hardening modules in sequence"""
+        print_section("Running All Modules", Fore.MAGENTA)
+        
+        if not confirm_action("Run all hardening modules? This will take some time.", default=False):
+            self.logger.info("User cancelled run all")
+            return
+        
+        self.logger.info("Starting batch execution of all modules")
+        
+        success_count = 0
+        failed_count = 0
+        skipped_count = 0
+        
+        for module in self.modules:
+            print(f"\n{Fore.CYAN}{'=' * 80}{Style.RESET_ALL}")
+            exit_code = self.execute_module(module)
+            
+            if exit_code == 0:
+                success_count += 1
+            elif exit_code == 2:
+                skipped_count += 1
+            else:
+                failed_count += 1
+        
+        # Display summary
+        print_section("Execution Summary", Fore.GREEN)
+        print(f"  {Fore.GREEN}Successful: {success_count}{Style.RESET_ALL}")
+        print(f"  {Fore.RED}Failed: {failed_count}{Style.RESET_ALL}")
+        print(f"  {Fore.YELLOW}Skipped: {skipped_count}{Style.RESET_ALL}")
+        
+        self.logger.info(f"Batch execution complete: {success_count} success, {failed_count} failed, {skipped_count} skipped")
+    
+    def generate_report(self):
+        """Generate comprehensive hardening report"""
+        print_section("Generating Report", Fore.CYAN)
+        
+        self.logger.info("Generating comprehensive report...")
+        
+        # Generate summary
+        summary = self.logger.generate_summary()
+        print(summary)
+        
+        self.logger.info("Report generation complete")
+    
+    def main_loop(self):
+        """Main interactive loop"""
+        while True:
+            self.print_main_banner()
+            self.print_menu()
+            
+            try:
+                choice = input(f"\n{Fore.CYAN}Enter your choice: {Style.RESET_ALL}").strip()
+                
+                if not choice:
+                    continue
+                
+                choice_num = int(choice)
+                
+                if choice_num == 0:
+                    print(f"\n{Fore.GREEN}Thank you for using Century Scripts!{Style.RESET_ALL}")
+                    self.logger.info("User exited application")
+                    break
+                
+                elif choice_num == 21:
+                    self.run_security_scan()
+                    input(f"\n{Fore.CYAN}Press Enter to continue...{Style.RESET_ALL}")
+                
+                elif choice_num == 88:
+                    self.run_all_modules()
+                    input(f"\n{Fore.CYAN}Press Enter to continue...{Style.RESET_ALL}")
+                
+                elif choice_num == 99:
+                    self.generate_report()
+                    input(f"\n{Fore.CYAN}Press Enter to continue...{Style.RESET_ALL}")
+                
+                elif 1 <= choice_num <= len(self.modules):
+                    module = self.modules[choice_num - 1]
+                    self.execute_module(module)
+                    input(f"\n{Fore.CYAN}Press Enter to continue...{Style.RESET_ALL}")
+                
+                else:
+                    print(f"{Fore.RED}Invalid choice. Please try again.{Style.RESET_ALL}")
+                    
+            except ValueError:
+                print(f"{Fore.RED}Invalid input. Please enter a number.{Style.RESET_ALL}")
+            except KeyboardInterrupt:
+                print(f"\n\n{Fore.YELLOW}Interrupted by user{Style.RESET_ALL}")
+                if confirm_action("Are you sure you want to exit?", default=False):
+                    break
+            except Exception as e:
+                self.logger.error(f"Unexpected error: {e}")
+                print(f"{Fore.RED}Error: {e}{Style.RESET_ALL}")
+    
+    def cleanup(self):
+        """Cleanup and close resources"""
+        self.logger.info("Shutting down Century Orchestrator")
+        self.logger.close()
 
 
 def main():
-    """
-    Main function to display the menu, take user input, and execute the selected option.
-
-    This function performs the following actions:
-    - Clears the terminal screen (commented out for now).
-    - Prints the primary and secondary banners.
-    - Displays the menu with available options.
-    - Prompts the user to enter an option number or 'q' to quit.
-
-    Depending on the user input:
-    - If 'q' or 'Q' is entered, the script exits.
-    - If a valid option number is entered, the corresponding option is executed.
-    - If an invalid option number or input is entered, an error message is displayed.
-    """
-#   os.system("clear") skipcq: PY-W0069
-    c1_banner()
-    c2_banner()
-    print_menu()
-    choice = input("Enter the option number to execute (or 'q' to quit): ")
-    if choice.lower() == 'q':
-        sys.exit()
+    """Main entry point"""
+    # Check if running as root
+    if os.geteuid() != 0:
+        print(f"{Fore.YELLOW}Warning: Not running as root. Some modules will fail.{Style.RESET_ALL}")
+        print(f"{Fore.YELLOW}Please run with: sudo python3 century.py{Style.RESET_ALL}\n")
+        
+        if not confirm_action("Continue anyway?", default=False):
+            sys.exit(1)
+    
+    # Create orchestrator
+    orchestrator = CenturyOrchestrator()
+    
     try:
-        choice = int(choice)
-        if choice < 1 or choice > len(options):
-            print("Invalid option number. Please try again.")
-            return
-        execute_option(choice - 1)
-    except ValueError:
-        print("Invalid input. Please enter a valid option number.")
-
-
-############################################################################################################
+        orchestrator.main_loop()
+    finally:
+        orchestrator.cleanup()
 
 
 if __name__ == "__main__":
-    user = os.getenv('SUDO_USER') or os.getenv('USER')
-
-    with open('status.txt', 'r') as completed_funcs:
-        stat = completed_funcs.readlines()
-
-    options = [ 
-    [1, "Configure apt", lambda: os.system(f"bash /home/{user}/Linux/century/fixing_apt.sh"), stat[0]],
-    [2, "Harden Cron", lambda: os.system(f"bash /home/{user}/Linux/century/cron_hardening.sh"), stat[1]],
-    [3, "Set proper permissions on system files", lambda: os.system(f"bash /home/{user}/Linux/century/permissions.sh"), stat[2]],
-    [4, "Setup Firewall", lambda: os.system(f"bash /home/{user}/Linux/century/ufw.sh"), stat[3]],
-    [5, "Manage Users", lambda: os.system(f"bash /home/{user}/Linux/century/users.sh"), stat[4]],
-    [6, "Check Sudoers", lambda: os.system(f"bash /home/{user}/Linux/century/sudoers.sh"), stat[5]],
-    [7, "Change Passwords", lambda: os.system(f"bash /home/{user}/Linux/century/passwords.sh"), stat[6]],
-    [8, "Set Password Policy", lambda: os.system(f"bash /home/{user}/Linux/century/password_policy.sh"), stat[7]],
-    [9, "Remove Hacking Tools/games", lambda: os.system(f"bash /home/{user}/Linux/century/remove_hacking_tools.sh"), stat[8]],
-    [10, "Disable non critical services", lambda: os.system(f"bash /home/{user}/Linux/century/services.sh"), stat[9]],
-    [11, "Updates Policies/Updates", lambda: os.system(f"bash /home/{user}/Linux/century/update_policy.sh"), stat[10]],
-    [12, "Harden PAM", lambda: os.system(f"bash /home/{user}/Linux/century/pam_hardening.sh"), stat[11]],
-    [13, "Harden SSHD", lambda: os.system(f"bash /home/{user}/Linux/century/sshd_hardening.sh"), stat[12]],
-    [14, "Harden sysctl", lambda: os.system(f"bash /home/{user}/Linux/century/sysctl_hardening.sh"), stat[13]],
-    [15, "Harden Apache2", lambda: os.system(f"bash /home/{user}/Linux/century/apache.sh"), stat[14]],
-    [16, "Disable core dumps", lambda: os.system(f"bash /home/{user}/Linux/century/disable_core_dumps.sh"), stat[15]],
-    [17, "Nmap Self Scan", lambda: os.system(f"bash /home/{user}/Linux/century/nmap.sh"), stat[16]],
-    [18, "Find bad files", lambda: os.system(f"bash /home/{user}/Linux/century/locate_files.sh"), stat[17]],
-    [19, "ClamAV", lambda: os.system(f"bash /home/{user}/Linux/century/clamav.sh"), stat[18]],
-    [20, "Stegseek", lambda: os.system(f"bash /home/{user}/Linux/century/stegseek.sh"), stat[19]]
-    ]
-
-    while True:
-        main()
+    main()
