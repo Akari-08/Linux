@@ -1,0 +1,52 @@
+# Century Scripts - Git Ignore File
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Logs
+logging/*.log
+logging/*.json
+logging/*_summary.txt
+
+# Backups
+backups/
+
+# Reports
+reports/*.txt
+reports/*.html
+reports/*.json
+
+# Config (if contains sensitive data)
+# config.json
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Session files
+previous_mesg.txt
+dmesg_*.txt
+
+# Test files
+test_*.txt
+testing_*.sh
+
+# Editor files
+.vscode/
+.idea/
+*.sublime-*
+
+# System files
+.directory
+Thumbs.db
