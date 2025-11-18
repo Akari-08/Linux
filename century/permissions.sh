@@ -1,172 +1,360 @@
 #!/bin/bash
-source common.sh
+################################################################################
+# Century Scripts - Comprehensive File Permission Hardening
+# Optimized for CyberPatriot with modern permission checks and auditing
+################################################################################
 
-green="\e[92m"
-red="\e[91m"
-blue="\e[34m"
-white="\e[37m"
-reset="\e[0m"
+# Source common functions
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/common.sh"
 
-############################################################################################################
+# Verify root access
+require_root
 
 echo ""
-echo -e "${blue}Setting system file permissions...${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Century Permission Hardening${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
 
-chmod 644 /etc/passwd
-chmod 600 /etc/passwd-
-chmod 640 /etc/shadow
-chmod 600 /etc/shadow-
-chmod 644 /etc/group
-chmod 600 /etc/group-
-chmod 640 /etc/gshadow
-chmod 600 /etc/gshadow-
-chmod 750 /etc/gshadow.d
-chmod 750 /etc/gshadow.d/
-chmod 750 /etc/sudoers.d
-chmod 750 /etc/sudoers.d/
-chmod 440 /etc/sudoers
-chmod 440 /etc/sudoers-
-chmod 600 /etc/group-
-chmod 750 /etc/gshadow.d/
-chmod 750 /etc/gshadow.d
-chmod 640 /etc/gshadow
-chmod 600 /etc/gshadow-
-chmod 750 /etc/sudoers.d
-chmod 750 /etc/sudoers.d/
-chmod 440 /etc/sudoers
-chmod 440 /etc/sudoers-
+# Initialize counters
+FILES_FIXED=0
+ISSUES_FOUND=0
 
-chattr -i /etc/passwd
-chattr -i /etc/passwd-
-chattr -i /etc/shadow
-chattr -i /etc/shadow-
-chattr -i /etc/group
-chattr -i /etc/group-
-chattr -i /etc/gshadow
-chattr -i /etc/gshadow-
-chattr -i /etc/gshadow.d
-chattr -i /etc/gshadow.d/
-chattr -i /etc/sudoers.d
-chattr -i /etc/sudoers.d/
-chattr -i /etc/sudoers
-chattr -i /etc/sudoers-
-chattr -i /etc/group-
-chattr -i /etc/gshadow.d/
-chattr -i /etc/gshadow.d
-chattr -i /etc/gshadow
-chattr -i /etc/gshadow-
-chattr -i /etc/sudoers.d
-chattr -i /etc/sudoers.d/
-chattr -i /etc/sudoers
-chattr -i /etc/sudoers-
+################################################################################
+# Core System Files Permission Hardening
+################################################################################
 
-############################################################################################################
+echo -e "${cyan}${bold}Setting Critical System File Permissions${reset}"
+echo ""
 
-sys_files=(
-    "/etc/passwd"
-    "/etc/passwd-"
-    "/etc/group"
-    "/etc/group-"
-    "/etc/shadow"
-    "/etc/shadow-"
-    "/etc/gshadow"
-    "/etc/gshadow-"
+# Backup critical files first
+echo -e "${cyan}Creating backups...${reset}"
+backup_file "/etc/passwd"
+backup_file "/etc/shadow"
+backup_file "/etc/group"
+backup_file "/etc/gshadow"
+echo ""
+
+# Remove immutable flags if set (allows modification)
+echo -e "${cyan}Removing immutable flags...${reset}"
+for file in /etc/passwd /etc/passwd- /etc/shadow /etc/shadow- /etc/group /etc/group- /etc/gshadow /etc/gshadow-; do
+    [ -f "$file" ] && chattr -i "$file" 2>/dev/null
+done
+echo ""
+
+# Define critical system files with their proper permissions
+declare -A SYSTEM_FILES=(
+    ["/etc/passwd"]="644:root:root"
+    ["/etc/passwd-"]="600:root:root"
+    ["/etc/shadow"]="640:root:shadow"
+    ["/etc/shadow-"]="600:root:shadow"
+    ["/etc/group"]="644:root:root"
+    ["/etc/group-"]="600:root:root"
+    ["/etc/gshadow"]="640:root:shadow"
+    ["/etc/gshadow-"]="600:root:shadow"
+    ["/etc/sudoers"]="440:root:root"
+    ["/etc/sudoers.d"]="750:root:root"
 )
 
+echo -e "${cyan}Applying secure permissions to critical files...${reset}"
+echo ""
 
-read -p "Would you like to set up proper owner and file permissions for the above files? [y/n]: " response1
-if [[ $response1 == "y" ]]; then
-    echo -e "${blue}Changing owner and group for all passwd and group file to root...${reset}"
-    logging_command "chown root:root /etc/passwd /etc/passwd- /etc/group /etc/group-" "Successfully changed owner and group for passwd and group files to root!" "Error: Failed to change owner and group for passwd and group files to root!" "logging"
-    echo -e "${blue}Changing owner and group for all shadow files to root and shadow...${reset}"
-    logging_command "chown root:shadow /etc/shadow /etc/shadow- /etc/gshadow /etc/gshadow-" "Successfully changed owner and group for shadow files to root and shadow!" "Error: Failed to change owner and group for shadow files to root and shadow!" "logging"
-    echo -e "${blue}Setting shadow files' permissions to 0000...${reset}"
-    logging_command "chmod 0000 /etc/shadow /etc/shadow- /etc/gshadow /etc/gshadow-" "Shadow files' permissions set to 0000!" "Error: Failed to set shadow files' permissions to 0000!" "logging"
-    echo -e "${blue}setting permissions to 644...${reset}"
-    logging_command "chmod 644 /etc/passwd /etc/passwd- /etc/group /etc/group-" "Files' permissions set to 644!" "Error: Failed to set files' permissions to 644!" "logging"
+for file in "${!SYSTEM_FILES[@]}"; do
+    if [ ! -e "$file" ]; then
+        echo -e "${dim}${file}: Not found (skipping)${reset}"
+        continue
+    fi
     
-    echo ""
-    echo -e "${blue}############################################${reset}"
-    echo ""
-    ls -l "${sys_files[@]}"
-    echo ""
-    echo -e "${blue}############################################${reset}"
-    echo ""
+    IFS=':' read -r perms owner group <<< "${SYSTEM_FILES[$file]}"
     
-    echo -e "${green}Done configuring file permissions${reset}" | tee -a "home/$USER/Linux/century/logs/logging.txt"
-else
-    echo -e "${blue}Skipping this section${reset}"
-fi
-
-echo
-echo -e "${blue}############################################################################################################${reset}"
-echo
-
-# Additional permission hardening from bigBrainStrat (harbian-audit)
-echo -e "${blue}Applying additional permission checks from bigBrainStrat...${reset}"
-
-# Set permissions for important system files
-echo -e "${blue}Setting permissions for critical system configuration files...${reset}"
-
-# hosts.allow and hosts.deny permissions
-if [ -f "/etc/hosts.allow" ]; then
-    logging_command "sudo chmod 644 /etc/hosts.allow && sudo chown root:root /etc/hosts.allow" "Successfully set permissions for hosts.allow" "Error: Failed to set permissions for hosts.allow" "logging"
-fi
-
-if [ -f "/etc/hosts.deny" ]; then
-    logging_command "sudo chmod 644 /etc/hosts.deny && sudo chown root:root /etc/hosts.deny" "Successfully set permissions for hosts.deny" "Error: Failed to set permissions for hosts.deny" "logging"
-fi
-
-# /etc/issue, /etc/issue.net, /etc/motd permissions
-for file in /etc/issue /etc/issue.net /etc/motd; do
-    if [ -f "$file" ]; then
-        logging_command "sudo chmod 644 $file && sudo chown root:root $file" "Successfully set permissions for $file" "Error: Failed to set permissions for $file" "logging"
+    # Get current permissions
+    current_perms=$(stat -c "%a" "$file" 2>/dev/null)
+    current_owner=$(stat -c "%U:%G" "$file" 2>/dev/null)
+    
+    # Check if changes needed
+    needs_update=false
+    if [ "$current_perms" != "$perms" ] || [ "$current_owner" != "$owner:$group" ]; then
+        needs_update=true
+    fi
+    
+    if $needs_update; then
+        echo -e "${blue}Fixing: ${file}${reset}"
+        echo -e "  Current: ${current_perms} ${current_owner}"
+        echo -e "  Target:  ${perms} ${owner}:${group}"
+        
+        # Set ownership
+        if chown "$owner:$group" "$file" 2>/dev/null; then
+            # Set permissions
+            if chmod "$perms" "$file" 2>/dev/null; then
+                echo -e "  ${green}✓ Fixed${reset}"
+                ((FILES_FIXED++))
+            else
+                echo -e "  ${red}✗ Failed to set permissions${reset}"
+            fi
+        else
+            echo -e "  ${red}✗ Failed to set ownership${reset}"
+        fi
+        echo ""
+    else
+        echo -e "${green}✓ ${file}: Already secure${reset}"
     fi
 done
 
-# Check for world-writable files
-echo -e "${blue}Checking for world-writable files (this may take a while)...${reset}"
-read -p "Do you want to search for world-writable files? [y/n]: " search_writable
-if [[ "$search_writable" =~ ^[Yy]$ ]]; then
-    echo -e "${blue}Searching for world-writable files (excluding /proc and /sys)...${reset}"
-    world_writable_files=$(sudo find / -xdev -type f -perm -0002 ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null | head -20)
-    
-    if [ -n "$world_writable_files" ]; then
-        echo -e "${red}Found world-writable files:${reset}"
-        echo "$world_writable_files"
-        echo "$world_writable_files" > /home/$SUDO_USER/Linux/century/logging/world_writable_files.txt
-        echo -e "${blue}List saved to logging/world_writable_files.txt${reset}"
-    else
-        echo -e "${green}No world-writable files found${reset}"
-    fi
-fi
+separator
 
-# Check for unowned files
-echo -e "${blue}Checking for unowned files...${reset}"
-read -p "Do you want to search for unowned files? [y/n]: " search_unowned
-if [[ "$search_unowned" =~ ^[Yy]$ ]]; then
-    echo -e "${blue}Searching for unowned files (excluding /proc and /sys)...${reset}"
-    unowned_files=$(sudo find / -xdev -nouser -o -nogroup ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null | head -20)
-    
-    if [ -n "$unowned_files" ]; then
-        echo -e "${red}Found unowned files:${reset}"
-        echo "$unowned_files"
-        echo "$unowned_files" > /home/$SUDO_USER/Linux/century/logging/unowned_files.txt
-        echo -e "${blue}List saved to logging/unowned_files.txt${reset}"
-    else
-        echo -e "${green}No unowned files found${reset}"
-    fi
-fi
+################################################################################
+# Additional Critical Files
+################################################################################
 
-# Set proper permissions for grub configuration if it exists
+echo -e "${cyan}${bold}Additional System Files${reset}"
+echo ""
+
+# hosts.allow and hosts.deny
+for file in /etc/hosts.allow /etc/hosts.deny; do
+    if [ -f "$file" ]; then
+        chmod 644 "$file" && chown root:root "$file"
+        echo -e "${green}✓ ${file}: 644 root:root${reset}"
+        ((FILES_FIXED++))
+    fi
+done
+
+# Banner files
+for file in /etc/issue /etc/issue.net /etc/motd; do
+    if [ -f "$file" ]; then
+        chmod 644 "$file" && chown root:root "$file"
+        echo -e "${green}✓ ${file}: 644 root:root${reset}"
+        ((FILES_FIXED++))
+    fi
+done
+
+# GRUB configuration
 if [ -f "/boot/grub/grub.cfg" ]; then
-    echo -e "${blue}Setting permissions for grub.cfg...${reset}"
-    logging_command "sudo chmod 600 /boot/grub/grub.cfg && sudo chown root:root /boot/grub/grub.cfg" "Successfully set permissions for grub.cfg" "Error: Failed to set permissions for grub.cfg" "logging"
+    chmod 600 "/boot/grub/grub.cfg" && chown root:root "/boot/grub/grub.cfg"
+    echo -e "${green}✓ /boot/grub/grub.cfg: 600 root:root${reset}"
+    ((FILES_FIXED++))
 fi
 
-echo -e "${green}Additional permission hardening complete${reset}"
+# Cron directories
+for dir in /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.monthly /etc/cron.weekly; do
+    if [ -d "$dir" ]; then
+        chmod 700 "$dir" && chown root:root "$dir"
+        echo -e "${green}✓ ${dir}: 700 root:root${reset}"
+        ((FILES_FIXED++))
+    fi
+done
 
-status_success 3
+separator
+
+################################################################################
+# World-Writable Files Scan
+################################################################################
+
+echo -e "${yellow}${bold}Scanning for World-Writable Files${reset}"
+echo -e "${cyan}This may take a few minutes...${reset}"
+echo ""
+
+if YN_prompt "Search for world-writable files?" Y; then
+    echo -e "${cyan}Scanning (excluding /proc, /sys, /dev)...${reset}"
+    
+    # More comprehensive exclusions
+    world_writable=$(find / -xdev -type f -perm -0002 \
+        ! -path "/proc/*" \
+        ! -path "/sys/*" \
+        ! -path "/dev/*" \
+        ! -path "/run/*" \
+        ! -path "/tmp/*" \
+        ! -path "/var/tmp/*" \
+        2>/dev/null | head -50)
+    
+    if [ -n "$world_writable" ]; then
+        count=$(echo "$world_writable" | wc -l)
+        ((ISSUES_FOUND+=$count))
+        
+        echo -e "${red}⚠ Found ${count} world-writable file(s):${reset}"
+        echo "$world_writable" | while read -r file; do
+            echo -e "${red}  • $file${reset}"
+        done
+        
+        echo "$world_writable" > "${LOGGING_DIR}/world_writable_files.txt"
+        echo ""
+        echo -e "${cyan}Full list saved to: ${LOGGING_DIR}/world_writable_files.txt${reset}"
+        
+        if YN_prompt "Remove world-writable permission from these files?" N; then
+            echo "$world_writable" | while read -r file; do
+                if [ -f "$file" ]; then
+                    chmod o-w "$file" 2>/dev/null && echo -e "${green}✓ Fixed: $file${reset}"
+                fi
+            done
+        fi
+    else
+        echo -e "${green}✓ No suspicious world-writable files found${reset}"
+    fi
+else
+    echo -e "${yellow}Skipped world-writable scan${reset}"
+fi
+
+echo ""
+separator
+
+################################################################################
+# Unowned Files Scan
+################################################################################
+
+echo -e "${yellow}${bold}Scanning for Unowned Files${reset}"
+echo ""
+
+if YN_prompt "Search for unowned files?" Y; then
+    echo -e "${cyan}Scanning (excluding /proc, /sys, /dev)...${reset}"
+    
+    unowned=$(find / -xdev \( -nouser -o -nogroup \) \
+        ! -path "/proc/*" \
+        ! -path "/sys/*" \
+        ! -path "/dev/*" \
+        2>/dev/null | head -50)
+    
+    if [ -n "$unowned" ]; then
+        count=$(echo "$unowned" | wc -l)
+        ((ISSUES_FOUND+=$count))
+        
+        echo -e "${red}⚠ Found ${count} unowned file(s):${reset}"
+        echo "$unowned" | while read -r file; do
+            echo -e "${red}  • $file${reset}"
+        done
+        
+        echo "$unowned" > "${LOGGING_DIR}/unowned_files.txt"
+        echo ""
+        echo -e "${cyan}Full list saved to: ${LOGGING_DIR}/unowned_files.txt${reset}"
+        echo -e "${yellow}Review and assign proper ownership manually${reset}"
+    else
+        echo -e "${green}✓ No unowned files found${reset}"
+    fi
+else
+    echo -e "${yellow}Skipped unowned files scan${reset}"
+fi
+
+echo ""
+separator
+
+################################################################################
+# Executable Files in /tmp and /var/tmp
+################################################################################
+
+echo -e "${yellow}${bold}Checking for Executables in Temporary Directories${reset}"
+echo ""
+
+for tmpdir in /tmp /var/tmp; do
+    if [ -d "$tmpdir" ]; then
+        echo -e "${cyan}Scanning ${tmpdir}...${reset}"
+        
+        exe_files=$(find "$tmpdir" -type f -executable 2>/dev/null | head -20)
+        
+        if [ -n "$exe_files" ]; then
+            count=$(echo "$exe_files" | wc -l)
+            ((ISSUES_FOUND+=$count))
+            
+            echo -e "${red}⚠ Found ${count} executable file(s) in ${tmpdir}:${reset}"
+            echo "$exe_files" | while read -r file; do
+                echo -e "${red}  • $file${reset}"
+            done
+            echo ""
+        else
+            echo -e "${green}✓ No executables in ${tmpdir}${reset}"
+        fi
+    fi
+done
+
+separator
+
+################################################################################
+# Home Directory Permissions
+################################################################################
+
+echo -e "${cyan}${bold}Auditing Home Directory Permissions${reset}"
+echo ""
+
+# Check if home directories are world-readable
+awk -F: '$3 >= 1000 && $1 != "nobody" {print $6}' /etc/passwd | while read -r home; do
+    if [ -d "$home" ]; then
+        perms=$(stat -c "%a" "$home" 2>/dev/null)
+        
+        # Check if world-readable/writable
+        if [[ "$perms" =~ [2367]$ ]]; then
+            echo -e "${yellow}⚠ $home has permissions: $perms${reset}"
+            echo -e "  ${yellow}Consider setting to 750 or 700${reset}"
+            ((ISSUES_FOUND++))
+        fi
+    fi
+done
+
+separator
+
+################################################################################
+# Directory Permission Summary
+################################################################################
+
+echo -e "${cyan}${bold}Important Directory Permissions${reset}"
+echo ""
+
+declare -A IMPORTANT_DIRS=(
+    ["/root"]="700"
+    ["/tmp"]="1777"
+    ["/var/tmp"]="1777"
+    ["/etc"]="755"
+    ["/boot"]="755"
+)
+
+echo -e "${cyan}Checking important directories...${reset}"
+echo ""
+
+for dir in "${!IMPORTANT_DIRS[@]}"; do
+    if [ -d "$dir" ]; then
+        current=$(stat -c "%a" "$dir")
+        expected="${IMPORTANT_DIRS[$dir]}"
+        
+        if [ "$current" = "$expected" ]; then
+            echo -e "${green}✓ ${dir}: ${current}${reset}"
+        else
+            echo -e "${yellow}⚠ ${dir}: ${current} (should be ${expected})${reset}"
+        fi
+    fi
+done
+
+separator
+
+################################################################################
+# Summary
+################################################################################
+
+echo ""
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Permission Hardening Summary${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+echo -e "${green}Files Fixed: ${FILES_FIXED}${reset}"
+echo -e "${yellow}Issues Found: ${ISSUES_FOUND}${reset}"
+echo ""
+
+if [ $ISSUES_FOUND -eq 0 ]; then
+    echo -e "${green}✓ File permissions are properly configured${reset}"
+else
+    echo -e "${yellow}⚠ Review issues found and remediate as needed${reset}"
+fi
+
+echo ""
+echo -e "${cyan}Logs saved to:${reset}"
+echo -e "  ${cyan}• ${LOGGING_DIR}/world_writable_files.txt${reset}"
+echo -e "  ${cyan}• ${LOGGING_DIR}/unowned_files.txt${reset}"
+echo ""
+
+echo -e "${yellow}Important Notes:${reset}"
+echo -e "  ${cyan}• Shadow files permissions may vary by distribution${reset}"
+echo -e "  ${cyan}• Some files may need manual review${reset}"
+echo -e "  ${cyan}• Run this script after system changes${reset}"
+echo ""
+
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
 
 exit 0

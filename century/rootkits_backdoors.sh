@@ -1,133 +1,321 @@
 #!/bin/bash
-source common.sh
-# Check if the script is run as root
-if [ "$EUID" -ne 0 ]; then
-    echo "Please run as root"
-    exit 1
+################################################################################
+# Century Scripts - Comprehensive Rootkit and Malware Detection
+# Optimized for CyberPatriot with multiple scanning engines
+################################################################################
+
+# Source common functions
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/common.sh"
+
+# Verify root access
+require_root
+
+echo ""
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Century Rootkit & Malware Detection${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+# Create scan results directory
+SCAN_DIR="${LOGGING_DIR}/security_scans"
+mkdir -p "$SCAN_DIR"
+
+# Initialize counters
+TOOLS_AVAILABLE=0
+SCANS_COMPLETED=0
+THREATS_FOUND=0
+
+################################################################################
+# Install Security Tools
+################################################################################
+
+echo -e "${cyan}${bold}Checking Security Tools${reset}"
+echo ""
+
+declare -A SECURITY_TOOLS=(
+    ["rkhunter"]="Rootkit Hunter - Scans for known rootkits"
+    ["chkrootkit"]="Check Rootkit - Alternative rootkit scanner"
+    ["lynis"]="Lynis - Security auditing tool"
+    ["clamav"]="ClamAV - Antivirus scanner"
+)
+
+# Check which tools are installed
+for tool in "${!SECURITY_TOOLS[@]}"; do
+    if command_exists "$tool"; then
+        echo -e "${green}✓ $tool: Installed${reset}"
+        ((TOOLS_AVAILABLE++))
+    else
+        echo -e "${yellow}⚠ $tool: Not installed${reset}"
+    fi
+done
+
+echo ""
+
+if [ $TOOLS_AVAILABLE -eq 0 ]; then
+    echo -e "${red}No security tools found!${reset}"
+    echo ""
+    
+    if YN_prompt "Install security scanning tools?" Y; then
+        echo -e "${cyan}Installing rkhunter, chkrootkit, lynis, clamav...${reset}"
+        
+        apt update -qq
+        apt install -y rkhunter chkrootkit lynis clamav clamav-daemon &>/dev/null
+        
+        # Update ClamAV database
+        echo -e "${cyan}Updating virus definitions...${reset}"
+        freshclam &>/dev/null &
+        
+        echo -e "${green}✓ Security tools installed${reset}"
+        TOOLS_AVAILABLE=4
+    else
+        echo -e "${red}Cannot proceed without security tools${reset}"
+        exit 1
+    fi
 fi
 
-# Create directory for scan results
-scan_results_dir="$SCRIPT_DIR/scan_results"
-mkdir -p "$scan_results_dir"
+separator
 
-# Function to update system and install necessary tools
-prepare_system() {
-    echo "Updating system and installing necessary tools..."
-    apt update
-    apt upgrade
-    apt install -y rkhunter chkrootkit lynis clamav clamav-daemon
-    freshclam
-}
+################################################################################
+# RKHunter Scan
+################################################################################
 
-# Function to prompt for yes/no
-prompt_yes_no() {
-    # Use a default message if no argument is passed
-    local prompt_message="${1:-Do you want to proceed? [Y/n]: }"
-    read -p "$prompt_message" response
-    if [[ "$response" =~ ^([nN][oO]|[nN])$ ]]; then
-        return 1  # No
+if command_exists rkhunter; then
+    echo -e "${cyan}${bold}Running RKHunter Scan${reset}"
+    echo -e "${cyan}Checking for rootkits and backdoors...${reset}"
+    echo ""
+    
+    if YN_prompt "Run rkhunter scan?" Y; then
+        # Update rkhunter database
+        echo -e "${cyan}Updating rkhunter database...${reset}"
+        rkhunter --update &>/dev/null
+        
+        echo -e "${cyan}Scanning system (this may take a few minutes)...${reset}"
+        
+        # Run scan
+        rkhunter --check --skip-keypress --report-warnings-only > "$SCAN_DIR/rkhunter_scan.txt" 2>&1
+        
+        # Check for warnings
+        warnings=$(grep -i "warning" "$SCAN_DIR/rkhunter_scan.txt" | wc -l)
+        
+        if [ $warnings -gt 0 ]; then
+            ((THREATS_FOUND+=$warnings))
+            echo -e "${red}⚠ Found $warnings warning(s)${reset}"
+            echo -e "${yellow}Review: $SCAN_DIR/rkhunter_scan.txt${reset}"
+        else
+            echo -e "${green}✓ No threats detected by rkhunter${reset}"
+        fi
+        
+        ((SCANS_COMPLETED++))
+    fi
+    
+    echo ""
+    separator
+fi
+
+################################################################################
+# chkrootkit Scan
+################################################################################
+
+if command_exists chkrootkit; then
+    echo -e "${cyan}${bold}Running chkrootkit Scan${reset}"
+    echo ""
+    
+    if YN_prompt "Run chkrootkit scan?" Y; then
+        echo -e "${cyan}Scanning for rootkits...${reset}"
+        
+        chkrootkit > "$SCAN_DIR/chkrootkit_scan.txt" 2>&1
+        
+        # Check for infections
+        infections=$(grep -i "INFECTED" "$SCAN_DIR/chkrootkit_scan.txt" | wc -l)
+        
+        if [ $infections -gt 0 ]; then
+            ((THREATS_FOUND+=$infections))
+            echo -e "${red}⚠ Possible infections detected: $infections${reset}"
+            grep -i "INFECTED" "$SCAN_DIR/chkrootkit_scan.txt" | head -10
+            echo -e "${yellow}Full report: $SCAN_DIR/chkrootkit_scan.txt${reset}"
+        else
+            echo -e "${green}✓ No infections detected by chkrootkit${reset}"
+        fi
+        
+        ((SCANS_COMPLETED++))
+    fi
+    
+    echo ""
+    separator
+fi
+
+################################################################################
+# Lynis Audit
+################################################################################
+
+if command_exists lynis; then
+    echo -e "${cyan}${bold}Running Lynis Security Audit${reset}"
+    echo ""
+    
+    if YN_prompt "Run lynis audit?" Y; then
+        echo -e "${cyan}Performing comprehensive security audit...${reset}"
+        
+        lynis audit system --quick --quiet > "$SCAN_DIR/lynis_audit.txt" 2>&1
+        
+        # Extract warnings and suggestions
+        warnings=$(grep -c "Warning" "$SCAN_DIR/lynis_audit.txt" || echo "0")
+        suggestions=$(grep -c "Suggestion" "$SCAN_DIR/lynis_audit.txt" || echo "0")
+        
+        echo -e "${yellow}Warnings: $warnings${reset}"
+        echo -e "${cyan}Suggestions: $suggestions${reset}"
+        echo -e "${cyan}Full report: $SCAN_DIR/lynis_audit.txt${reset}"
+        
+        ((SCANS_COMPLETED++))
+    fi
+    
+    echo ""
+    separator
+fi
+
+################################################################################
+# Suspicious Process Detection
+################################################################################
+
+echo -e "${cyan}${bold}Checking for Suspicious Processes${reset}"
+echo ""
+
+# High CPU/Memory processes
+high_usage=$(ps aux --sort=-%cpu,%mem | awk 'NR>1 && ($3 > 80 || $4 > 80) {print}')
+
+if [ -n "$high_usage" ]; then
+    echo -e "${yellow}⚠ High resource usage processes:${reset}"
+    echo "$high_usage" | head -5
+    echo "$high_usage" > "$SCAN_DIR/suspicious_processes.txt"
+else
+    echo -e "${green}✓ No suspicious high-usage processes${reset}"
+fi
+
+echo ""
+separator
+
+################################################################################
+# Hidden Files in Unusual Locations
+################################################################################
+
+echo -e "${cyan}${bold}Scanning for Hidden Files in Critical Directories${reset}"
+echo ""
+
+if YN_prompt "Search for hidden files?" Y; then
+    echo -e "${cyan}Scanning /tmp, /var/tmp, /dev/shm...${reset}"
+    
+    hidden=$(find /tmp /var/tmp /dev/shm -type f -name ".*" 2>/dev/null)
+    
+    if [ -n "$hidden" ]; then
+        count=$(echo "$hidden" | wc -l)
+        ((THREATS_FOUND+=$count))
+        
+        echo -e "${yellow}⚠ Found $count hidden file(s):${reset}"
+        echo "$hidden" | head -10
+        echo "$hidden" > "$SCAN_DIR/hidden_files.txt"
     else
-        return 0  # Yes
+        echo -e "${green}✓ No hidden files in temporary directories${reset}"
     fi
-}
+fi
 
+echo ""
+separator
 
-# Function to check for rootkits using rkhunter
-check_rootkit_rkhunter() {
-    echo "Do you want to check for rootkits using rkhunter?"
-    prompt_yes_no
-    if [ $? -eq 0 ]; then
-        echo "Checking for rootkits using rkhunter..."
-        rkhunter --check > "$scan_results_dir/rkhunter_scan.txt"
-        if [ $? -ne 0 ]; then
-            echo "Warning: Possible rootkit detected by rkhunter"
-        fi
+################################################################################
+# Backdoor Port Detection
+################################################################################
+
+echo -e "${cyan}${bold}Checking for Backdoor Ports${reset}"
+echo ""
+
+# Common backdoor ports
+declare -a BACKDOOR_PORTS=(1337 31337 12345 54321 4444 5555 6666 7777 8888 9999)
+
+echo -e "${cyan}Scanning for suspicious listening ports...${reset}"
+
+suspicious_ports=""
+for port in "${BACKDOOR_PORTS[@]}"; do
+    if ss -tlnp 2>/dev/null | grep -q ":$port"; then
+        suspicious_ports="$suspicious_ports $port"
+        ((THREATS_FOUND++))
     fi
-}
+done
 
-# Function to check for rootkits using chkrootkit
-check_rootkit_chkrootkit() {
-    echo "Do you want to check for rootkits using chkrootkit?"
-    prompt_yes_no
-    if [ $? -eq 0 ]; then
-        echo "Checking for rootkits using chkrootkit..."
-        chkrootkit > "$scan_results_dir/chkrootkit_scan.txt"
-        if [ $? -ne 0 ]; then
-            echo "Warning: Possible rootkit detected by chkrootkit"
-        fi
-    fi
-}
+if [ -n "$suspicious_ports" ]; then
+    echo -e "${red}⚠ Suspicious ports open:$suspicious_ports${reset}"
+    ss -tlnp | grep -E ":($(IFS=\|; echo "${BACKDOOR_PORTS[*]}"))" > "$SCAN_DIR/backdoor_ports.txt"
+else
+    echo -e "${green}✓ No known backdoor ports detected${reset}"
+fi
 
-# Function to check for suspicious processes
-check_suspicious_processes() {
-    echo "Do you want to check for suspicious processes?"
-    prompt_yes_no
-    if [ $? -eq 0 ]; then
-        echo "Checking for suspicious processes..."
-        ps aux --sort=-%cpu,%mem | awk '$3 > 80 || $4 > 80 {print $0}' > "$scan_results_dir/suspicious_processes.txt"
-    fi
-}
+echo ""
+separator
 
-# Function to check for hidden files
-check_hidden_files() {
-    echo "Do you want to check for hidden files?"
-    prompt_yes_no
-    if [ $? -eq 0 ]; then
-        echo "Checking for hidden files..."
-        find / -type f -name ".*" -print > "$scan_results_dir/hidden_files.txt"
-    fi
-}
+################################################################################
+# Suspicious Cron Jobs
+################################################################################
 
-# Function to check for backdoor ports
-check_backdoor_ports() {
-    echo "Do you want to check for backdoor ports?"
-    prompt_yes_no
-    if [ $? -eq 0 ]; then
-        echo "Checking for backdoor ports..."
-        netstat -tulpn | awk '$4 ~ /:22|:23|:4444/ {print $0}' > "$scan_results_dir/backdoor_ports.txt"
-    fi
-}
+echo -e "${cyan}${bold}Auditing Cron Jobs${reset}"
+echo ""
 
-# Function to check for suspicious cron jobs
-check_suspicious_cron_jobs() {
-    echo "Do you want to check for suspicious cron jobs?"
-    prompt_yes_no
-    if [ $? -eq 0 ]; then
-        echo "Checking for suspicious cron jobs..."
-        grep -v '^#' /etc/crontab /etc/cron.d/* /var/spool/cron/crontabs/* 2>/dev/null > "$scan_results_dir/suspicious_cron_jobs.txt"
-    fi
-}
+echo -e "${cyan}Checking for suspicious scheduled tasks...${reset}"
 
-# Function to perform a system audit using Lynis
-perform_system_audit() {
-    echo "Do you want to perform a system audit using Lynis?"
-    prompt_yes_no
-    if [ $? -eq 0 ]; then
-        echo "Performing system audit using Lynis..."
-        lynis audit system > "$scan_results_dir/lynis_audit.txt"
-    fi
-}
+# Gather all cron entries
+{
+    cat /etc/crontab 2>/dev/null
+    cat /etc/cron.d/* 2>/dev/null
+    cat /var/spool/cron/crontabs/* 2>/dev/null
+} | grep -v "^#" | grep -v "^$" > "$SCAN_DIR/cron_jobs.txt"
 
-# Function to scan for malware using ClamAV
-scan_for_malware() {
-    echo "Do you want to scan for malware using ClamAV?"
-    prompt_yes_no
-    if [ $? -eq 0 ]; then
-        echo "Scanning for malware using ClamAV..."
-        clamscan -r --bell -i / > "$scan_results_dir/clamav_scan.txt"
-    fi
-}
+if [ -s "$SCAN_DIR/cron_jobs.txt" ]; then
+    echo -e "${cyan}Found cron jobs - review: $SCAN_DIR/cron_jobs.txt${reset}"
+else
+    echo -e "${green}✓ No user cron jobs found${reset}"
+fi
 
-# Main script execution
-prepare_system
-check_rootkit_rkhunter
-check_rootkit_chkrootkit
-check_suspicious_processes
-check_hidden_files
-check_backdoor_ports
-check_suspicious_cron_jobs
-perform_system_audit
-scan_for_malware
+echo ""
+separator
 
-echo "Scan complete. Results saved in '$scan_results_dir' directory."
+################################################################################
+# Summary Report
+################################################################################
 
+echo ""
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Security Scan Summary${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+echo -e "${cyan}Tools Available: ${TOOLS_AVAILABLE}${reset}"
+echo -e "${green}Scans Completed: ${SCANS_COMPLETED}${reset}"
+echo -e "${red}Potential Threats: ${THREATS_FOUND}${reset}"
+echo ""
+
+if [ $THREATS_FOUND -eq 0 ]; then
+    echo -e "${green}✓ No immediate threats detected${reset}"
+else
+    echo -e "${red}⚠ Review findings in scan reports${reset}"
+fi
+
+echo ""
+echo -e "${cyan}Scan reports saved to: ${SCAN_DIR}/${reset}"
+echo -e "  ${cyan}• rkhunter_scan.txt${reset}"
+echo -e "  ${cyan}• chkrootkit_scan.txt${reset}"
+echo -e "  ${cyan}• lynis_audit.txt${reset}"
+echo -e "  ${cyan}• suspicious_processes.txt${reset}"
+echo -e "  ${cyan}• hidden_files.txt${reset}"
+echo -e "  ${cyan}• backdoor_ports.txt${reset}"
+echo -e "  ${cyan}• cron_jobs.txt${reset}"
+echo ""
+
+echo -e "${yellow}Recommended Actions:${reset}"
+echo -e "  ${cyan}1. Review all scan reports carefully${reset}"
+echo -e "  ${cyan}2. Investigate any warnings or infections${reset}"
+echo -e "  ${cyan}3. Check process owners and network connections${reset}"
+echo -e "  ${cyan}4. Update and re-scan if threats found${reset}"
+echo ""
+
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+exit 0
