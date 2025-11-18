@@ -1,0 +1,24 @@
+================================================================================
+CENTURY SCRIPTS EXECUTION SUMMARY - test_module
+Generated: 2025-11-18 00:59:05
+================================================================================
+
+ACTIONS PERFORMED: 1
+  - FILE_MODIFIED: 1
+
+SECURITY FINDINGS: 1
+  - HIGH: 1
+
+ERRORS: 2
+  - This is an error
+  - [UNAUTHORIZED_USER] Found user with UID 0
+
+WARNINGS: 1
+  - This is a warning
+
+LOG FILES:
+  - Text log: logging/test_module_20251118_005905.log
+  - JSON log: logging/test_module_20251118_005905.json
+  - Summary: logging/test_module_summary.txt
+
+================================================================================

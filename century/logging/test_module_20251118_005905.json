@@ -1,0 +1,54 @@
+{
+  "module": "test_module",
+  "session_start": "2025-11-18T00:59:05.916138",
+  "entries": [
+    {
+      "timestamp": "2025-11-18T00:59:05.916353",
+      "level": "INFO",
+      "message": "Logger initialized",
+      "details": {},
+      "action_type": null
+    },
+    {
+      "timestamp": "2025-11-18T00:59:05.916583",
+      "level": "SUCCESS",
+      "message": "Test action completed",
+      "details": {},
+      "action_type": null
+    },
+    {
+      "timestamp": "2025-11-18T00:59:05.916867",
+      "level": "WARNING",
+      "message": "This is a warning",
+      "details": {},
+      "action_type": null
+    },
+    {
+      "timestamp": "2025-11-18T00:59:05.917238",
+      "level": "ERROR",
+      "message": "This is an error",
+      "details": {},
+      "action_type": null
+    },
+    {
+      "timestamp": "2025-11-18T00:59:05.917464",
+      "level": "SUCCESS",
+      "message": "Modified /etc/passwd",
+      "details": {
+        "file": "/etc/passwd",
+        "changes": "removed user"
+      },
+      "action_type": "FILE_MODIFIED"
+    },
+    {
+      "timestamp": "2025-11-18T00:59:05.917908",
+      "level": "ERROR",
+      "message": "[UNAUTHORIZED_USER] Found user with UID 0",
+      "details": {
+        "username": "baduser",
+        "uid": 0
+      },
+      "action_type": null
+    }
+  ]
+}
