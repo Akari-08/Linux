@@ -309,27 +309,42 @@ class CyberPatriotChecker:
             'fuzzing-tool', 'afl-fuzz',
         ]
         
+
+
         for proc_name in suspicious_process_names:
+            # Escape regex special characters
+            safe_name = re.escape(proc_name)
+
+            # Use exact match (-x) and full listing (-a)
             returncode, stdout, _ = run_command(
-                f"pgrep -fl '{proc_name}' 2>/dev/null",
+                f"pgrep -ax '{safe_name}' 2>/dev/null",
                 check=False
             )
-            
-            if returncode == 0 and stdout.strip():
-                for line in stdout.strip().split('\n'):
-                    if line:
-                        findings.append({
-                            'type': 'SUSPICIOUS_PROCESS',
-                            'severity': 'HIGH',
-                            'process': line,
-                            'description': f"Suspicious process running: {line}"
-                        })
-                        self.logger.log_finding(
-                            "SUSPICIOUS_PROCESS",
-                            "HIGH",
-                            f"Suspicious process: {proc_name}",
-                            {'process': line}
-                        )
+
+            # Skip if process not found or output empty
+            if returncode != 0 or not stdout.strip():
+                continue
+
+            # Log each matching process line
+            for line in stdout.strip().split('\n'):
+                line = line.strip()
+                if not line:
+                    continue
+
+                findings.append({
+                    'type': 'SUSPICIOUS_PROCESS',
+                    'severity': 'HIGH',
+                    'process': line,
+                    'description': f"Suspicious process running: {line}"
+                })
+
+                self.logger.log_finding(
+                    "SUSPICIOUS_PROCESS",
+                    "HIGH",
+                    f"Suspicious process: {proc_name}",
+                    {'process': line}
+                )
+
         
         # Check for suspicious network connections
         self.logger.info("Checking for suspicious network connections...")
