@@ -159,10 +159,154 @@ class CyberPatriotChecker:
         # Check for suspicious processes
         self.logger.info("Checking for suspicious processes...")
         suspicious_process_names = [
-            'nc', 'netcat', 'ncat',  # Netcat variants
-            'cryptominer', 'xmrig', 'minerd',  # Crypto miners
-            'keylogger', 'backdoor',
-            'rootkit',
+            # Netcat variants
+            'nc', 'netcat', 'ncat', 'haxor-netcat', 'busybox nc', 'ncat.exe',
+            # Added
+            'pnetcat', 'one-liner', 'connect-back',
+
+            # Crypto miners
+            'cryptominer', 'xmrig', 'minerd', 'xmr-stak', 'cgminer', 'cpuminer',
+            'bfgminer', 'ethminer', 'monero', 'kawpowminer',
+            # Added
+            'nicehash', 'claymore', 'lolminer', 'teamredminer', 't-rex', 'phx',
+            'kdevtmpfsi', 'kdevtmpfsx', 'xmsrv', 'zzh',
+
+            # Malware / backdoors
+            'keylogger', 'backdoor', 'rootkit', 'meterpreter', 'shellshock',
+            'revsh', 'tmuxpwn', 'cryptoloot', 'persistence-agent', 'injector',
+            # Added
+            'malware', 'trojan', 'spyware', 'worm', 'virus', 'exploit',
+            'hiddensh', 'reverse-handler', 'hndlr', 'lhost', 'lport',
+
+            # Reverse shells / payloads
+            'nc -e', 'nc -lvnp', 'socat', 'socat tcp', 'bash -i', 'sh -i',
+            'bash -c', 'perl -e', 'php -r', 'python -c', 'ruby -e',
+            'mkfifo', '/dev/tcp', '/dev/udp',
+            # Added
+            '/bin/bash -i', '/bin/sh -i', '0<&196;exec 196<>/dev/tcp/',
+            'zsh -i', 'lua -e', 'telnet -b',
+
+            # Obfuscated/minified names used by malware
+            'systemd-network', 'sysupdate', 'sysguard', 'kworker-ev',
+            'rsyslog-update', 'logrotate-helper', 'systemd-mountd',
+            'kdevtmpfs', 'kinsing', 'kinsing_agent', 'xmsvc', 'java-update',
+            'vmtoolsd', 'vmwared', 'gsc', 'updtd', 'crond32',
+            # Added
+            'httpd-worker', 'dbus-daemon-v2', 'kernel-update', 'ksoftirqdp',
+            'kthreaddd', 'systemd-log', 'sshd-helper', 'polkit-exec',
+            'cron-daemon', 'udev-monitor', 'mdns-proxy', 'ntpd-worker',
+
+            # Webshells
+            'wshell', 'webshell', 'cmd.php', 'shell.php', 'index2.php',
+            'upload.php', 'r57', 'c99', 'alfa', 'mini-shell', 'b374k',
+            # Added
+            'wsoroot', 'php-shell', 'asp-shell', 'jsp-shell', 'simple-back',
+            'back.php', 'cmd.aspx',
+
+            # Suspicious network tools
+            'hydra', 'john', 'medusa', 'aircrack-ng', 'kismet', 'reaver',
+            'fern-wifi-cracker', 'bettercap', 'packet-sniffer', 'tcpdump-ng',
+            # Added
+            'wireshark', 'tshark', 'ettercap', 'arping', 'dsniff',
+            'sslsplit', 'mitmf', 'spoofer', 'pcap-dump', 'scapy',
+
+            # Persistence tools / suspicious scripts
+            'cronbackdoor', 'autoroot', 'persistence.sh', 'autoping',
+            'startup_agent', 'watcherd', 'rat-service', 'sysctl-helper',
+            # Added
+            'autostart', 'launcher', 'loader', 'init.sh', 'service.sh',
+            'autorun.sh', 'daemonizer', 'systemctl-override',
+
+            # Known CTF malware / tunneling / C2
+            'ngrok', 'frpc', 'frps', 'sliver', 'cobalt', 'empire', 'havoc',
+            'c2', 'mythic', 'merlin', 'apfell', 'poseidon', 'msfconsole',
+            # Added
+            'metasploit', 'covenant', 'pivots', 'tunnel-agent', 'beacon',
+            'gost', 'proxychains', 'reGeorg', 'earthworm', 'starkiller',
+
+            # RATs / trojans
+            'rat', 'pupy', 'remcos', 'njrat', 'parallax', 'quasar',
+            'xrat', 'brutelogger', 'darkcomet', 'nanocore', 'revenge',
+            # Added
+            'sdbot', 'poison-ivy', 'xcndle', 'gh0st', 'hupigon', 'zeus',
+            'spy-agent', 'remote-access',
+
+            # Recon / port scanning tools
+            'masscan', 'nmap', 'zmap', 'amap', 'rustscan', 'scanless',
+            # Added
+            'tcping', 'hping3', 'lsof -i', 'ss -tulnp', 'fport', 'map-scan',
+            'gdb-scan', 'fasttrack',
+
+            # Privilege escalation scripts
+            'linpeas', 'linenum', 'pspy', 'winpeas', 'seatbelt',
+            'powerup', 'privesc-check', 'sudo-hack', 'eop', 'kerbrute',
+            # Added
+            'gfa-finder', 'dirtycow', 'shellter', 'getcap', 'sgid',
+            'suid-finder', 'exploit-db', 'kernel-exploit', 'mem-leak',
+
+            # Exploit tools / frameworks
+            'sqlmap', 'ysoserial', 'commix', 'wfuzz', 'ffuf',
+            'dirsearch', 'gobuster', 'nikto', 'wapiti',
+            # Added
+            'burpsuite', 'zap', 'cewl', 'xss-tester', 'shodan-query',
+            'searchsploit', 'rce-exec', 'lfi-scan',
+
+            # Tunneling / proxying tools
+            'chisel', 'iodine', 'dns2tcp', 'sshuttle', 'plink',
+            'proxytunnel', 'tunelled', 'autossh', 'redteam-proxy',
+            # Added
+            'tor', 'proxychains4', 'tsocks', 'openvpn', 'vpnc', 'ssh -D',
+            'reversesock', 'sshd-tunnel',
+
+            # Malware droppers / downloaders
+            'curl -s', 'wget -q', 'fetch.sh', 'downloader', 'payload-fetch',
+            'dropper', 'update.sh', 'installer.sh',
+            # Added
+            'curl -fsSL', 'wget --quiet', 'base64 -d', 'echo $payload',
+            'exec-payload', 'payload-runner', 'dl-agent',
+
+            # Suspicious interpreters invocation
+            'python3 -c', 'python2 -c',
+            'php -r', 'perl -e', 'ruby -e', 'lua -e',
+            # Added
+            'python -m http.server', 'python -m SimpleHTTPServer',
+            'node -e', 'powershell -c', 'pwsh -c', 'system.exec',
+
+            # Keylogging / screen capture tools
+            'logkeys', 'lkl', 'xinput-record', 'keydump', 'xkeylog',
+            'scrot', 'screencapture', 'screenshotter',
+            # Added
+            'grab-screen', 'xwd', 'gnome-screenshot', 'kde-screenshot',
+            'key-recorder', 'input-logger', 'mouse-logger',
+
+            # Known malware masquerading processes
+            'ld-musl-x86', 'kthreaddx', 'dbus-system', 'polkit-agent-helper',
+            'systemd-daemon', 'pw-check', 'udevd-worker', 'cleaner-daemon',
+            # Added
+            'systemd-resolve-p', 'dbus-daemon-p', 'klogd-service',
+            'syslog-worker', 'upstart-worker', 'networkd-helper',
+            'udev-monitor-d',
+
+            # Suspicious use of built-in tools
+            'socat', 'netstat-hack', 'ipscan', 'arp-scan', 'tcpserver',
+            # Added
+            'sshpass', 'telnet-shell', 'ftp-upload', 'sftp-get',
+            'smbclient', 'ldapsearch', 'host -t any',
+
+            # Browser-based or JS RATs
+            'node index.js', 'node server.js', 'node rat.js',
+            'http-shell', 'jsrat', 'electron-rat',
+            # Added
+            'nw.js', 'phantomjs', 'puppeteer', 'selenium', 'browser-agent',
+            'websocket-shell',
+
+            # Misc hacking tools
+            'gtfo', 'gdbserver', 'strace-injector', 'memdump',
+            'procmon', 'cheatengine', 'hexdump-tool', 'exploit-helper',
+            # Added
+            'strings-tool', 'readelf', 'objdump', 'ldd-hook', 'elf-mod',
+            'packer', 'virustotal-cli', 'cuckoo-agent', 'sandboxtest',
+            'fuzzing-tool', 'afl-fuzz',
         ]
         
         for proc_name in suspicious_process_names:
@@ -232,12 +376,82 @@ class CyberPatriotChecker:
         """
         findings = []
         
-        # List of insecure services (from bigBrainStrat)
+        # List of insecure services
         insecure_services = [
-            'telnet', 'rsh-server', 'rsh', 'nis', 'tftp', 'talk',
+            # Classic insecure protocols
+            'telnet', 'rsh-server', 'rsh', 'rlogin', 'rexec',
+            'nis', 'ypbind', 'ypserv', 'tftp', 'talk', 'ntalk',
+
+            # Legacy inetd-based services
             'inetd', 'xinetd', 'chargen', 'daytime', 'discard',
-            'echo', 'time', 'finger'
+            'echo', 'time', 'finger', 'tcpmux',
+
+            # FTP and insecure file transfer
+            'ftp', 'vsftpd', 'proftpd', 'pure-ftpd', 'wu-ftpd',
+            'anonftp', 'tftpd', 'ftpd',
+
+            # Remote management without encryption
+            'vncserver', 'tightvnc', 'tigervnc', 'x11vnc',
+            'rdesktop', 'xrdp'  # RDP-like services on Linux
+
+            # Old mail servers
+            'sendmail', 'exim4', 'qmail', 'postfix-smtpd', 'courier-imap',
+            'dovecot-pop3d', 'courier-pop3', 'pop3', 'imap',
+
+            # Insecure web/HTTP services
+            'php-fpm-old', 'apache2-legacy', 'nginx-legacy',
+            'boa', 'lighttpd-old',
+
+            # RPC services (commonly exploited)
+            'rpcbind', 'rpc.statd', 'rpc.idmapd', 'rpc.gssd',
+            'nfs', 'nfs-kernel-server', 'mountd',
+
+            # Printing services (often unnecessary)
+            'cups', 'cups-browsed', 'lpd', 'lprng',
+
+            # SNMP (v1/v2 generally insecure)
+            'snmpd', 'snmp', 'snmptrapd',
+
+            # SMB/CIFS (old or misconfigured)
+            'samba', 'smbd', 'nmbd', 'winbindd',
+
+            # Database services often left open
+            'mysql', 'mariadb', 'postgresql', 'mongodb', 'couchdb',
+            'redis', 'memcached',
+
+            # Development servers (should not run in prod)
+            'gunicorn', 'uwsgi', 'python-http.server', 'node-dev-server',
+            'php-dev-server', 'ruby-webrick',
+
+            # Docker / container daemons exposed
+            'docker', 'containerd', 'podman', 'lxd',
+
+            # VPN / tunneling services that can be risky
+            'openvpn', 'pptpd', 'xl2tpd', 'strongswan',
+            'wireguard', 'wg-quick',
+
+            # Remote desktop / GUI services
+            'x11', 'xorg', 'wayland', 'gdm', 'lightdm',
+            'xfs', 'xfsd',  # old font server
+
+            # Logging/monitoring daemons with vulnerabilities
+            'rsyslog', 'syslog-ng', 'journald-remote',
+
+            # Legacy job scheduling services
+            'atd', 'cron-legacy', 'anacron',
+
+            # Misc potentially dangerous services
+            'avahi-daemon', 'zeroconf', 'mdns', 'bonjour',
+            'bluetoothd', 'rpcinfo', 'cupsd', 'tftpd-hpa',
+            'dhcpd', 'dnsmasq', 'bind9', 'unbound',
+
+            # Old SSH versions (rare but unsafe)
+            'dropbear', 'ssh1', 'openssh-legacy',
+
+            # Unused user services often left enabled
+            'apache2-example', 'demo-webapp-service', 'default-http',
         ]
+
         
         self.logger.info("Checking for insecure services...")
         for service in insecure_services:

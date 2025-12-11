@@ -471,7 +471,7 @@ class CenturyOrchestrator:
                 print(f"{Fore.YELLOW}▸ {check_name.replace('_', ' ').title()}: {len(findings)} findings{Style.RESET_ALL}")
                 
                 # Show high/critical findings
-                critical_findings = [f for f in findings if f.get('severity') in ['CRITICAL', 'HIGH']]
+                critical_findings = [f for f in findings if f.get('severity') in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']]
                 if critical_findings:
                     for finding in critical_findings[:5]:  # Show first 5
                         severity = finding.get('severity', 'UNKNOWN')
