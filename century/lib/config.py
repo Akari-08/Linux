@@ -6,15 +6,55 @@ Centralized configuration for all century hardening modules
 
 import os
 import json
+import pwd
 from pathlib import Path
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, asdict, field
 
 
+def _get_real_user_home() -> str:
+    """
+    Get the real user's home directory, even when run with sudo.
+    
+    Returns:
+        Path to the real user's home directory
+    """
+    # Check for SUDO_USER environment variable (when run with sudo)
+    sudo_user = os.environ.get('SUDO_USER')
+    if sudo_user and sudo_user != 'root':
+        try:
+            return pwd.getpwnam(sudo_user).pw_dir
+        except KeyError:
+            pass
+    
+    # Fall back to current user
+    user = os.environ.get('USER', 'root')
+    if user == 'root':
+        # Try to get first non-root user as fallback
+        try:
+            import subprocess
+            result = subprocess.run(['who'], capture_output=True, text=True)
+            for line in result.stdout.split('\n'):
+                if line:
+                    first_user = line.split()[0]
+                    if first_user != 'root':
+                        try:
+                            return pwd.getpwnam(first_user).pw_dir
+                        except KeyError:
+                            pass
+        except:
+            pass
+    
+    try:
+        return pwd.getpwnam(user).pw_dir
+    except KeyError:
+        return os.path.expanduser("~")
+
+
 @dataclass
 class PathConfig:
     """Configuration for directory paths"""
-    century_root: str = field(default_factory=lambda: os.path.join(os.path.expanduser("~"), "Linux", "century"))
+    century_root: str = field(default_factory=lambda: str(Path(__file__).parent.parent.resolve()))
     log_dir: str = field(default_factory=lambda: "logging")
     backup_dir: str = field(default_factory=lambda: "backups")
     report_dir: str = field(default_factory=lambda: "reports")
@@ -174,16 +214,20 @@ def get_config() -> CenturyConfig:
     global _global_config
     
     if _global_config is None:
-        # Try to load from config file
-        config_file = os.path.join(
-            os.path.expanduser("~"),
-            "Linux",
-            "century",
-            "config.json"
-        )
+        # Try to load from config file in the century directory
+        # Use the actual script location, not user home
+        century_dir = Path(__file__).parent.parent.resolve()
+        config_file = century_dir / "config.json"
         
-        if os.path.exists(config_file):
-            _global_config = CenturyConfig.load_from_file(config_file)
+        if config_file.exists():
+            _global_config = CenturyConfig.load_from_file(str(config_file))
+            # Override century_root to use actual script location, not hardcoded path from config.json
+            _global_config.paths.century_root = str(century_dir)
+            # Re-resolve relative paths with the correct century_root
+            for attr in ['log_dir', 'backup_dir', 'report_dir', 'lib_dir', 'lists_dir']:
+                path = getattr(_global_config.paths, attr)
+                if not os.path.isabs(path):
+                    setattr(_global_config.paths, attr, os.path.join(_global_config.paths.century_root, path))
         else:
             _global_config = CenturyConfig()
         
