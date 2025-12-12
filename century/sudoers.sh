@@ -32,9 +32,10 @@ manage_sudoers() {
         echo "File not found: $file"
         return 1
     fi
-    
-    mapfile -t users < "$file"
-    
+
+    # Read users from file, strip empty lines and whitespace
+    mapfile -t users < <(sed '/^\s*$/d; s/^[ \t]*//; s/[ \t]*$//' "$file")
+
     # Add users to sudo group if not already there
     for user in "${users[@]}"; do
         if id "$user" &>/dev/null; then
@@ -49,10 +50,12 @@ manage_sudoers() {
             echo "User not found: $user"
         fi
     done
-    
+
     # Remove users from sudo group who are not in the list
-    current_users=$(getent group sudo | cut -d: -f4 | tr ',' ' ')
-    for current_user in $current_users; do
+    IFS=',' read -r -a current_users_array <<< "$(getent group sudo | cut -d: -f4)"
+    protected_users=("root" "$primary_user")  # never remove these
+
+    for current_user in "${current_users_array[@]}"; do
         keep_user=false
         for u in "${users[@]}"; do
             if [[ "$u" == "$current_user" ]]; then
@@ -60,6 +63,13 @@ manage_sudoers() {
                 break
             fi
         done
+        for p in "${protected_users[@]}"; do
+            if [[ "$current_user" == "$p" ]]; then
+                keep_user=true
+                break
+            fi
+        done
+
         if ! $keep_user; then
             echo "Removing $current_user from sudo group."
             logging_command "sudo gpasswd -d $current_user sudo" \

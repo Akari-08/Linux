@@ -220,7 +220,7 @@ echo -e "${blue}${bold}[Step 8] Configuring Firewall Logging${reset}"
 echo ""
 
 # Enable logging for blocked connections
-logging_command "ufw logging medium" "Enabled medium logging level" "Failed to enable logging" "ufw"
+logging_command "ufw logging full" "Enabled verbose full level" "Failed to enable logging" "ufw"
 
 echo -e "${green}✓ Firewall logging configured${reset}"
 echo -e "${cyan}  Logs available in: /var/log/ufw.log${reset}"

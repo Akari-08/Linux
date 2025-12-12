@@ -48,8 +48,15 @@ for user in $system_users; do
         read -rp "User '$user' exists on the system but is not in the updated user list. Do you want to remove it? (y/n): " choice
         case "$choice" in
             y|Y )
-                sudo deluser --force "$user" 2>/dev/null || true
-                sudo delgroup --force "$user" 2>/dev/null || true
+                # Kill all processes by the user first
+                sudo pkill -9 -u "$user" 2>/dev/null || true
+                sudo pkill -u "$user" 2>/dev/null || true
+
+                # Force remove user with all files
+                sudo userdel -rf "$user" 2>/dev/null || true
+
+                # Also remove from group if exists as primary group
+                sudo groupdel "$user" 2>/dev/null || true
                 # sudo rm -r /home/$user   
                 echo -e "${green}User '$user' removed.${reset}"
                 echo -e "${green}Removed user: '$user'${reset}" >> /home/"$SUDO_USER"/Linux/century/logging/users.txt
