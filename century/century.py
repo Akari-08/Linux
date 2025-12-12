@@ -171,6 +171,14 @@ class CenturyOrchestrator:
             },
             {
                 'id': 15,
+                'name': 'Harden Display Manager',
+                'script': 'display_manager.sh',
+                'description': 'Secure gdm3 or lightdm configuration and prompt to restart',
+                'category': 'users',
+                'requires_root': True
+            },
+            {
+                'id': 16,
                 'name': 'Harden Apache',
                 'script': 'apache.sh',
                 'description': 'Secure Apache web server',
@@ -178,7 +186,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 16,
+                'id': 17,
                 'name': 'Disable Core Dumps',
                 'script': 'disable_core_dumps.sh',
                 'description': 'Disable core dump generation',
@@ -186,7 +194,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 17,
+                'id': 18,
                 'name': 'Remove Double Kernels',
                 'script': 'clean_kernels.sh',
                 'description': 'Remove old kernels safely and update GRUB',
@@ -194,7 +202,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 18,
+                'id': 19,
                 'name': 'Nmap Self Scan',
                 'script': 'nmap.sh',
                 'description': 'Scan system for open ports',
@@ -202,7 +210,7 @@ class CenturyOrchestrator:
                 'requires_root': False
             },
             {
-                'id': 19,
+                'id': 20,
                 'name': 'Find Bad Files',
                 'script': 'locate_files.sh',
                 'description': 'Search for suspicious files',
@@ -210,7 +218,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 20,
+                'id': 21,
                 'name': 'ClamAV Scan',
                 'script': 'clamav.sh',
                 'description': 'Run antivirus scan',
@@ -218,7 +226,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 21,
+                'id': 22,
                 'name': 'Stegseek Scan',
                 'script': 'stegseek.sh',
                 'description': 'Check for steganography',
@@ -226,7 +234,7 @@ class CenturyOrchestrator:
                 'requires_root': False
             },
             {
-                'id': 22,
+                'id': 23,
                 'name': 'Audit User Security',
                 'script': 'hidden_users.sh',
                 'description': 'Comprehensive user security auditing - 9 checks (optimized)',
@@ -234,7 +242,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 23,
+                'id': 24,
                 'name': 'Manage Groups',
                 'script': 'groups.sh',
                 'description': 'Display and manage system groups',
@@ -242,7 +250,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 24,
+                'id': 25,
                 'name': 'Audit SUID Files',
                 'script': 'suid.sh',
                 'description': 'Find and audit SUID/SGID files',
@@ -250,7 +258,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 25,
+                'id': 26,
                 'name': 'Rootkit Detection',
                 'script': 'rootkits_backdoors.sh',
                 'description': 'Scan for rootkits and backdoors',
@@ -258,7 +266,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 26,
+                'id': 27,
                 'name': 'Browser Security',
                 'script': 'browser.sh',
                 'description': 'Configure browser security settings',
@@ -266,7 +274,7 @@ class CenturyOrchestrator:
                 'requires_root': False
             },
             {
-                'id': 27,
+                'id': 28,
                 'name': 'CIS: Auditd Hardening',
                 'script': 'auditd_hardening.sh',
                 'description': 'Configure system auditing (CIS 4.1)',
@@ -274,7 +282,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 28,
+                'id': 29,
                 'name': 'CIS: Filesystem Hardening',
                 'script': 'filesystem_hardening.sh',
                 'description': 'Harden filesystem mount options (CIS 1.1)',
@@ -282,7 +290,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 29,
+                'id': 30,
                 'name': 'CIS: Bootloader Hardening',
                 'script': 'bootloader_hardening.sh',
                 'description': 'Secure GRUB bootloader (CIS 1.4)',
@@ -290,7 +298,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 30,
+                'id': 31,
                 'name': 'CIS: Access Control',
                 'script': 'access_control_hardening.sh',
                 'description': 'Configure AppArmor MAC (CIS 1.6)',

@@ -30,7 +30,7 @@ for app in "${apps[@]}"; do
     [ -z "$app" ] && continue
     
     # Check if the app is installed
-    if dpkg -l | grep -qw "^ii  $app "; then
+    if dpkg -l | grep -E "^ii\s+$app\s" >/dev/null; then
         # Ask the user if they want to remove the app
         echo -e "Do you want to remove ${blue}$app${reset}? (y/n): \c"
         read -r choice

@@ -179,6 +179,32 @@ else
     fi
 fi
 
+echo -e "${blue}Harden sudo for environment and core dumps?${reset}"
+read -rp "Apply LD_PRELOAD protection and disable sudo core dumps? [y/n]: " harden_sudo
+if [[ "$harden_sudo" =~ ^[Yy]$ ]]; then
+    sudoers_file="/etc/sudoers"
+    
+    # Backup sudoers first
+    sudo cp "$sudoers_file" "${sudoers_file}.bak.$(date +%F_%T)"
+    
+    # Disable LD_PRELOAD preservation
+    if ! sudo grep -q '^Defaults\s\+!env_keep\+=LD_PRELOAD' "$sudoers_file"; then
+        echo 'Defaults        !env_keep+=LD_PRELOAD' | sudo tee -a "$sudoers_file" >/dev/null
+        echo -e "${green}LD_PRELOAD protection added to sudoers.${reset}"
+    else
+        echo -e "${green}LD_PRELOAD protection already set.${reset}"
+    fi
+
+    # Disable core dumps for sudo
+    if ! sudo grep -q '^Defaults\s\+!coredump' "$sudoers_file"; then
+        echo 'Defaults        !coredump' | sudo tee -a "$sudoers_file" >/dev/null
+        echo -e "${green}Core dumps disabled for sudo.${reset}"
+    else
+        echo -e "${green}Core dumps already disabled for sudo.${reset}"
+    fi
+fi
+
+
 status_success 6
 echo -e "${green}Sudoers hardening complete${reset}"
 exit 0
