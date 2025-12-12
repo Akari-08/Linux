@@ -24,6 +24,10 @@ SUID_COUNT=0
 SGID_COUNT=0
 SUSPICIOUS_COUNT=0
 
+# Initialize file variables
+suid_files=""
+sgid_files=""
+
 ################################################################################
 # Comprehensive SUID/SGID Whitelist (Known Safe Binaries)
 ################################################################################
@@ -143,12 +147,9 @@ separator
 # Scan for SUID Files
 ################################################################################
 
-echo -e "${cyan}${bold}Scanning for SUID files (may take a minute)...${reset}"
-echo ""
-
-# Find all SUID files
-suid_files=$(find / -type f -perm -4000 -ls 2>/dev/null)
-SUID_COUNT=$(echo "$suid_files" | wc -l)
+# Use mapfile to handle all filenames safely
+mapfile -t suid_array < <(find / -type f -perm -4000 2>/dev/null)
+SUID_COUNT=${#suid_array[@]}
 
 if [ $SUID_COUNT -eq 0 ]; then
     echo -e "${green}✓ No SUID files found${reset}"
@@ -160,10 +161,10 @@ else
     echo ""
     
     # Save all SUID files to log
-    echo "$suid_files" > "${LOGGING_DIR}/suid_files.txt"
+    printf "%s\n" "${suid_array[@]}" > "${LOGGING_DIR}/suid_files.txt"
     
     # Check each SUID file
-    echo "$suid_files" | awk '{print $11}' | while read -r suid_file; do
+    for suid_file in "${suid_array[@]}"; do
         [ -z "$suid_file" ] && continue
         
         # Get file info
@@ -190,14 +191,14 @@ else
         done
         
         if $is_dangerous; then
-            ((SUSPICIOUS_COUNT++))
+            SUSPICIOUS_COUNT=$((SUSPICIOUS_COUNT + 1))
             echo -e "${red}⚠ DANGEROUS: $suid_file${reset}"
             echo -e "  ${red}Permissions: $perms | Owner: $owner${reset}"
             echo -e "  ${red}This binary with SUID is a privilege escalation risk!${reset}"
             echo "$suid_file" >> "${LOGGING_DIR}/dangerous_suid.txt"
             echo ""
         elif ! $is_whitelisted; then
-            ((SUSPICIOUS_COUNT++))
+            SUSPICIOUS_COUNT=$((SUSPICIOUS_COUNT + 1))
             echo -e "${yellow}⚠ Unusual: $suid_file${reset}"
             echo -e "  ${yellow}Permissions: $perms | Owner: $owner${reset}"
             echo "$suid_file" >> "${LOGGING_DIR}/unusual_suid.txt"
@@ -205,7 +206,7 @@ else
         else
             echo -e "${dim}✓ $suid_file (whitelisted)${reset}"
         fi
-    done
+    done <<< "$suid_files"
 fi
 
 separator
@@ -217,9 +218,9 @@ separator
 echo -e "${cyan}${bold}Scanning for SGID files...${reset}"
 echo ""
 
-# Find all SGID files
-sgid_files=$(find / -type f -perm -2000 -ls 2>/dev/null)
-SGID_COUNT=$(echo "$sgid_files" | wc -l)
+# Find all SGID files into array
+mapfile -t sgid_array < <(find / -type f -perm -2000 2>/dev/null)
+SGID_COUNT=${#sgid_array[@]}
 
 if [ $SGID_COUNT -eq 0 ]; then
     echo -e "${green}✓ No SGID files found${reset}"
@@ -228,10 +229,10 @@ else
     echo ""
     
     # Save all SGID files to log
-    echo "$sgid_files" > "${LOGGING_DIR}/sgid_files.txt"
+    printf "%s\n" "${sgid_array[@]}" > "${LOGGING_DIR}/sgid_files.txt"
     
     # Check unusual SGID files
-    echo "$sgid_files" | awk '{print $11}' | while read -r sgid_file; do
+    for sgid_file in "${sgid_array[@]}"; do
         [ -z "$sgid_file" ] && continue
         
         # Check if it's in whitelist
@@ -265,13 +266,15 @@ if [ $SUSPICIOUS_COUNT -gt 0 ]; then
     
     if [ -f "${LOGGING_DIR}/dangerous_suid.txt" ]; then
         echo -e "${red}Dangerous SUID binaries found:${reset}"
-        cat "${LOGGING_DIR}/dangerous_suid.txt" | while read -r file; do
+        while read -r file; do
+            [ -z "$file" ] && continue
             echo -e "  ${red}• $file${reset}"
-        done
+        done < "${LOGGING_DIR}/dangerous_suid.txt"
         echo ""
         
         if YN_prompt "Remove SUID bit from dangerous binaries?" Y; then
-            cat "${LOGGING_DIR}/dangerous_suid.txt" | while read -r file; do
+            while read -r file; do
+                [ -z "$file" ] && continue
                 if [ -f "$file" ]; then
                     echo -e "${blue}Removing SUID from: $file${reset}"
                     if chmod u-s "$file" 2>/dev/null; then
@@ -281,7 +284,7 @@ if [ $SUSPICIOUS_COUNT -gt 0 ]; then
                         echo -e "${red}✗ Failed to remove SUID${reset}"
                     fi
                 fi
-            done
+            done < "${LOGGING_DIR}/dangerous_suid.txt"
         fi
     fi
 fi
