@@ -257,7 +257,7 @@ if [ -n "$unusual_shells" ]; then
     echo -e "${yellow}Found unusual shells:${reset}"
     echo "$unusual_shells" | while read -r shell; do
         [ -z "$shell" ] && continue
-        ((FINDINGS_MEDIUM++))
+        FINDINGS_MEDIUM=$((FINDINGS_MEDIUM + 1))
         echo -e "${yellow}  Shell: ${shell}${reset}"
         echo -e "    Users:"
         awk -F: -v shell="$shell" '$7 == shell {print "      • " $1 " (UID " $3 ")"}' /etc/passwd
