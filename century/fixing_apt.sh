@@ -121,7 +121,7 @@ main() {
     fi
     remove_hashtag_deb
     fix_apt_commands
-    add_repo
+    #add_repo
     check_repository_configuration
     clear_package_cache
     read -p "Would you like to read sources.list? (y/n): " read_sources_list

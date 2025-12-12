@@ -32,7 +32,7 @@ echo -e "${blue}################################################################
 echo
 
 # Additional cron hardening from bigBrainStrat (harbian-audit)
-echo -e "${blue}Applying additional cron hardening from bigBrainStrat...${reset}"
+echo -e "${blue}Applying additional cron hardening${reset}"
 
 # Enable cron daemon if not already enabled
 if ! systemctl is-enabled cron &>/dev/null && ! systemctl is-enabled cronie &>/dev/null; then

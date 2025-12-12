@@ -39,7 +39,7 @@ echo ""
 # Remove immutable flags if set (allows modification)
 echo -e "${cyan}Removing immutable flags...${reset}"
 for file in /etc/passwd /etc/passwd- /etc/shadow /etc/shadow- /etc/group /etc/group- /etc/gshadow /etc/gshadow-; do
-    [ -f "$file" ] && chattr -i "$file" 2>/dev/null
+    [ -f "$file" ] && chattr -i "$file" 2>/dev/null || true
 done
 echo ""
 
@@ -101,7 +101,7 @@ for file in "${!SYSTEM_FILES[@]}"; do
     fi
 done
 
-separator
+separator || true
 
 ################################################################################
 # Additional Critical Files
@@ -113,38 +113,91 @@ echo ""
 # hosts.allow and hosts.deny
 for file in /etc/hosts.allow /etc/hosts.deny; do
     if [ -f "$file" ]; then
-        chmod 644 "$file" && chown root:root "$file"
-        echo -e "${green}✓ ${file}: 644 root:root${reset}"
-        ((FILES_FIXED++))
+        success=true
+
+        if ! chmod 644 "$file" 2>/dev/null; then
+            echo -e "${red}✗ Failed to set permissions on ${file}${reset}"
+            success=false
+        fi
+
+        if ! chown root:root "$file" 2>/dev/null; then
+            echo -e "${red}✗ Failed to set ownership on ${file}${reset}"
+            success=false
+        fi
+
+        if $success; then
+            echo -e "${green}✓ ${file}: 644 root:root${reset}"
+            ((FILES_FIXED++))
+        fi
     fi
 done
 
 # Banner files
 for file in /etc/issue /etc/issue.net /etc/motd; do
     if [ -f "$file" ]; then
-        chmod 644 "$file" && chown root:root "$file"
-        echo -e "${green}✓ ${file}: 644 root:root${reset}"
-        ((FILES_FIXED++))
+        success=true
+
+        if ! chmod 644 "$file" 2>/dev/null; then
+            echo -e "${red}✗ Failed to set permissions on ${file}${reset}"
+            success=false
+        fi
+
+        if ! chown root:root "$file" 2>/dev/null; then
+            echo -e "${red}✗ Failed to set ownership on ${file}${reset}"
+            success=false
+        fi
+
+        if $success; then
+            echo -e "${green}✓ ${file}: 644 root:root${reset}"
+            ((FILES_FIXED++))
+        fi
     fi
 done
 
 # GRUB configuration
-if [ -f "/boot/grub/grub.cfg" ]; then
-    chmod 600 "/boot/grub/grub.cfg" && chown root:root "/boot/grub/grub.cfg"
-    echo -e "${green}✓ /boot/grub/grub.cfg: 600 root:root${reset}"
-    ((FILES_FIXED++))
+GRUB_FILE="/boot/grub/grub.cfg"
+if [ -f "$GRUB_FILE" ]; then
+    success=true
+
+    if ! chmod 600 "$GRUB_FILE" 2>/dev/null; then
+        echo -e "${red}✗ Failed to set permissions on $GRUB_FILE${reset}"
+        success=false
+    fi
+
+    if ! chown root:root "$GRUB_FILE" 2>/dev/null; then
+        echo -e "${red}✗ Failed to set ownership on $GRUB_FILE${reset}"
+        success=false
+    fi
+
+    if $success; then
+        echo -e "${green}✓ $GRUB_FILE: 600 root:root${reset}"
+        ((FILES_FIXED++))
+    fi
 fi
 
 # Cron directories
 for dir in /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.monthly /etc/cron.weekly; do
     if [ -d "$dir" ]; then
-        chmod 700 "$dir" && chown root:root "$dir"
-        echo -e "${green}✓ ${dir}: 700 root:root${reset}"
-        ((FILES_FIXED++))
+        success=true
+
+        if ! chmod 700 "$dir" 2>/dev/null; then
+            echo -e "${red}✗ Failed to set permissions on ${dir}${reset}"
+            success=false
+        fi
+
+        if ! chown root:root "$dir" 2>/dev/null; then
+            echo -e "${red}✗ Failed to set ownership on ${dir}${reset}"
+            success=false
+        fi
+
+        if $success; then
+            echo -e "${green}✓ ${dir}: 700 root:root${reset}"
+            ((FILES_FIXED++))
+        fi
     fi
 done
 
-separator
+# separator || true
 
 ################################################################################
 # World-Writable Files Scan
@@ -195,7 +248,7 @@ else
 fi
 
 echo ""
-separator
+separator || true
 
 ################################################################################
 # Unowned Files Scan
@@ -234,7 +287,7 @@ else
 fi
 
 echo ""
-separator
+separator || true
 
 ################################################################################
 # Executable Files in /tmp and /var/tmp
@@ -264,7 +317,7 @@ for tmpdir in /tmp /var/tmp; do
     fi
 done
 
-separator
+separator || true
 
 ################################################################################
 # Home Directory Permissions
@@ -287,7 +340,7 @@ awk -F: '$3 >= 1000 && $1 != "nobody" {print $6}' /etc/passwd | while read -r ho
     fi
 done
 
-separator
+separator || true
 
 ################################################################################
 # Directory Permission Summary
@@ -320,7 +373,7 @@ for dir in "${!IMPORTANT_DIRS[@]}"; do
     fi
 done
 
-separator
+separator || true
 
 ################################################################################
 # Summary
