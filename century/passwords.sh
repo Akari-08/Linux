@@ -1,45 +1,80 @@
 #!/bin/bash
 source common.sh
 
-# Initialze colours and reset
+# Initialize colors
 green="\e[92m"
 red="\e[91m"
 blue="\e[94m"
 white="\e[37m"
 reset="\e[0m"
 
+# Default password for other users
 password="Old\$cona1"
 
 ############################################################################################################
-
-# Get the original user who ran the script
-original_user=$(whoami | awk '{print $1}')
-
-# Check if the script is run as root
-if [ "$original_user" == 'root' ]; then
-    echo "You are running this script as root."
-    read -p "Enter the actual user running the script: " primary_user
-else
-    primary_user="$original_user"
-fi
-
-# Ensure the user has provided a valid primary user
-if [ -z "$primary_user" ] || [ "$primary_user" == 'root' ]; then
-    echo "Error: Invalid primary user. (passwords.sh)"
+# Ensure script is run as root
+if [[ $EUID -ne 0 ]]; then
+    echo -e "${red}This script must be run as root. Exiting.${reset}"
     exit 1
 fi
 
-echo "password is $password"
-# Change the password for other users with UID >= 1000 (excluding the primary user)
-logging_command "sudo awk -F\":\" -v primary=\"$primary_user\" -v password='$password' '\$3 >= 1000 && \$1 != primary && \$1 != \"nobody\"{print \$1 \":\" password}' /etc/passwd | sudo chpasswd" "Passwords changed successfully" "Error: Failed to change passwords" "users"
-
-read -rp "Would you like to lock root account? (y/n): " lock_root
-if [ "$lock_root" == 'y' ]; then
-    logging_command "sudo passwd -l root" "Root account locked" "Error: Failed to lock root account" "users"
+############################################################################################################
+# Detect the primary user
+primary_user=$(logname 2>/dev/null || echo "$SUDO_USER" || whoami)
+echo -e "${blue}Detected primary user: $primary_user${reset}"
+read -rp "Is this correct? [y/n]: " confirm_user
+if [[ ! "$confirm_user" =~ ^[Yy]$ ]]; then
+    read -rp "Enter the correct primary user: " primary_user
 fi
 
-echo -e "${green}Password change complete. Password for users with UID >= 1000 (excluding $primary_user) set to $password${reset}"
+# Validate primary user
+if [ -z "$primary_user" ] || [ "$primary_user" == "root" ]; then
+    echo -e "${red}Error: Invalid primary user.${reset}"
+    exit 1
+fi
+
+echo -e "${blue}Password to be set for other users: $password${reset}"
+
+############################################################################################################
+# Get list of users to change (UID >= 1000, not primary, not nobody, with login shells)
+users_to_change=$(awk -F: -v primary="$primary_user" '($3 >= 1000) && ($1 != primary) && ($1 != "nobody") {print $1}' /etc/passwd)
+
+# Filter out locked accounts (password field starting with ! or *)
+users_to_change=$(getent shadow | awk -F: -v users="$users_to_change" '
+BEGIN {
+    split(users, arr)
+    for (i in arr) allowed[arr[i]]=1
+}
+{
+    user=$1
+    passwd=$2
+    if ((user in allowed) && (passwd !~ /^[!*]/)) print user
+}')
+
+############################################################################################################
+# Change password for each user individually
+for user in $users_to_change; do
+    echo -e "${blue}Changing password for user: $user...${reset}"
+    logging_command "echo '$user:$password' | chpasswd" \
+        "Password changed successfully for $user" \
+        "Failed to change password for $user" \
+        "users"
+done
+
+############################################################################################################
+# Optionally lock root account
+read -rp "Would you like to lock the root account? [y/n]: " lock_root
+if [[ "$lock_root" =~ ^[Yy]$ ]]; then
+    logging_command "passwd -l root" \
+        "Root account locked" \
+        "Error: Failed to lock root account" \
+        "users"
+fi
+
+############################################################################################################
+# Final messages
+echo -e "${green}Password change complete.${reset}"
+echo -e "${green}Password for all users with UID >= 1000 (excluding $primary_user) has been set to $password${reset}"
 
 status_success 7
-
 exit 0

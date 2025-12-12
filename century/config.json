@@ -1,11 +1,11 @@
 {
   "paths": {
-    "century_root": "/home/runner/work/Linux/Linux/century",
-    "log_dir": "/home/runner/work/Linux/Linux/century/logging",
-    "backup_dir": "/home/runner/work/Linux/Linux/century/backups",
-    "report_dir": "/home/runner/work/Linux/Linux/century/reports",
-    "lib_dir": "/home/runner/work/Linux/Linux/century/lib",
-    "lists_dir": "/home/runner/work/Linux/Linux/century/lists"
+    "century_root": "/home/$USER/Linux/century/",
+    "log_dir": "/home/$USER/Linux/century/logging",
+    "backup_dir": "/home/$USER/Linux/century/backups",
+    "report_dir": "/home/$USER/Linux/century/reports",
+    "lib_dir": "/home/$USER/Linux/century/lib",
+    "lists_dir": "/home/$USER/Linux/century/lists"
   },
   "logging": {
     "console_output": true,

@@ -66,22 +66,24 @@ fi
 echo -e "${green}Password aging policies configured successfully${reset}"
 
 # Apply password policies to existing users
+# Apply password policies to existing users
 read -p "Would you like to apply password aging to existing users? [y/n]: " apply_existing
 if [ "$apply_existing" == "y" ]; then
     echo -e "${blue}Applying password aging to existing users...${reset}"
     
-    # Get all regular users (UID >= 1000)
-    for user in $(awk -F: '$3 >= 1000 && $1 != "nobody" {print $1}' /etc/passwd); do
+    # Get all regular users (UID >= 1000) excluding 'nobody' and the primary user
+    for user in $(awk -F: -v primary="$SUDO_USER" '$3 >= 1000 && $1 != "nobody" && $1 != primary {print $1}' /etc/passwd); do
         echo -e "${blue}Setting password aging for user: $user${reset}"
         sudo passwd -x 30 "$user" 2>/dev/null  # Maximum age: 30 days
         sudo passwd -n 3 "$user" 2>/dev/null   # Minimum age: 3 days
         sudo passwd -w 7 "$user" 2>/dev/null   # Warning: 7 days
     done
     
-    echo -e "${green}Password aging applied to all existing users${reset}"
+    echo -e "${green}Password aging applied to all existing users except $SUDO_USER${reset}"
 else
     echo "Skipping password aging for existing users."
 fi
+
 
 status_success 8
 

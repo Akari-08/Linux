@@ -13,11 +13,21 @@ reset="\e[0m"
 # Get a list of users from the system with UID >= 1000 excluding "nobody"
 system_users=$(awk -F: '$1 != "nobody" && $3 >= 1000 {print $1}' $system_user_file)
 
+
 ####################################################################################################
 
 echo -e "${blue}Reseting permissions...${reset}"
 
-logging_command "sudo bash permissions.sh" "Permissions set successfully" "Error: Failed to set permissions" "logging"
+# Read the third line of the status file
+status=$(sed -n '3p' $CENTURY_ROOT/status.txt)
+
+# Only proceed if the status is not 0
+if [ "$status" -ne 0 ]; then
+    echo "Resetting permissions..."
+    logging_command "sudo bash permissions.sh" "Permissions set successfully" "Error: Failed to set permissions" "logging"
+else
+    echo "Skipping permissions reset because status is 0"
+fi
 
 # Open the user list file in a text editor
 gedit user_list.txt
@@ -38,12 +48,12 @@ for user in $system_users; do
         read -rp "User '$user' exists on the system but is not in the updated user list. Do you want to remove it? (y/n): " choice
         case "$choice" in
             y|Y )
-                sudo deluser --force "$user"
-                sudo delgroup --force "$user"
+                sudo deluser --force "$user" 2>/dev/null || true
+                sudo delgroup --force "$user" 2>/dev/null || true
                 # sudo rm -r /home/$user   
                 echo -e "${green}User '$user' removed.${reset}"
                 echo -e "${green}Removed user: '$user'${reset}" >> /home/"$SUDO_USER"/Linux/century/logging/users.txt
-                seperator 
+                seperator || true
                 ;;
             * )
                 echo -e "${red}User '$user' not removed.${reset}"
@@ -53,8 +63,13 @@ for user in $system_users; do
 done
 
 # Check if hidden users should be removed 
-echo -e "Number of hidden users found: ${blue} $(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | wc -l) ${reset}"
-read -rp "Do you want to remove hidden users? (y/n): " hidden
+number_of_hidden_users=$(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | wc -l)
+echo -e "Number of hidden users found: ${blue} $number_of_hidden_users ${reset}"
+if [ "$number_of_hidden_users" -ne 0 ]; then
+    read -rp "Do you want to remove hidden users? (y/n): " hidden
+else
+    hidden='n'
+fi
 if [ "$hidden" == 'y' ]; then
     number_of_hidden_users=$(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd | wc -l)
     all_hidden_users=$(awk -F":" '$3 == 0 && $1 != "root" {print $1}' /etc/passwd)

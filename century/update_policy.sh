@@ -49,8 +49,13 @@ fi
 
 read -p "Would you like to open the Software & Updates GUI? [y/n]: " guianswer
 if [ "$guianswer" != "${guianswer#[Yy]}" ] ;then
-    software-properties-gtk
+    if command -v software-properties-gtk >/dev/null 2>&1 && [ ! -z "$DISPLAY" ]; then
+        software-properties-gtk
+    else
+        echo "Skipping Software & Updates GUI: no graphical session available"
+    fi
 fi
+
 
 read -p "Would you like to open the Software & Updates GUI (MINT)? [y/n]: " guianswer2
 if [ "$guianswer2" != "${guianswer2#[Yy]}" ] ;then
