@@ -187,6 +187,14 @@ class CenturyOrchestrator:
             },
             {
                 'id': 17,
+                'name': 'Remove Double Kernels',
+                'script': 'clean_kernels.sh',
+                'description': 'Remove old kernels safely and update GRUB',
+                'category': 'system',
+                'requires_root': True
+            },
+            {
+                'id': 18,
                 'name': 'Nmap Self Scan',
                 'script': 'nmap.sh',
                 'description': 'Scan system for open ports',
@@ -194,7 +202,7 @@ class CenturyOrchestrator:
                 'requires_root': False
             },
             {
-                'id': 18,
+                'id': 19,
                 'name': 'Find Bad Files',
                 'script': 'locate_files.sh',
                 'description': 'Search for suspicious files',
@@ -202,7 +210,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 19,
+                'id': 20,
                 'name': 'ClamAV Scan',
                 'script': 'clamav.sh',
                 'description': 'Run antivirus scan',
@@ -210,7 +218,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 20,
+                'id': 21,
                 'name': 'Stegseek Scan',
                 'script': 'stegseek.sh',
                 'description': 'Check for steganography',
@@ -218,7 +226,7 @@ class CenturyOrchestrator:
                 'requires_root': False
             },
             {
-                'id': 21,
+                'id': 22,
                 'name': 'Audit User Security',
                 'script': 'hidden_users.sh',
                 'description': 'Comprehensive user security auditing - 9 checks (optimized)',
@@ -226,7 +234,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 22,
+                'id': 23,
                 'name': 'Manage Groups',
                 'script': 'groups.sh',
                 'description': 'Display and manage system groups',
@@ -234,7 +242,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 23,
+                'id': 24,
                 'name': 'Audit SUID Files',
                 'script': 'suid.sh',
                 'description': 'Find and audit SUID/SGID files',
@@ -242,7 +250,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 24,
+                'id': 25,
                 'name': 'Rootkit Detection',
                 'script': 'rootkits_backdoors.sh',
                 'description': 'Scan for rootkits and backdoors',
@@ -250,7 +258,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 25,
+                'id': 26,
                 'name': 'Browser Security',
                 'script': 'browser.sh',
                 'description': 'Configure browser security settings',
@@ -258,7 +266,7 @@ class CenturyOrchestrator:
                 'requires_root': False
             },
             {
-                'id': 26,
+                'id': 27,
                 'name': 'CIS: Auditd Hardening',
                 'script': 'auditd_hardening.sh',
                 'description': 'Configure system auditing (CIS 4.1)',
@@ -266,7 +274,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 27,
+                'id': 28,
                 'name': 'CIS: Filesystem Hardening',
                 'script': 'filesystem_hardening.sh',
                 'description': 'Harden filesystem mount options (CIS 1.1)',
@@ -274,7 +282,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 28,
+                'id': 29,
                 'name': 'CIS: Bootloader Hardening',
                 'script': 'bootloader_hardening.sh',
                 'description': 'Secure GRUB bootloader (CIS 1.4)',
@@ -282,7 +290,7 @@ class CenturyOrchestrator:
                 'requires_root': True
             },
             {
-                'id': 29,
+                'id': 30,
                 'name': 'CIS: Access Control',
                 'script': 'access_control_hardening.sh',
                 'description': 'Configure AppArmor MAC (CIS 1.6)',
