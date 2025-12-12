@@ -43,7 +43,7 @@ cd "$USER_HOME/files"
 # Update the locate database
 echo " "
 echo "Updating Database..."
-sudo updatedb
+sudo updatedb 2>/dev/null
 echo "Database Updated!"
 echo " "
 # List of file extensions and corresponding file names

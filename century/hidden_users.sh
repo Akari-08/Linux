@@ -257,7 +257,7 @@ if [ -n "$unusual_shells" ]; then
     echo -e "${yellow}Found unusual shells:${reset}"
     echo "$unusual_shells" | while read -r shell; do
         [ -z "$shell" ] && continue
-        ((FINDINGS_MEDIUM++))
+        FINDINGS_MEDIUM=$((FINDINGS_MEDIUM + 1))
         echo -e "${yellow}  Shell: ${shell}${reset}"
         echo -e "    Users:"
         awk -F: -v shell="$shell" '$7 == shell {print "      • " $1 " (UID " $3 ")"}' /etc/passwd
@@ -314,7 +314,7 @@ awk -F: '$3 >= 1000 {print $1 ":" $6}' /etc/passwd | while read -r line; do
     home=$(echo "$line" | cut -d: -f2)
     
     if [ ! -d "$home" ]; then
-        ((missing_homes++))
+        missing_homes=$((missing_homes + 1))
         echo -e "${cyan}  • ${user}: ${home} (does not exist)${reset}"
     fi
 done

@@ -10,63 +10,65 @@ green="\e[92m"
 red="\e[91m"
 reset="\e[0m"
 
-# Update database
-sudo apt update
+LOG_FILE="/home/$SUDO_USER/Linux/century/logging/logging.txt"
+CLAMAV_LOG="/var/log/clamav/freshclam.log"
 
-# Install ClamAV
+# Ensure logging directory exists
+mkdir -p "$(dirname "$LOG_FILE")"
+
+# Stop any running freshclam processes
+sudo pkill -f freshclam 2>/dev/null || true
+
+# Fix permissions for ClamAV directories
+sudo mkdir -p /var/lib/clamav /var/log/clamav
+sudo touch "$CLAMAV_LOG"
+sudo chown -R clamav:clamav /var/lib/clamav /var/log/clamav
+sudo chmod 755 /var/lib/clamav /var/log/clamav
+
+# Update package list
+sudo apt update -y
+
+# Install or reinstall ClamAV
 if command -v clamscan &> /dev/null; then
-    echo -e "Would you like to ${red}reinstall${reset} ClamAV? (y/n):"
-    read -rp "" reinstall
-    if [ "$reinstall" == "y" ]; then
-        sudo apt update
-        sudo apt purge clamav
-        if sudo apt install -y clamav
-        then
-            echo -e "${green}Successfully reinstalled ClamAV${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
-        else
-            echo -e "${red}Failed to reinstall ClamAV${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
-        fi
+    read -rp "ClamAV is installed. Reinstall it? (y/n): " reinstall
+    if [[ "$reinstall" =~ ^[Yy]$ ]]; then
+        sudo apt purge -y clamav clamav-freshclam
+        sudo apt install -y clamav clamav-freshclam
     fi
-fi
-if ! command -v clamscan &> /dev/null; then
-    read -rp "Would you like to install ClamAV? (y/n):" reinstall
-    if [ "$reinstall" == "y" ]; then
-        sudo apt update
-        if sudo apt install -y clamav
-        then
-            echo -e "${green}Successfully installed ClamAV${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
-        else
-            echo -e "${red}Failed to install ClamAV${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/apps.txt
-        fi
+else
+    read -rp "ClamAV is not installed. Install it? (y/n): " install
+    if [[ "$install" =~ ^[Yy]$ ]]; then
+        sudo apt install -y clamav clamav-freshclam
     fi
 fi
 
-# Update virus database
-if sudo freshclam
-then
-    echo -e "${green}Successfully updated ClamAV database${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
+# Update virus database safely
+echo -e "${green}Updating ClamAV database...${reset}"
+sudo -u clamav freshclam --datadir=/var/lib/clamav --log="$CLAMAV_LOG" --verbose
+if [ $? -eq 0 ]; then
+    echo -e "${green}Successfully updated ClamAV database${reset}" | tee -a "$LOG_FILE"
 else
-    echo -e "${red}Failed to update ClamAV database${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
+    echo -e "${red}Failed to update ClamAV database${reset}" | tee -a "$LOG_FILE"
 fi
 
-# Check entire system for viruses
-if sudo clamscan -i -r --remove=no
-then
-    echo -e "${green}Successfully ran ClamAV without virus removal${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
+# Scan system without removing viruses
+echo -e "${green}Scanning entire system (no removal)...${reset}"
+if sudo clamscan -i -r --remove=no / 2>/dev/null; then
+    echo -e "${green}ClamAV scan completed without removal${reset}" | tee -a "$LOG_FILE"
 else
-    echo -e "${red}Failed to run ClamAV without virus removal${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
+    echo -e "${red}ClamAV scan failed${reset}" | tee -a "$LOG_FILE"
 fi
 
-read -rp "Would you like to remove viruses? (y/n):" remove_virus
-if [ "$remove_virus" == "y" ]; then
-    if sudo clamscan -i -r --remove=yes
-    then
-        echo -e "${green}Successfully ran ClamAV with virus removal${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
+# Optional virus removal
+read -rp "Would you like to remove viruses if found? (y/n): " remove_virus
+if [[ "$remove_virus" =~ ^[Yy]$ ]]; then
+    echo -e "${green}Scanning and removing viruses...${reset}"
+    if sudo clamscan -i -r --remove=yes / 2>/dev/null; then
+        echo -e "${green}Viruses removed successfully${reset}" | tee -a "$LOG_FILE"
     else
-        echo -e "${red}Failed to run ClamAV with virus removal${reset}" | tee -a /home/"$SUDO_USER"/Linux/century/logging/logging.txt
+        echo -e "${red}Failed to remove viruses${reset}" | tee -a "$LOG_FILE"
     fi
 fi
 
 status_success 17
-
 exit 0

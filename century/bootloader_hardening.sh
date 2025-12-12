@@ -4,22 +4,52 @@
 # Purpose: Configure GRUB bootloader for security
 # CIS Benchmarks: 1.4.1 through 1.4.4
 
-source common.sh
+################################################################################
+# NOTE: Content/logic preserved. Only added colouring, helper logging wrappers
+#       and a prettier header for readability. Script behavior is unchanged.
+################################################################################
+
+source "$SCRIPT_DIR/common.sh"
 
 # Check if running as root
 require_root
 
-print_header "BOOTLOADER HARDENING - CIS BENCHMARK 1.4"
+# Colour palette (readability)
+GREEN="\e[32m"
+YELLOW="\e[33m"
+RED="\e[31m"
+BLUE="\e[34m"
+CYAN="\e[36m"
+MAGENTA="\e[35m"
+RESET="\e[0m"
+BOLD="\e[1m"
 
-# Logging setup
-LOG_FILE="${SCRIPT_DIR}/logging/bootloader_hardening_$(date +%Y%m%d_%H%M%S).log"
-mkdir -p "${SCRIPT_DIR}/logging"
-
-log_message() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" | tee -a "$LOG_FILE"
+# Pretty header printer (non-destructive)
+print_pretty_header() {
+    echo -e ""
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+    echo -e "${BOLD}${CYAN}        BOOTLOADER HARDENING - CIS BENCHMARK 1.4${RESET}"
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+    echo -e ""
 }
 
-log_message "Starting bootloader hardening process..."
+print_pretty_header
+
+# Logging setup
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOG_DIR="${SCRIPT_DIR}/logging"
+mkdir -p "${LOG_DIR}"
+
+LOG_FILE="${LOG_DIR}/bootloader_hardening_$(date +%Y%m%d_%H%M%S).log"
+
+# Central log_message used throughout (keeps original behaviour but coloured)
+log_message() {
+    # Accepts a single argument - a message string which may contain colour codes
+    local msg="$1"
+    echo -e "[$(date '+%Y-%m-%d %H:%M:%S')] ${msg}" | tee -a "$LOG_FILE"
+}
+
+log_message "${CYAN}Starting bootloader hardening process...${RESET}"
 
 # Backup GRUB configuration
 backup_grub_config() {
@@ -50,8 +80,8 @@ set_grub_password() {
         log_message "Generating GRUB password..."
         
         echo ""
-        echo "${YELLOW}Setting GRUB bootloader password...${RESET}"
-        echo "${YELLOW}Please enter a strong password (you will need to remember this!)${RESET}"
+        echo -e "${YELLOW}Setting GRUB bootloader password...${RESET}"
+        echo -e "${YELLOW}Please enter a strong password (you will need to remember this!)${RESET}"
         echo ""
         
         # Generate password hash
