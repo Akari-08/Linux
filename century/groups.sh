@@ -170,7 +170,7 @@ if YN_prompt "Check for users in multiple privileged groups?" N; then
         
         for priv_group in sudo admin root wheel adm disk shadow; do
             if echo "$user_groups" | grep -wq "$priv_group"; then
-                ((priv_count++))
+                priv_count=$((priv_count + 1))
                 priv_list="$priv_list $priv_group"
             fi
         done
@@ -189,4 +189,3 @@ echo -e "${cyan}Logs saved to: ${LOGGING_DIR}/${reset}"
 echo ""
 
 exit 0
-
