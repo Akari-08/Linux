@@ -132,6 +132,8 @@ for file in /etc/hosts.allow /etc/hosts.deny; do
     fi
 done
 
+:
+
 # Banner files
 for file in /etc/issue /etc/issue.net /etc/motd; do
     if [ -f "$file" ]; then
@@ -178,26 +180,16 @@ fi
 # Cron directories
 for dir in /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.monthly /etc/cron.weekly; do
     if [ -d "$dir" ]; then
-        success=true
-
-        if ! chmod 700 "$dir" 2>/dev/null; then
-            echo -e "${red}✗ Failed to set permissions on ${dir}${reset}"
-            success=false
-        fi
-
-        if ! chown root:root "$dir" 2>/dev/null; then
-            echo -e "${red}✗ Failed to set ownership on ${dir}${reset}"
-            success=false
-        fi
-
-        if $success; then
+        if chmod 700 "$dir" 2>/dev/null && chown root:root "$dir" 2>/dev/null; then
             echo -e "${green}✓ ${dir}: 700 root:root${reset}"
             ((FILES_FIXED++))
+        else
+            echo -e "${red}✗ Failed to fix ${dir}${reset}"
         fi
     fi
 done
 
-# separator || true
+separator || true
 
 ################################################################################
 # World-Writable Files Scan
