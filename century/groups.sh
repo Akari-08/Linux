@@ -189,3 +189,4 @@ echo -e "${cyan}Logs saved to: ${LOGGING_DIR}/${reset}"
 echo ""
 
 exit 0
+
