@@ -88,7 +88,7 @@ for file in "${!SYSTEM_FILES[@]}"; do
             # Set permissions
             if chmod "$perms" "$file" 2>/dev/null; then
                 echo -e "  ${green}✓ Fixed${reset}"
-                ((FILES_FIXED++))
+                FILES_FIXED=$((FILES_FIXED + 1))
             else
                 echo -e "  ${red}✗ Failed to set permissions${reset}"
             fi
@@ -127,12 +127,10 @@ for file in /etc/hosts.allow /etc/hosts.deny; do
 
         if $success; then
             echo -e "${green}✓ ${file}: 644 root:root${reset}"
-            ((FILES_FIXED++))
+            FILES_FIXED=$((FILES_FIXED + 1))
         fi
     fi
 done
-
-:
 
 # Banner files
 for file in /etc/issue /etc/issue.net /etc/motd; do
@@ -151,7 +149,7 @@ for file in /etc/issue /etc/issue.net /etc/motd; do
 
         if $success; then
             echo -e "${green}✓ ${file}: 644 root:root${reset}"
-            ((FILES_FIXED++))
+            FILES_FIXED=$((FILES_FIXED + 1))
         fi
     fi
 done
@@ -173,7 +171,7 @@ if [ -f "$GRUB_FILE" ]; then
 
     if $success; then
         echo -e "${green}✓ $GRUB_FILE: 600 root:root${reset}"
-        ((FILES_FIXED++))
+        FILES_FIXED=$((FILES_FIXED + 1))
     fi
 fi
 
@@ -182,7 +180,7 @@ for dir in /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.monthly /etc/c
     if [ -d "$dir" ]; then
         if chmod 700 "$dir" 2>/dev/null && chown root:root "$dir" 2>/dev/null; then
             echo -e "${green}✓ ${dir}: 700 root:root${reset}"
-            ((FILES_FIXED++))
+            FILES_FIXED=$((FILES_FIXED + 1))
         else
             echo -e "${red}✗ Failed to fix ${dir}${reset}"
         fi
@@ -202,7 +200,6 @@ echo ""
 if YN_prompt "Search for world-writable files?" Y; then
     echo -e "${cyan}Scanning (excluding /proc, /sys, /dev)...${reset}"
     
-    # More comprehensive exclusions
     world_writable=$(find / -xdev -type f -perm -0002 \
         ! -path "/proc/*" \
         ! -path "/sys/*" \
@@ -214,7 +211,7 @@ if YN_prompt "Search for world-writable files?" Y; then
     
     if [ -n "$world_writable" ]; then
         count=$(echo "$world_writable" | wc -l)
-        ((ISSUES_FOUND+=$count))
+        ISSUES_FOUND=$((ISSUES_FOUND + count))
         
         echo -e "${red}⚠ Found ${count} world-writable file(s):${reset}"
         echo "$world_writable" | while read -r file; do
@@ -260,7 +257,7 @@ if YN_prompt "Search for unowned files?" Y; then
     
     if [ -n "$unowned" ]; then
         count=$(echo "$unowned" | wc -l)
-        ((ISSUES_FOUND+=$count))
+        ISSUES_FOUND=$((ISSUES_FOUND + count))
         
         echo -e "${red}⚠ Found ${count} unowned file(s):${reset}"
         echo "$unowned" | while read -r file; do
@@ -296,7 +293,7 @@ for tmpdir in /tmp /var/tmp; do
         
         if [ -n "$exe_files" ]; then
             count=$(echo "$exe_files" | wc -l)
-            ((ISSUES_FOUND+=$count))
+            ISSUES_FOUND=$((ISSUES_FOUND + count))
             
             echo -e "${red}⚠ Found ${count} executable file(s) in ${tmpdir}:${reset}"
             echo "$exe_files" | while read -r file; do
@@ -318,16 +315,14 @@ separator || true
 echo -e "${cyan}${bold}Auditing Home Directory Permissions${reset}"
 echo ""
 
-# Check if home directories are world-readable
 awk -F: '$3 >= 1000 && $1 != "nobody" {print $6}' /etc/passwd | while read -r home; do
     if [ -d "$home" ]; then
         perms=$(stat -c "%a" "$home" 2>/dev/null)
         
-        # Check if world-readable/writable
         if [[ "$perms" =~ [2367]$ ]]; then
             echo -e "${yellow}⚠ $home has permissions: $perms${reset}"
             echo -e "  ${yellow}Consider setting to 750 or 700${reset}"
-            ((ISSUES_FOUND++))
+            ISSUES_FOUND=$((ISSUES_FOUND + 1))
         fi
     fi
 done
