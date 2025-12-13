@@ -42,7 +42,7 @@ enforce_password_complexity() {
   require_root
   local cfg="/etc/pam.d/common-password"
   local log="${LOGGING_DIR}/auth.log"
-  if ! grep -Eq 'pam_pwquality.*minlen=1' "$cfg"; then
+  if ! grep -Eq 'pam_pwquality.*minlen=12' "$cfg"; then
     backup_file "$cfg"
     logging_command \
       "grep -Ev 'pam_pwquality' \"$cfg\" > /tmp/common-password && printf 'password requisite pam_pwquality.so retry=3 minlen=12 difok=4 ucredit=-1 lcredit=-1 dcredit=-1 ocredit=-1\n' >> /tmp/common-password && mv /tmp/common-password \"$cfg\"" \
@@ -197,7 +197,7 @@ check_default_passwords() {
 ### 9. Ensure users have proper group memberships
 - **Century Module:** `groups.sh`
 - **Function Name:** `audit_group_memberships`
-- **What the function checks:** Members of privileged groups vs `lists/authorized_groups.txt`
+- **What the function checks:** Members of privileged groups vs `lists/authorized_groups.txt` (expected format: `user:group` lines)
 - **What it remediates (if safe):** Optionally removes users from unauthorized groups
 ```bash
 audit_group_memberships() {
@@ -207,11 +207,12 @@ audit_group_memberships() {
   [ -f "$baseline" ] || { echo "Group baseline missing" | tee -a "$log"; return 1; }
   local unauthorized
   unauthorized=$(while read -r grp; do
+    [ -n "$grp" ] || continue
     members=$(getent group "$grp" | awk -F: '{print $4}' | tr ',' '\n')
     for m in $members; do
       grep -qx "$m:$grp" "$baseline" || echo "$m in $grp"
     done
-  done <<<"$(cut -d: -f1 "$baseline" | sort -u)")
+  done <<<"$(awk -F: '{print $2}' "$baseline" | sort -u)")
   if [ -n "$unauthorized" ]; then
     echo "$unauthorized" | tee -a "$log"
     if YN_prompt "Remove unauthorized group memberships?"; then
@@ -237,7 +238,7 @@ flag_inactive_accounts() {
   require_root
   local log="${LOGGING_DIR}/users.log"
   local inactive
-  inactive=$(lastlog -b 45 | awk 'NR>1 && $3!="**Never logged in**" && $1!="root"{print $1}')
+  inactive=$(lastlog -b 45 | awk 'NR>1 && $1!="root"{print $1}')
   if [ -n "$inactive" ]; then
     echo "$inactive" | tee -a "$log"
     if YN_prompt "Lock inactive accounts?"; then
@@ -281,7 +282,7 @@ detect_expired_accounts() {
   local expired
   expired=$(awk -F: '{
     user=$1; expiry=$8;
-    if($3>=1000 && expiry!="" && expiry!="99999" && expiry!="") {
+    if($3>=1000 && expiry!="" && expiry!="99999") {
       if (expiry <= int(systime()/86400)) {print user}
     }
   }' /etc/shadow)
@@ -358,6 +359,7 @@ ensure_home_directories() {
     [ -n "$home" ] || continue
     [ -d "$home" ] || missing+="${user}:${home}"$'\n'
   done < /etc/passwd
+  missing=${missing%$'\n'}
   if [ -n "$missing" ]; then
     echo "$missing" | tee -a "$log"
     if YN_prompt "Create missing home directories?"; then
@@ -385,7 +387,7 @@ enforce_strong_hashing() {
     backup_file "$cfg"
     logging_command "grep -q '^ENCRYPT_METHOD' \"$cfg\" && sed -i 's/^ENCRYPT_METHOD.*/ENCRYPT_METHOD YESCRYPT/' \"$cfg\" || echo 'ENCRYPT_METHOD YESCRYPT' >> \"$cfg\"" \
       "Enabled strong password hashing" "Failed to set strong hashing" "auth"
-    return 1
+    return 0
   fi
   echo "Strong password hashing configured" | tee -a "$log"
 }
@@ -401,8 +403,10 @@ flag_unused_system_accounts() {
   require_root
   local log="${LOGGING_DIR}/users.log"
   local stale
-  stale=$(lastlog -b 90 | awk 'NR>1 && $3=="**Never logged in**"{print $1}' | while read -r u; do
-    uid=$(id -u "$u" 2>/dev/null || echo 0)
+  stale=$(lastlog -b 90 | awk 'NR>1{print $1}' | while read -r u; do
+    uid=$(id -u "$u" 2>/dev/null || continue)
+    shell=$(getent passwd "$u" | cut -d: -f7)
+    case "$shell" in */false|*/nologin|"") continue ;; esac
     [ "$uid" -lt 1000 ] && echo "$u"
   done)
   if [ -n "$stale" ]; then
@@ -856,6 +860,16 @@ enforce_tls_web() {
 }
 ```
 
+> **Shared helper (network port parsing used by multiple checks)**
+```bash
+parse_listen_ports() {
+  ss -H -tuln | awk '{
+    if (match($5, /]:([0-9]+)$/, m)) {print m[1]}
+    else if (match($5, /:([0-9]+)$/, m)) {print m[1]}
+  }'
+}
+```
+
 ### 37. Ensure all unused ports are closed
 - **Century Module:** `nmap.sh`
 - **Function Name:** `close_unused_ports`
@@ -868,7 +882,7 @@ close_unused_ports() {
   local allow="${CENTURY_ROOT}/lists/allowed_ports.txt"
   touch "$allow"
   local open
-  open=$(ss -tuln | awk 'NR>1{print $5}' | awk -F: '{print $NF}' | sort -u | grep -v -f "$allow" || true)
+  open=$(parse_listen_ports | sort -u | grep -v -f "$allow" || true)
   if [ -n "$open" ]; then
     echo "$open" | tee -a "$log"
     if YN_prompt "Block unused ports via UFW?"; then
@@ -997,7 +1011,7 @@ audit_open_ports() {
   local allow="${CENTURY_ROOT}/lists/allowed_ports.txt"
   touch "$allow"
   local open
-  open=$(ss -tuln | awk 'NR>1{print $5}' | awk -F: '{print $NF}' | sort -u | grep -v -f "$allow" || true)
+  open=$(parse_listen_ports | sort -u | grep -v -f "$allow" || true)
   if [ -n "$open" ]; then
     echo "$open" | tee -a "$log"
     if YN_prompt "Deny unexpected ports?"; then
@@ -1264,7 +1278,11 @@ check_encrypted_files() {
       plain=1
       echo "$file" | tee -a "$log"
       if YN_prompt "Encrypt $file with gpg symmetric encryption?"; then
-        gpg --yes -c "$file"
+        local gpg_flags="--yes --cipher-algo AES256 --compress-algo 2 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 1048576"
+        [ -n "$CENTURY_GPG_PASSPHRASE" ] && gpg_flags="$gpg_flags --pinentry-mode loopback --passphrase \"$CENTURY_GPG_PASSPHRASE\""
+        if gpg $gpg_flags -c "$file"; then
+          rm -f "$file"
+        fi
       fi
     fi
   done < "$list"
@@ -1573,7 +1591,12 @@ flag_public_services() {
   local allow="${CENTURY_ROOT}/lists/public_services.txt"
   touch "$allow"
   local exposed
-  exposed=$(ss -tuln | awk 'NR>1{print $5}' | grep -E '0.0.0.0|::' | awk -F: '{print $NF}' | grep -v -f "$allow" || true)
+  exposed=$(ss -H -tuln | awk '{
+    addr=$5; port=""; prefix="";
+    if (match(addr, /]:([0-9]+)$/, m)) {port=m[1]; prefix=substr(addr,1,RSTART-2)}
+    else if (match(addr, /:([0-9]+)$/, m)) {port=m[1]; prefix=substr(addr,1,RSTART-2)}
+    if (port!="" && (prefix=="0.0.0.0" || prefix=="::" || prefix=="[::]" || prefix=="*")) print port
+  }' | grep -v -f "$allow" || true)
   if [ -n "$exposed" ]; then
     echo "$exposed" | tee -a "$log"
     if YN_prompt "Restrict exposed services to local interface via UFW?"; then
@@ -1591,22 +1614,26 @@ flag_public_services() {
 - **Century Module:** `services.sh`
 - **Function Name:** `audit_daemon_privileges`
 - **What the function checks:** Service unit `User=` directives missing for non-root services
-- **What it remediates (if safe):** Adds `User=nobody` drop-in when safe
+- **What it remediates (if safe):** Adds `User=nobody` drop-in when safe (skips services listed in `lists/root_required_services.txt`)
 ```bash
 audit_daemon_privileges() {
   require_root
   local log="${LOGGING_DIR}/services.log"
+  local allow="${CENTURY_ROOT}/lists/root_required_services.txt"
+  touch "$allow"
   local suspects
   suspects=$(systemctl list-units --type=service --state=running | awk '{print $1}' | while read -r svc; do
     systemctl show "$svc" -p User | grep -q "User=root" && echo "$svc"
   done)
-  if [ -n "$suspects" ]; then
-    echo "$suspects" | tee -a "$log"
-    if YN_prompt "Add override to run daemons as nobody when safe?"; then
+  local target_services
+  target_services=$(echo "$suspects" | grep -Fvx -f "$allow" || true)
+  if [ -n "$target_services" ]; then
+    echo "$target_services" | tee -a "$log"
+    if YN_prompt "Add override to run approved services as nobody?"; then
       while read -r svc; do
         mkdir -p "/etc/systemd/system/$svc.d"
         printf "[Service]\nUser=nobody\n" > "/etc/systemd/system/$svc.d/override.conf"
-      done <<<"$suspects"
+      done <<<"$target_services"
       systemctl daemon-reload
     fi
     return 1
@@ -1712,14 +1739,18 @@ configure_secure_remote_logging() {
     echo "Set CENTURY_REMOTE_SYSLOG to host:port to enable secure forwarding" | tee -a "$log"
     return 0
   fi
-  logging_command "cat > \"$file\" <<EOF
+  if ! [[ "$target" =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]]; then
+    echo "Invalid remote syslog target format (use host:port)" | tee -a "$log"
+    return 1
+  fi
+  cat > "$file" <<EOF
 \$DefaultNetstreamDriverCAFile /etc/ssl/certs/ca-certificates.crt
 \$ActionSendStreamDriver gtls
 \$ActionSendStreamDriverMode 1
 \$ActionSendStreamDriverAuthMode x509/name
 *.* @@${target};RSYSLOG_SyslogProtocol23Format
 EOF
-systemctl restart rsyslog" \
+  logging_command "systemctl restart rsyslog" \
     "Configured secure remote logging" "Failed to configure remote logging" "logging"
 }
 ```
@@ -2040,7 +2071,7 @@ disable_network_filesystems() {
   if [ -n "$hits" ]; then
     echo "$hits" | tee -a "$log"
     if YN_prompt "Comment out network filesystem mounts?"; then
-      sed -i '/nfs\\|cifs/s/^/#/' /etc/fstab
+      sed -Ei '/(nfs|cifs)/s/^/#/' /etc/fstab
     fi
     return 1
   fi
@@ -2063,7 +2094,9 @@ remove_unused_devices() {
     echo "$unused" | tee -a "$log"
     if YN_prompt "Remove unused device mapper entries from /etc/fstab?"; then
       for dev in $unused; do
-        sed -i "\#${dev}#d" /etc/fstab
+        local escaped_dev
+        escaped_dev=$(printf '%s\n' "$dev" | sed 's/[.[\^$*+?|(){}]/\\&/g; s#/#\\/#g')
+        sed -i "/^$escaped_dev/d" /etc/fstab
       done
     fi
     return 1
