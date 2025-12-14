@@ -1,89 +1,178 @@
 # Century - CyberPatriot Linux Hardening Framework
 
-> **Elite Linux hardening toolkit for CyberPatriot competitions and professional system security**
+> **Comprehensive Linux security hardening toolkit for CyberPatriot competitions and professional system administrators**
 
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%20LTS-orange.svg)](https://ubuntu.com)
 [![Python](https://img.shields.io/badge/Python-3.8+-green.svg)](https://python.org)
 [![Bash](https://img.shields.io/badge/Bash-5.0+-yellow.svg)](https://www.gnu.org/software/bash/)
-[![Modernized](https://img.shields.io/badge/Status-Modernized%202024-brightgreen.svg)](https://github.com/Batman-0102/Linux)
 
-## 🎯 Recent Major Updates (November 2024)
+## 📋 Table of Contents
 
-**Century v3.1 - CIS Benchmark Expansion & Complete Optimization:**
-- 🆕 4 new CIS benchmark hardening scripts added
-- 📋 Scripts consolidated from 33 to 29 optimized modules (-12%)
-- 🔐 Comprehensive system auditing with auditd (CIS 4.1)
-- 💾 Filesystem hardening with secure mount options (CIS 1.1)
-- 🔒 GRUB bootloader password protection (CIS 1.4)
-- 🛡️ AppArmor mandatory access control (CIS 1.6)
-- ⚡ Enhanced 6 core scripts with ~3,500 lines of improvements
-- 🗑️ Removed ~800 lines of duplicate code
-- ✅ All scripts standardized with common.sh, backups, and logging
-- 🎯 Risk-based categorization (CRITICAL/HIGH/MEDIUM/LOW)
+1. [Overview](#overview)
+2. [Architecture](#architecture)
+3. [Installation](#installation)
+4. [Quick Start](#quick-start)
+5. [Core Components](#core-components)
+6. [Hardening Modules](#hardening-modules)
+7. [Python Libraries](#python-libraries)
+8. [Configuration](#configuration)
+9. [Security Features](#security-features)
+10. [Baselining System](#baselining-system)
+11. [Usage Examples](#usage-examples)
+12. [Best Practices](#best-practices)
+13. [File Structure](#file-structure)
+14. [Contributing](#contributing)
 
-**Century v3.0 - Complete Modernization:**
-- ✨ 7 core scripts completely rewritten (~2,500+ lines modernized)
-- 🔒 150+ security parameters configured (was ~30)
-- 🛡️ Modern cryptographic standards throughout
-- ⚡ Competition-optimized workflows (12-25 min core hardening)
-- 📝 Comprehensive documentation and inline help
-- ✅ CIS benchmark compliance
-- 🔧 Enhanced error handling and safety features
-
-**See [CHANGELOG](#changelog) below for detailed improvements**
+---
 
 ## 🚀 Overview
 
-**Century** is a comprehensive, modular, and competition-ready Linux hardening framework specifically designed for CyberPatriot competitions and professional system administrators. Built from extensive analysis of **380+ security scripts** from 13 open-source security projects, Century provides battle-tested hardening techniques in a safe, maintainable, and user-friendly package.
+**Century** is a modular, comprehensive Linux hardening framework designed specifically for CyberPatriot competitions and professional Linux system security. The framework provides 31+ hardening modules, a sophisticated Python orchestration system, and extensive security auditing capabilities.
 
 ### Key Features
 
 ✅ **Comprehensive Security Coverage**
-- User account auditing and hardening  
-- Service lockdown and management
+- 31+ hardening modules covering all aspects of Linux security
+- User account auditing and management
+- Service lockdown and hardening
+- Network security and firewall configuration
+- Kernel parameter tuning (80+ sysctl parameters)
+- SSH and PAM security hardening
+- CIS benchmark compliance (4 dedicated modules)
 - Malware and rootkit detection
 - File permission enforcement
-- Firewall configuration
-- SSH/PAM security hardening
-- Startup script auditing
-- Prohibited software detection
-- Network configuration hardening
-- Kernel parameter tuning
 
-✅ **Production-Ready Architecture**
-- Modular design with reusable libraries
-- Function-based implementation
-- Importable Python/Bash modules
-- Comprehensive logging system
-- Automatic backup creation
-- User-friendly interactive menus
-- Safe, undo-friendly operations
+✅ **Professional Architecture**
+- Python-based orchestration system (century.py)
+- Modular bash library (common.sh) with 15+ utility functions
+- Comprehensive logging framework with JSON/text output
+- Automatic backup system before all modifications
+- Configuration management via JSON
+- Status tracking across all modules
+- Color-coded interactive menus
 
 ✅ **Competition-Optimized**
 - CyberPatriot-specific security checks
+- Risk-based categorization (CRITICAL/HIGH/MEDIUM/LOW)
 - Rapid vulnerability identification
-- Streamlined workflow
-- Detailed reporting
-- Time-efficient execution
+- Time-efficient execution (12-25 min for core hardening)
+- Comprehensive reporting system
 
 ---
 
-## 📋 Table of Contents
+## 🏗️ Architecture
 
-1. [Installation](#installation)
-2. [Quick Start](#quick-start)
-3. [Architecture](#architecture)
-4. [Modules Overview](#modules-overview)
-5. [Security Features](#security-features)
-6. [Security Research & Integration](#security-research--integration)
-7. [Usage Guide](#usage-guide)
-8. [Configuration](#configuration)
-9. [Logging and Reporting](#logging-and-reporting)
-10. [Best Practices](#best-practices)
-11. [Troubleshooting](#troubleshooting)
-12. [Contributing](#contributing)
-13. [Credits](#credits)
+### Directory Structure
+
+```
+Linux/
+├── century/                           # Main hardening framework directory
+│   ├── century.py                     # Python orchestrator (622 lines)
+│   ├── common.sh                      # Bash utility library (372 lines)
+│   ├── initialize.sh                  # Environment setup script
+│   ├── config.json                    # Configuration file
+│   ├── status.txt                     # Module execution tracking
+│   │
+│   ├── lib/                           # Python libraries
+│   │   ├── logger.py                  # Logging framework (416 lines)
+│   │   ├── utils.py                   # Utility functions (555 lines)
+│   │   ├── config.py                  # Configuration management (293 lines)
+│   │   ├── cyberpatriot_checks.py     # Security checker (730+ lines)
+│   │   └── common_functions.sh        # Legacy bash library (715 lines)
+│   │
+│   ├── lists/                         # Configuration lists
+│   │   ├── malicious_apps.txt         # Prohibited software (~140 entries)
+│   │   ├── games.txt                  # Games to remove
+│   │   ├── non_critical_services.txt  # Services safe to disable
+│   │   └── rootkits_backdoors.txt     # Known malware signatures
+│   │
+│   ├── hardened/                      # Hardened configuration templates
+│   │   ├── sshd_config                # Secure SSH configuration
+│   │   ├── sysctl.conf                # Kernel security parameters
+│   │   ├── login.defs                 # Password/login policies
+│   │   ├── pwquality.conf             # Password complexity rules
+│   │   ├── sources.list               # Secure APT sources
+│   │   └── vsftpd.conf                # FTP server configuration
+│   │
+│   ├── baselining/                    # System baseline snapshots (~2000 files)
+│   │   ├── etc/                       # Complete /etc directory snapshot
+│   │   ├── pam.d/                     # PAM configuration snapshots
+│   │   ├── sources.list               # Original APT sources
+│   │   ├── sshd_config                # Original SSH config
+│   │   ├── sysctl.conf                # Original kernel parameters
+│   │   └── ... (extensive system state)
+│   │
+│   ├── logging/                       # Log files (auto-created)
+│   ├── backups/                       # File backups (auto-created)
+│   ├── copies/                        # Temporary file copies
+│   │
+│   ├── System Hardening Scripts:
+│   │   ├── fixing_apt.sh              # APT configuration
+│   │   ├── cron_hardening.sh          # Cron security
+│   │   ├── permissions.sh             # File permissions (340 lines)
+│   │   ├── disable_core_dumps.sh      # Core dump control
+│   │   └── update_policy.sh           # Automatic updates
+│   │
+│   ├── Network Security Scripts:
+│   │   ├── ufw.sh                     # Firewall (400+ lines, 27+ ports)
+│   │   ├── sshd_hardening.sh          # SSH hardening (450+ lines)
+│   │   ├── sysctl_hardening.sh        # Kernel params (500+ lines, 80+ params)
+│   │   └── nmap.sh                    # Port scanning (200 lines)
+│   │
+│   ├── User Management Scripts:
+│   │   ├── hidden_users.sh            # User auditing (390 lines, 9 checks)
+│   │   ├── users.sh                   # User management
+│   │   ├── sudoers.sh                 # Sudoers auditing
+│   │   ├── passwords.sh               # Password changes
+│   │   ├── password_policy.sh         # Password policies
+│   │   ├── groups.sh                  # Group management (200+ lines)
+│   │   └── display_manager.sh         # Display manager hardening
+│   │
+│   ├── Service & Software Scripts:
+│   │   ├── services.sh                # Service management (380 lines, 50+ services)
+│   │   └── remove_hacking_tools.sh    # Remove prohibited software
+│   │
+│   ├── Authentication Scripts:
+│   │   └── pam_hardening.sh           # PAM configuration
+│   │
+│   ├── Application Scripts:
+│   │   ├── apache.sh                  # Apache hardening
+│   │   └── browser.sh                 # Browser security
+│   │
+│   ├── Security Auditing Scripts:
+│   │   ├── clamav.sh                  # Antivirus scanning
+│   │   ├── stegseek.sh                # Steganography detection
+│   │   ├── locate_files.sh            # File discovery
+│   │   ├── rootkits_backdoors.sh      # Rootkit detection (420 lines)
+│   │   └── suid.sh                    # SUID file auditing (280+ lines)
+│   │
+│   ├── CIS Benchmark Scripts (NEW):
+│   │   ├── auditd_hardening.sh        # System auditing (280+ lines, CIS 4.1)
+│   │   ├── filesystem_hardening.sh    # Filesystem security (300+ lines, CIS 1.1)
+│   │   ├── bootloader_hardening.sh    # GRUB security (260+ lines, CIS 1.4)
+│   │   └── access_control_hardening.sh # AppArmor MAC (290+ lines, CIS 1.6)
+│   │
+│   └── Utility Scripts:
+│       ├── kernel.sh                  # Kernel management
+│       ├── clean_kernels.sh           # Remove old kernels
+│       └── baselining.sh              # System baselining
+│
+└── Testing/                           # Test scripts
+    ├── test1.sh                       # General testing
+    ├── colour.sh / colour.py          # Color output demos
+    ├── create_hidden_users.sh         # Test user creation
+    └── create_users.sh                # Regular user creation
+```
+
+### Statistics
+
+- **Total Files in Century**: 3000+ files
+- **Main Scripts**: 37 shell scripts
+- **Python Files**: 5 modules
+- **Total Lines of Code**: 7828+ lines (main scripts only)
+- **Baselining Files**: ~2000 system configuration snapshots
+- **Python Library Lines**: ~2700+ lines
+- **Configuration Lists**: 4 files with 140+ malicious applications
 
 ---
 
@@ -93,12 +182,12 @@
 
 ```bash
 # Ubuntu Server 22.04 LTS (primary target)
-# Also compatible with Ubuntu 20.04, Debian 10+, and similar distributions
+# Compatible with Ubuntu 20.04, Debian 10+, and similar distributions
 
 # Update system
 sudo apt-get update && sudo apt-get upgrade -y
 
-# Install Python 3 and pip (if not present)
+# Install Python 3 and pip
 sudo apt-get install -y python3 python3-pip
 
 # Install required Python package
@@ -106,6 +195,10 @@ pip3 install colorama
 
 # Optional but recommended tools
 sudo apt-get install -y git vim wget curl
+
+# Note: nmap is useful for security scanning but may be restricted in some environments
+# Install only if permitted by your organization
+sudo apt-get install -y nmap
 ```
 
 ### Clone Repository
@@ -118,16 +211,9 @@ cd Linux/century
 
 # Make scripts executable
 chmod +x *.sh *.py
-```
 
-### Initial Setup
-
-```bash
-# Run initialization script (creates directories, sets up environment)
+# Run initialization script
 sudo bash initialize.sh
-
-# Create configuration file (optional - uses defaults if not present)
-python3 -c "from lib.config import create_default_config; create_default_config()"
 ```
 
 ---
@@ -141,557 +227,613 @@ cd ~/Linux/century
 sudo python3 century.py
 ```
 
-The interactive menu organizes all hardening modules by category:
+The interactive menu provides access to 31 modules organized by category:
 
-- **SYSTEM HARDENING**: APT, Cron, Permissions, Core Dumps
-- **NETWORK SECURITY**: UFW Firewall, SSH, Kernel (sysctl)
-- **USER MANAGEMENT**: Users, Sudoers, Passwords, Password Policy
-- **SERVICE & SOFTWARE**: Remove bad software, Disable services, Updates
-- **AUTHENTICATION**: PAM hardening
-- **APPLICATIONS**: Apache, ClamAV, Stegseek
-- **SYSTEM AUDITING**: Nmap scan, File discovery
-- **SPECIAL OPTIONS**: Security scan, Run all modules, Generate report
+### Module Categories
 
-### Competition Workflow (50-minute round)
+**System Hardening** (Modules 1-3, 11, 17-18)
+- Configure APT package manager
+- Harden Cron scheduled tasks
+- Set file permissions
+- Configure automatic updates
+- Disable core dumps
+- Remove old kernels
 
-**Phase 1: Assessment (5 min)**
-```bash
-sudo python3 century.py  # Select option 21 (Security Scan)
-```
+**Network Security** (Modules 4, 13-14, 19)
+- Setup UFW firewall (27+ blocked ports)
+- Harden SSH daemon (modern crypto)
+- Harden kernel parameters (80+ sysctl params)
+- Nmap port scanning
 
-**Phase 2: User Security (10 min)** - Modules 5, 6, 7, 8
+**User Management** (Modules 5-8, 15, 23-24)
+- Manage users
+- Check sudoers configuration
+- Change passwords
+- Set password policies
+- Harden display manager
+- Audit user security (9 comprehensive checks)
+- Manage groups
 
-**Phase 3: Network & Services (10 min)** - Modules 4, 10, 13
+**Services & Software** (Modules 9-10, 16)
+- Remove hacking tools and games
+- Disable insecure services (50+ service checks)
+- Harden Apache web server
 
-**Phase 4: System Hardening (15 min)** - Modules 2, 3, 12, 14, 16
+**Authentication** (Module 12)
+- Harden PAM configuration
 
-**Phase 5: Final Sweep (10 min)** - Modules 9, 18, 19, then option 99 (Report)
+**Security Auditing** (Modules 20-22, 25-26)
+- Find suspicious files
+- ClamAV antivirus scan
+- Stegseek steganography detection
+- Audit SUID/SGID files
+- Rootkit detection (multi-scanner)
 
----
+**CIS Benchmark Hardening** (Modules 28-31)
+- Auditd hardening (CIS 4.1) - 80+ audit rules
+- Filesystem hardening (CIS 1.1) - Mount options, sticky bits
+- Bootloader hardening (CIS 1.4) - GRUB password protection
+- Access control (CIS 1.6) - AppArmor MAC enforcement
 
-## 🏗️ Architecture
+**Browser Security** (Module 27)
+- Configure browser security settings
 
-### Directory Structure
-
-```
-Linux/
-├── century/                        # Main hardening framework (75+ shell scripts, 6 Python files)
-│   ├── lib/                       # Shared libraries
-│   │   ├── logger.py              # Python logging framework (460 lines)
-│   │   ├── utils.py               # Python utilities (570 lines)
-│   │   ├── config.py              # Configuration management (270 lines)
-│   │   ├── cyberpatriot_checks.py # Security checker (730 lines)
-│   │   └── common_functions.sh    # Bash library (715 lines)
-│   │
-│   ├── logging/                   # Log files (auto-created)
-│   ├── backups/                   # File backups (auto-created)
-│   ├── baselining/                # System baseline snapshots
-│   ├── copies/                    # Temporary file copies
-│   ├── lists/                     # Configuration lists
-│   │   ├── malicious_apps.txt     # Prohibited software list
-│   │   ├── games.txt              # Games to remove
-│   │   ├── non_critical_services.txt  # Services safe to disable
-│   │   └── rootkits_backdoors.txt # Known malware signatures
-│   │
-│   ├── hardened/                  # Hardened config templates
-│   │   ├── sshd_config            # Secure SSH configuration
-│   │   ├── sysctl.conf            # Kernel security parameters
-│   │   ├── login.defs             # Password/login policies
-│   │   ├── pwquality.conf         # Password quality rules
-│   │   ├── sources.list           # Secure APT sources
-│   │   └── vsftpd.conf            # FTP server config
-│   │
-│   ├── century.py                 # Main orchestrator (interactive menu)
-│   ├── initialize.sh              # Setup script
-│   ├── common.sh                  # Modern bash library v3.0
-│   │
-│   ├── System Hardening:
-│   │   ├── fixing_apt.sh          # APT configuration
-│   │   ├── cron_hardening.sh      # Cron security
-│   │   ├── permissions.sh         # File permissions
-│   │   ├── disable_core_dumps.sh  # Core dump control
-│   │   └── update_policy.sh       # Automatic updates
-│   │
-│   ├── Network Security:
-│   │   ├── ufw.sh                 # Firewall (v3.0, 27+ ports blocked)
-│   │   ├── sshd_hardening.sh      # SSH hardening (v3.0)
-│   │   ├── sysctl_hardening.sh    # Kernel params (v3.0, 80+ params)
-│   │   └── nmap.sh                # Port scanner (v3.0)
-│   │
-│   ├── User Management:
-│   │   ├── hidden_users.sh        # User auditing (v3.0, 7 checks)
-│   │   ├── hidden_users_enhanced.sh  # Enhanced version
-│   │   ├── users.sh               # User management
-│   │   ├── sudoers.sh             # Sudoers auditing
-│   │   ├── passwords.sh           # Password changes
-│   │   ├── password_policy.sh     # Password policies
-│   │   └── groups.sh              # Group management
-│   │
-│   ├── Services & Software:
-│   │   ├── services.sh            # Service mgmt (v3.0, 50+ services)
-│   │   ├── services_enhanced.sh   # Enhanced version
-│   │   └── remove_hacking_tools.sh  # Remove prohibited software
-│   │
-│   ├── Authentication:
-│   │   └── pam_hardening.sh       # PAM configuration
-│   │
-│   ├── Applications:
-│   │   ├── apache.sh              # Apache hardening
-│   │   └── browser.sh             # Browser security
-│   │
-│   ├── Security Auditing:
-│   │   ├── clamav.sh              # Antivirus scanning
-│   │   ├── stegseek.sh            # Steganography detection
-│   │   ├── locate_files.sh        # File discovery
-│   │   ├── rootkits_backdoors.sh  # Rootkit detection
-│   │   └── suid.sh                # SUID file auditing
-│   │
-│   ├── Utilities:
-│   │   ├── kernel.sh              # Kernel installation
-│   │   └── baselining.sh          # System baselining
-│   │
-│   ├── config.json                # Configuration file
-│   └── status.txt                 # Module execution tracking
-│
-└── Testing/                       # Test and development scripts
-    ├── test1.sh                   # General testing
-    ├── colour.sh / colour.py      # Color output demos
-    ├── create_hidden_users.sh     # Test user creation
-    └── create_users.sh            # Regular user creation
-```
-
-### Core Components
-
-#### Python Libraries (lib/)
-
-**logger.py** - Comprehensive logging with multiple levels, JSON/text output, action tracking, automatic summaries
-
-**utils.py** - BackupManager, user confirmations, command execution, file operations, progress bars
-
-**config.py** - Centralized settings, JSON configuration support
-
-**cyberpatriot_checks.py** - 7 security check categories for competition scenarios
-
-#### Bash Library
-
-**lib/common_functions.sh** (Legacy) - Original bash utilities
-
-**common.sh** ✨ **v3.0** - Modernized foundation library with:
-- Strict error handling (set -euo pipefail + traps)
-- 15+ utility functions (`require_root`, `backup_file`, `safe_execute`, etc.)
-- Enhanced logging with timestamps
-- Smart user detection (sudo/non-sudo)
-- Consistent error handling patterns
-- Exported color variables for all scripts
+**Special Options**
+- **Option 77**: Run comprehensive security scan
+- **Option 88**: Run all modules sequentially
+- **Option 99**: Generate detailed report
+- **Option 0**: Exit
 
 ---
 
-## 📁 Complete File Reference
+## 🎯 Core Components
 
-### Orchestration & Core
+### 1. Century Orchestrator (century.py)
 
-| File | Purpose | Details |
-|------|---------|---------|
-| **century.py** | Main orchestrator | Interactive menu system, 20+ modules organized by category |
-| **initialize.sh** | Setup script | Creates directories, sets up environment |
-| **common.sh** | Bash library v3.0 | 350 lines, 15+ utility functions, strict error handling |
-| **config.json** | Configuration | JSON-based settings for all modules |
-| **status.txt** | Execution tracking | Records completion status of each module |
+The main orchestration system provides:
+- Interactive menu with 31 modules
+- Module execution management
+- Status tracking and persistence
+- Comprehensive security scanning
+- Report generation
+- Batch execution mode
+- Color-coded status indicators
 
-### System Hardening (5 scripts)
+**Key Features:**
+- Automatic backup before modifications
+- Configuration validation
+- Root privilege verification
+- User confirmation prompts
+- Detailed logging (JSON + text)
+- Session persistence via status.txt
 
-| File | Purpose | Key Features |
-|------|---------|-------------|
-| **fixing_apt.sh** | APT security | Update sources, auto-updates, unattended-upgrades |
-| **cron_hardening.sh** | Cron security | Restrict access, permissions, allow/deny lists |
-| **permissions.sh** | File permissions | World-writable files, unowned files, system permissions |
-| **disable_core_dumps.sh** | Core dump control | Disable apport, configure systemd-coredump |
-| **update_policy.sh** | Update automation | Configure automatic security updates |
+### 2. Common Library (common.sh)
 
-### Network Security (4 scripts) - All v3.0
+Provides shared functionality for all bash scripts:
 
-| File | Purpose | Key Features | Status |
-|------|---------|-------------|--------|
-| **ufw.sh** | Firewall | 27+ blocked ports, SSH rate limit, IPv6 support | ✨ v3.0 |
-| **sshd_hardening.sh** | SSH security | Modern ciphers, KEX, MACs, CIS benchmarks | ✨ v3.0 |
-| **sysctl_hardening.sh** | Kernel hardening | 80+ parameters, ASLR, IP spoofing protection | ✨ v3.0 |
-| **nmap.sh** | Port scanning | 4-stage scanning, service detection | ✨ v3.0 |
+**Error Handling:**
+- Strict bash mode (`set -euo pipefail`)
+- Error trapping with line numbers
+- Safe command execution
 
-### User Management (7 scripts)
+**Core Functions:**
+- `require_root()` - Root privilege verification
+- `command_exists()` - Command availability checking
+- `backup_file()` - Timestamped file backups
+- `safe_execute()` - Non-fatal command execution
+- `disable_service()` - Safe service management
+- `toggle_service()` - Service state toggling
+- `YN_prompt()` - User confirmation prompts
+- `logging_command()` - Command execution with logging
+- `status_success()` - Module status tracking
+- `check_permissions()` - File permission verification
 
-| File | Purpose | Key Features | Status |
-|------|---------|-------------|--------|
-| **hidden_users.sh** | User auditing | 7 security checks, UID 0 detection, duplicate detection | ✨ v3.0 |
-| **hidden_users_enhanced.sh** | Enhanced auditing | Modular functions, comprehensive logging | Enhanced |
-| **users.sh** | User management | List and manage system users (UID >= 1000) |
-| **sudoers.sh** | Sudo auditing | NOPASSWD detection, permissions check, UID 0 audit |
-| **passwords.sh** | Password changes | Bulk password updates for users |
-| **password_policy.sh** | Password policy | Aging, complexity, history enforcement |
-| **groups.sh** | Group management | Group membership auditing and management |
+**Exported Variables:**
+- Color codes (16 foreground + 16 background colors)
+- Text formatting (bold, dim, blink)
+- Directory paths (SCRIPT_DIR, CENTURY_ROOT, LOGGING_DIR)
+- Primary user detection (handles sudo context)
 
-### Services & Software (3 scripts)
+### 3. Initialization Script (initialize.sh)
 
-| File | Purpose | Key Features | Status |
-|------|---------|-------------|--------|
-| **services.sh** | Service management | 50+ services, 7 risk categories (CRITICAL→LOW) | ✨ v3.0 |
-| **services_enhanced.sh** | Enhanced service mgmt | Comprehensive safety checks, detailed logging | Enhanced |
-| **remove_hacking_tools.sh** | Software removal | Remove hacking tools, games, media players from lists |
-
-### Authentication (1 script)
-
-| File | Purpose | Key Features |
-|------|---------|-------------|
-| **pam_hardening.sh** | PAM configuration | Password rules, history, cracklib/pwquality |
-
-### Application Hardening (2 scripts)
-
-| File | Purpose | Key Features |
-|------|---------|-------------|
-| **apache.sh** | Apache security | Security headers, disable risky modules |
-| **browser.sh** | Browser hardening | Browser security configuration |
-
-### Security Auditing (5 scripts)
-
-| File | Purpose | Key Features |
-|------|---------|-------------|
-| **clamav.sh** | Antivirus | ClamAV installation and full system scan |
-| **stegseek.sh** | Steganography | Detect hidden data in image files |
-| **locate_files.sh** | File discovery | Find media files, SUID files, configs, backups |
-| **rootkits_backdoors.sh** | Rootkit detection | Scan for rootkits and backdoors |
-| **suid.sh** | SUID auditing | Find and audit SUID/SGID files against whitelist |
-
-### Utilities (2 scripts)
-
-| File | Purpose | Key Features |
-|------|---------|-------------|
-| **kernel.sh** | Kernel management | Install new kernel, update GRUB, reboot |
-| **baselining.sh** | System baselining | Create baseline, compare with Meld |
-
-### Legacy Scripts (2 scripts)
-
-| File | Purpose |
-|------|---------|
-| **sshd_hardening_old.sh** | Previous SSH hardening version (preserved for reference) |
-| **sysctl_hardening_old.sh** | Previous kernel hardening version (preserved for reference) |
-
-### Python Libraries (lib/ directory)
-
-| File | Lines | Purpose |
-|------|-------|---------|
-| **logger.py** | 460 | Comprehensive logging: JSON/text output, action tracking, summaries |
-| **utils.py** | 570 | BackupManager, command execution, confirmations, progress bars |
-| **config.py** | 270 | Configuration management, JSON support, dataclass-based |
-| **cyberpatriot_checks.py** | 730 | Security checker with 7 categories of checks |
-| **common_functions.sh** | 715 | Legacy bash utilities (retained for compatibility) |
-
-### Configuration Lists (lists/ directory)
-
-| File | Size | Purpose |
-|------|------|---------|
-| **malicious_apps.txt** | 3KB | List of prohibited/malicious applications to remove |
-| **games.txt** | 150B | List of games to remove for compliance |
-| **non_critical_services.txt** | 328B | Services that can be safely disabled |
-| **rootkits_backdoors.txt** | 10B | Known rootkit/backdoor signatures |
-
-### Hardened Templates (hardened/ directory)
-
-| File | Purpose |
-|------|---------|
-| **sshd_config** | Secure SSH daemon configuration with modern crypto |
-| **sysctl.conf** | Kernel security parameters template |
-| **login.defs** | Password and login policy configuration |
-| **pwquality.conf** | Password quality requirements (complexity, length) |
-| **sources.list** | Secure APT package sources for Ubuntu 22.04 |
-| **vsftpd.conf** | Hardened FTP server configuration |
-
-### Testing Scripts (Testing/ directory)
-
-| File | Purpose |
-|------|---------|
-| **test1.sh** | General testing script |
-| **colour.sh** | Bash color output demonstration |
-| **colour.py** | Python color output demonstration |
-| **create_hidden_users.sh** | Create test users for detection testing |
-| **create_users.sh** | Create regular test users |
-
-### Auto-Generated Directories
-
-| Directory | Purpose |
-|-----------|---------|
-| **logging/** | Session logs, JSON logs, module logs (auto-created) |
-| **backups/** | Timestamped backups of modified files (auto-created) |
-| **baselining/** | System baseline snapshots for comparison |
-| **copies/** | Temporary file copies during processing |
-
-### Repository Statistics
-
-- **Total Shell Scripts**: 75
-- **Total Python Files**: 6
-- **Modernized Scripts (v3.0)**: 7 core scripts
-- **Configuration Lists**: 4 files
-- **Hardened Templates**: 6 files
-- **Python Library Lines**: ~2,700+
-- **Total Lines Added (v3.0)**: ~2,500+
+Sets up the Century environment:
+- Creates required directories
+- Displays ASCII banner
+- Runs startup checks
+- Captures system state (dmesg)
+- Prepares logging infrastructure
 
 ---
 
-## 📦 Modules Overview
+## 📦 Hardening Modules
 
 ### System Hardening
 
-| # | Script | Purpose | Key Features |
-|---|--------|---------|-------------|
-| 1 | fixing_apt.sh | Configure APT | Updates sources, auto-updates, unattended-upgrades |
-| 2 | cron_hardening.sh | Harden Cron | Restrict access, permissions, allow/deny lists |
-| 3 | permissions.sh | File Permissions | World-writable files, unowned files, system permissions |
-| 16 | disable_core_dumps.sh | Core Dumps | Disable apport, configure systemd-coredump |
+#### fixing_apt.sh - APT Configuration
+- Updates package sources to secure mirrors
+- Configures automatic security updates
+- Installs and configures unattended-upgrades
+- Verifies APT source authentication
+
+#### cron_hardening.sh - Cron Security
+- Restricts cron access with `/etc/cron.allow`
+- Removes `/etc/cron.deny`
+- Sets proper permissions on cron directories
+- Audits existing cron jobs for suspicious entries
+
+#### permissions.sh - File Permissions (340 lines)
+- World-writable file detection and fixing
+- Unowned file identification
+- Critical system file permission enforcement
+- Executable detection in /tmp and /var/tmp
+- Home directory permission auditing
+- Smart permission dictionary with validation
+
+#### disable_core_dumps.sh - Core Dump Control
+- Disables apport crash reporting
+- Configures systemd-coredump
+- Sets kernel core dump limits
+- Prevents core dumps from revealing sensitive data
+
+#### update_policy.sh - Automatic Updates
+- Configures unattended-upgrades
+- Sets automatic security update policies
+- Configures update notifications
 
 ### Network Security
 
-| # | Script | Purpose | Key Features | Status |
-|---|--------|---------|-------------|--------|
-| 4 | ufw.sh | UFW Firewall | 27+ blocked ports, SSH rate limit, IPv6, 10-step config | ✨ **v3.0** |
-| 13 | sshd_hardening.sh | SSH Security | Modern ciphers, KEX, MACs, crypto hardening, validation | ✨ **v3.0** |
-| 14 | sysctl_hardening.sh | Kernel Hardening | 80+ parameters, ASLR, IP spoofing, SYN flood protection | ✨ **v3.0** |
-| 17 | nmap.sh | Port Scanning | 4-stage scanning, modern flags, service detection | ✨ **v3.0** |
+#### ufw.sh - Firewall (400+ lines)
+**10-Step Hardening Process:**
+1. UFW installation verification
+2. Current status display
+3. Configuration backup
+4. Secure default policies (deny incoming, allow outgoing)
+5. Block 27+ insecure ports
+6. SSH rate limiting (6 attempts/30 seconds)
+7. IPv6 protection
+8. Logging configuration
+9. Custom port management
+10. Activation and verification
+
+**Blocked Ports:**
+- Telnet (23), FTP (21/20), TFTP (69)
+- RPC (111), NetBIOS (137-139), SMB (445)
+- Databases (1433, 1521, 3306, 5432, 6379, 27017)
+- RDP (3389), VNC (5900)
+- Backdoor ports (1337, 31337)
+- And many more
+
+#### sshd_hardening.sh - SSH Security (450+ lines)
+**10-Step Enterprise Hardening:**
+1. Configuration backup
+2. Template application
+3. Core security settings
+4. Cryptographic hardening
+5. Access control configuration
+6. User/group restrictions
+7. File permission hardening
+8. Configuration validation
+9. Service restart
+10. Verification and summary
+
+**Security Features:**
+- Root login disabled
+- Empty passwords blocked
+- Maximum 3 authentication attempts
+- Modern ciphers only (chacha20-poly1305, aes256-gcm)
+- Strong MACs (hmac-sha2-512-etm, hmac-sha2-256-etm)
+- Secure KEX (curve25519-sha256, diffie-hellman-group16-sha512)
+- Modern host keys (ed25519, rsa-sha2-512/256)
+- Timeout configurations (60s login grace, client alive checks)
+
+#### sysctl_hardening.sh - Kernel Parameters (500+ lines)
+**7-Step Comprehensive Hardening:**
+1. Configuration backup
+2. Template application
+3. Century config creation (`/etc/sysctl.d/99-century-hardening.conf`)
+4. IPv6 configuration choice
+5. Parameter application
+6. Critical parameter verification
+7. Summary and reporting
+
+**80+ Security Parameters:**
+- **Network IPv4:** IP spoofing protection, SYN flood protection, ICMP redirect blocking, source routing disabled, Martian packet logging, ARP filtering
+- **Network IPv6:** Forwarding control, redirect blocking, source routing disabled, RA configuration
+- **Kernel Security:** ASLR (level 2), kernel pointer restrictions, dmesg restrictions, ptrace restrictions, SysRq disabled
+- **Filesystem:** Protected symlinks/hardlinks/FIFOs/regular files, SUID dump disabled
+- **TCP/IP Stack:** Keepalive tuning, connection limits, window scaling
+
+#### nmap.sh - Port Scanning (200 lines)
+**4-Stage Scanning:**
+1. Quick scan (top 1000 ports)
+2. Full port scan (all 65535 ports)
+3. Service version detection
+4. Vulnerability scanning (optional)
 
 ### User Management
 
-| # | Script | Purpose | Key Features | Status |
-|---|--------|---------|-------------|--------|
-| 5 | hidden_users.sh | User Auditing | 7 security checks, hidden root, empty passwords, duplicate UIDs | ✨ **v3.0** |
-| 6 | sudoers.sh | Sudo Configuration | NOPASSWD detection, permissions, UID 0 checks | |
-| 7 | passwords.sh | Password Changes | Bulk password updates | |
-| 8 | password_policy.sh | Password Policy | Aging policy, complexity requirements | |
-| 12 | pam_hardening.sh | PAM Configuration | Strong password rules, history, cracklib/pwquality | |
+#### hidden_users.sh - User Security Auditing (390 lines)
+**9 Comprehensive Security Checks:**
 
-### Service & Software
+1. **Hidden Root Accounts** (CRITICAL)
+   - Detects UID 0 users other than 'root'
+   - Automatic remediation via UID change or removal
+   - Backup before modifications
 
-| # | Script | Purpose | Key Features | Status |
-|---|--------|---------|-------------|--------|
-| 9 | remove_hacking_tools.sh | Remove Bad Software | Hacking tools, games, media players | |
-| 10 | services.sh | Service Management | 50+ services, 7 risk categories, CRITICAL→LOW prioritization | ✨ **v3.0** |
-| 11 | update_policy.sh | Update Configuration | Automatic security updates | |
+2. **Empty Passwords** (CRITICAL)
+   - Scans /etc/shadow for blank password fields
+   - Account locking or removal options
 
-### Applications & Auditing
+3. **Duplicate UIDs** (HIGH)
+   - Identifies users sharing the same UID
+   - Prevents identity confusion attacks
 
-| # | Script | Purpose | Key Features |
-|---|--------|---------|-------------|
-| 15 | apache.sh | Apache Hardening | Security headers, disable risky modules |
-| 18 | locate_files.sh | File Discovery | Media files, SUID files, config/backup files |
-| 19 | clamav.sh | Malware Scanning | ClamAV installation and full system scan |
-| 20 | stegseek.sh | Steganography Detection | Find hidden data in images |
-| 24 | suid.sh | SUID File Audit | Find and validate SUID/SGID binaries |
-| 25 | rootkits_backdoors.sh | Rootkit Detection | rkhunter, chkrootkit, lynis scans |
+4. **Duplicate Usernames** (HIGH)
+   - Detects multiple entries with same username
+   - Prevents authentication bypasses
 
-### Additional User & Group Management
+5. **Unusual Login Shells** (MEDIUM)
+   - Identifies suspicious shell assignments
+   - Detects potential backdoors
 
-| # | Script | Purpose | Key Features | Status |
-|---|--------|---------|-------------|--------|
-| 21 | hidden_users.sh | User Auditing | 7 security checks, hidden root, empty passwords | ✨ **v3.0** |
-| 22 | hidden_users_enhanced.sh | Enhanced User Audit | Modular functions, detailed logging | Enhanced |
-| 23 | groups.sh | Group Management | Display groups with UID > 1000 | |
+6. **Suspicious Home Directories** (MEDIUM)
+   - Checks for unusual home directory locations
+   - Identifies privilege escalation attempts
 
-### CIS Benchmark Hardening (NEW)
+7. **Missing Home Directories** (INFO)
+   - Identifies users without home directories
+   - Helps maintain system integrity
 
-| # | Script | Purpose | CIS Section | Key Features | Status |
-|---|--------|---------|-------------|-------------|--------|
-| 27 | auditd_hardening.sh | System Auditing | CIS 4.1 | 80+ audit rules, immutable config, comprehensive logging | ✨ **NEW** |
-| 28 | filesystem_hardening.sh | Filesystem Security | CIS 1.1 | Mount options (nodev, nosuid, noexec), sticky bit, USB disable | ✨ **NEW** |
-| 29 | bootloader_hardening.sh | GRUB Security | CIS 1.4 | Password protection, permissions, single-user auth | ✨ **NEW** |
-| 30 | access_control_hardening.sh | Mandatory Access Control | CIS 1.6 | AppArmor installation, profile enforcement, GRUB integration | ✨ **NEW** |
+8. **Password Aging** (MEDIUM)
+   - Checks password expiration settings
+   - Enforces password change policies
 
-### Other Security Tools
+9. **Login Verification** (INFO)
+   - Verifies user login capabilities
+   - Identifies locked or disabled accounts
 
-| # | Script | Purpose | Key Features |
-|---|--------|---------|-------------|
-| 26 | browser.sh | Browser Security | Configure Firefox, Chrome, or Chromium security |
-| 77 | Security Scan | Comprehensive Audit | 7 security check categories (menu option) |
+**Safety Features:**
+- Comprehensive backups (passwd, shadow, group)
+- UID change before user removal
+- Force removal fallback
+- Detailed logging to separate files
+- Risk-based categorization
+- Action tracking
+
+#### groups.sh - Group Management (200+ lines)
+- Privileged group membership checks (sudo, admin, root, wheel)
+- Duplicate GID detection
+- Empty group identification
+- Multi-group privilege escalation detection
+- Comprehensive group auditing
+
+#### sudoers.sh - Sudoers Auditing
+- NOPASSWD entry detection
+- Sudoers file permission verification
+- UID 0 account audit
+- Unsafe sudo configuration identification
+
+#### passwords.sh - Password Management
+- Bulk password updates for users
+- Secure password entry
+- Password complexity verification
+- User selection interface
+
+#### password_policy.sh - Password Policies
+- Password aging configuration
+- Complexity requirements (PAM pwquality)
+- Password history enforcement
+- Account lockout policies
+
+#### display_manager.sh - Display Manager Hardening
+- GDM3 security configuration
+- LightDM hardening
+- Auto-login disable
+- User list hiding
+- Restart prompts
+
+### Services & Software
+
+#### services.sh - Service Management (380 lines)
+**Risk-Based Service Categorization:**
+
+**CRITICAL Services** (Auto-disable with masking):
+- telnet, telnetd - Plaintext terminal access
+- ftp, vsftpd - Plaintext file transfer
+- tftp, tftpd-hpa - Trivial FTP (no authentication)
+- rsh-server, rsh-client, rlogin, rexec - Remote shell (plaintext)
+- nis, ypserv, ypbind - Network Information Service
+
+**HIGH Risk Services** (Prompted):
+- rpcbind, nfs-server, nfs-kernel-server - RPC/NFS services
+- slapd - LDAP server
+- dhcpd, isc-dhcp-server - DHCP server
+- bind9, named - DNS server
+- snmpd - SNMP service
+- xdebug, debug - Debug services
+
+**MEDIUM Risk Services**:
+- samba, smbd, nmbd - SMB file sharing
+- avahi-daemon - Service discovery
+- cups, cupsd - Print services
+- postfix, sendmail, exim4 - Mail servers
+- dovecot - IMAP/POP3 server
+- mysql, postgresql, mongodb, redis - Database servers
+
+**LOW Risk Services**:
+- ssh-agent, bluetooth - Optional services
+- rsync - File synchronization
+
+**Features:**
+- Service status detection (active/enabled/inactive/disabled)
+- Automatic masking for CRITICAL services
+- Network listener enumeration
+- Comprehensive service tracking
+- Status-aware disable operations
+
+#### remove_hacking_tools.sh - Software Removal
+Removes prohibited software from lists:
+- **malicious_apps.txt**: 140+ hacking tools and exploits
+  - netcat variants (nc, ncat, netcat, pnetcat)
+  - Password crackers (john, hashcat, hydra, medusa)
+  - Network scanners (nmap, masscan, zmap)
+  - Exploitation frameworks (metasploit, armitage)
+  - Wireless tools (aircrack-ng, reaver, wifite)
+  - Web tools (sqlmap, burpsuite, nikto)
+  - Sniffers (wireshark, tcpdump, ettercap)
+  - And many more...
+
+- **games.txt**: Games and entertainment software
+- Non-essential packages
+- Development tools (if specified)
+
+### Authentication
+
+#### pam_hardening.sh - PAM Configuration
+- Password quality rules (pwquality/cracklib)
+- Password history enforcement (remember=5)
+- Account lockout policies (faillock/tally2)
+- Password complexity requirements
+- Authentication logging
+
+### Applications
+
+#### apache.sh - Apache Hardening
+- Security headers (X-Frame-Options, X-XSS-Protection)
+- ServerTokens configuration
+- Disable risky modules
+- Directory traversal protection
+- File upload restrictions
+
+#### browser.sh - Browser Security
+- Firefox security configuration
+- Chrome/Chromium settings
+- Privacy enhancements
+- Tracking protection
+
+### Security Auditing
+
+#### clamav.sh - Antivirus
+- ClamAV installation
+- Database updates (freshclam)
+- Full system scan
+- Malware detection and quarantine
+- Detailed scan reports
+
+#### stegseek.sh - Steganography Detection
+- Image file scanning
+- Hidden data detection
+- Wordlist-based extraction
+- Comprehensive reporting
+
+#### locate_files.sh - File Discovery
+- Media file detection (images, audio, video)
+- SUID/SGID file enumeration
+- Configuration file backup detection
+- Suspicious file pattern matching
+- Hidden file discovery
+
+#### rootkits_backdoors.sh - Rootkit Detection (420 lines)
+**Multi-Scanner Support:**
+- rkhunter - Rootkit Hunter
+- chkrootkit - Check Rootkit
+- lynis - Security auditing
+- clamav - Antivirus scanning
+
+**Additional Checks:**
+- Suspicious process detection (high CPU/memory)
+- Hidden file scanning in /dev, /tmp, /var/tmp
+- Backdoor port detection (1337, 31337, 4444, 12345, etc.)
+- Suspicious cron job auditing
+- Modified system binary detection
+- Kernel module analysis
+
+#### suid.sh - SUID File Auditing (280+ lines)
+**Comprehensive SUID/SGID Management:**
+- Whitelist of 40+ safe SUID binaries
+- Dangerous binary detection (30+ risky commands)
+- GTFOBins reference integration
+- Automated remediation with chmod
+- SGID file auditing
+- Permission verification
+- Detailed logging and reporting
+
+**Safe SUID Binaries:**
+- /usr/bin/sudo, /usr/bin/pkexec
+- /usr/bin/passwd, /usr/bin/chsh, /usr/bin/chfn
+- /bin/mount, /bin/umount, /bin/su
+- /usr/bin/newgrp, /usr/bin/gpasswd
+- And more...
+
+**Dangerous Binaries to Remove SUID:**
+- /usr/bin/find, /usr/bin/vim, /usr/bin/less
+- /usr/bin/nmap, /usr/bin/python*
+- /usr/bin/perl, /usr/bin/ruby
+- /usr/bin/gcc, /usr/bin/nc
+- And more...
+
+### CIS Benchmark Hardening
+
+#### auditd_hardening.sh - System Auditing (280+ lines, CIS 4.1)
+**80+ Comprehensive Audit Rules:**
+- Sudoers file changes monitoring
+- Login/logout event tracking
+- Time modification detection
+- User/group modification tracking
+- Network configuration monitoring
+- MAC policy modification detection
+- File permission change auditing
+- Unauthorized access attempt logging
+- Privileged command execution tracking
+- File system mount monitoring
+- File deletion auditing
+- Kernel module loading/unloading tracking
+- Immutable audit configuration (requires reboot to modify)
+
+**CIS Coverage:** 4.1.1 through 4.1.17
+
+#### filesystem_hardening.sh - Filesystem Security (300+ lines, CIS 1.1)
+**Mount Option Hardening:**
+- /tmp configured with nodev, nosuid, noexec
+- /dev/shm shared memory security options
+- /var/tmp hardening
+- /home partition nodev configuration
+- Sticky bit on world-writable directories
+- Automounting disable
+- USB storage disable option
+- Separate partition verification
+
+**CIS Coverage:** 1.1.2 through 1.1.23
+
+#### bootloader_hardening.sh - GRUB Security (260+ lines, CIS 1.4)
+**Bootloader Protection:**
+- GRUB password with PBKDF2 encryption
+- grub.cfg permissions (0400)
+- Single user mode authentication
+- GRUB recovery mode disable
+- Kernel hardening parameters (audit=1)
+- Comprehensive verification and testing
+
+**CIS Coverage:** 1.4.1 through 1.4.4
+
+#### access_control_hardening.sh - AppArmor MAC (290+ lines, CIS 1.6)
+**Mandatory Access Control:**
+- AppArmor installation and enabling
+- GRUB bootloader configuration for AppArmor
+- Profile enforcement
+- Service profile configuration
+- Profile status checking
+- Usage tips and troubleshooting
+
+**CIS Coverage:** 1.6.1.1 through 1.6.1.4
+
+### Utilities
+
+#### kernel.sh - Kernel Management
+- New kernel installation
+- GRUB update
+- Reboot scheduling
+
+#### clean_kernels.sh - Kernel Cleanup
+- Old kernel removal
+- GRUB configuration update
+- Boot partition cleanup
+- Safe removal with current kernel protection
+
+#### baselining.sh - System Baselining
+- Create system state snapshot
+- Compare with previous baseline
+- Meld-based comparison
+- Track configuration changes
 
 ---
 
-## 🔒 Security Features
+## 🐍 Python Libraries
 
-### User Security Checks
-- ✅ Hidden root accounts (UID 0 non-root users)
-- ✅ Empty password detection  
-- ✅ Duplicate UID/username detection
-- ✅ Unusual shell detection (backdoors)
-- ✅ NOPASSWD sudo entries
-- ✅ Suspicious home directories
+### logger.py - Logging Framework (416 lines)
 
-### Malware Detection
-- ✅ Suspicious process patterns
-- ✅ Excessive network connections
-- ✅ Executables in /tmp, /dev/shm
-- ✅ ClamAV virus scanning
+**Comprehensive Logging System:**
+- Multiple log levels (DEBUG, INFO, WARNING, ERROR, CRITICAL, SUCCESS)
+- Dual output (text + JSON)
+- Color-coded console output
+- Action tracking for reporting
+- Security finding classification
+- Automatic log rotation
+- Summary report generation
 
-### Service Security
-- ✅ Insecure service detection (telnet, rsh, nis, tftp, etc.)
-- ✅ Services on malicious ports
-- ✅ Unnecessary network services
+**Action Types:**
+- FILE_MODIFIED, USER_REMOVED, USER_ADDED
+- SERVICE_DISABLED, SERVICE_ENABLED
+- PACKAGE_INSTALLED, PACKAGE_REMOVED
+- PERMISSION_CHANGED, CONFIG_CHANGED
+- FIREWALL_RULE_ADDED
+- VULNERABILITY_FOUND, MALWARE_DETECTED, BACKDOOR_DETECTED
+- COMMAND_EXECUTED, ERROR_OCCURRED
 
-### File System Security
-- ✅ SUID/SGID file auditing
-- ✅ World-writable file detection
-- ✅ Unowned file discovery
-- ✅ Critical system file permissions
-
-### Network Hardening
-- ✅ UFW firewall configuration
-- ✅ SSH hardening (disable root, Protocol 2)
-- ✅ Kernel network parameters (sysctl)
-- ✅ ARP spoofing protection
-- ✅ IPv6 hardening
-- ✅ TCP SYN protection
-
-### Authentication Hardening
-- ✅ Strong password policies (PAM)
-- ✅ Password aging configuration
-- ✅ Password history enforcement
-- ✅ Account lockout policies
-
-### Startup Security
-- ✅ Cron job auditing
-- ✅ Systemd service analysis
-- ✅ Suspicious pattern detection
-- ✅ Startup script permissions
-
----
-
-## 🧠 Security Research & Integration
-
-### Research Foundation
-
-Century was built after extensive analysis of **380+ security hardening scripts** from **13 different open-source projects** (collectively referred to as "bigBrainStrat" research), representing years of collective cybersecurity knowledge. These techniques have been integrated, modernized, and adapted into the Century framework.
-
-**Note**: The source scripts are not included in this repository; only the integrated and modernized implementations are provided.
-
-### Integrated Projects
-
-| Project | Scripts | Key Contributions |
-|---------|---------|-------------------|
-| harbian-audit-master | 150+ | CIS benchmarks, PAM/SSH hardening, permissions |
-| CyberPatriot-Scripts-master | 50+ | Password policies, service management, UFW |
-| cypalinux-master | 60+ | Modular hardening, service disabling |
-| UbuntuServer_18.04LTS (JShielder) | 30+ | Apache hardening, kernel parameters |
-| secure-linux-master | 10+ | Basic sysctl, UFW, fail2ban |
-| Linux-Hardening-Script-master | 15+ | Kernel params, network hardening |
-| rosefish-master | 12+ | Media file detection, service enumeration |
-| triggerfish-master | 10+ | System reconnaissance |
-| arch-enemy-master | 20+ | Arch Linux hardening |
-| MichealSebero | 8+ | Simple hardening configs |
-| CyberPatriotScripts-master | 5+ | Network and sysctl hardening |
-| Anti-DDOS-master | 3+ | DDoS mitigation |
-| CyberPatriot-master | 5+ | Competition techniques |
-
-### Integration Statistics
-
-- **900+ lines** of security code added to 14 scripts
-- **380+ scripts** analyzed and researched
-- **100+ unique techniques** integrated and modernized
-- **30+ insecure services** identified for removal
-- **20+ kernel parameters** added to sysctl
-- **7 security check categories** implemented
-- **Zero breaking changes** to existing functionality
-
-### Techniques Harvested
-
-**From harbian-audit-master:**
-- PAM configuration (9.2.* checks)
-- SSH hardening (9.3.* checks)
-- Cron security (9.1.* checks)
-- User management (10.*, 13.* checks)
-- File permissions (12.* checks)
-
-**From CyberPatriot-Scripts-master:**
-- Password aging policies
-- SSH Protocol enforcement
-- UFW port blocking
-- Service disable patterns
-
-**From cypalinux-master:**
-- Modular service management
-- UFW whitelist/blacklist approach
-- AppArmor configuration
-
-**From UbuntuServer_18.04LTS (JShielder):**
-- Apache security headers
-- Kernel boot parameters
-- GRUB hardening
-- Banner configuration
-
-**From rosefish-master:**
-- Comprehensive media file detection
-- Cron enumeration techniques
-
----
-
-## 📖 Usage Guide
-
-### Running Individual Modules
-
-```bash
-# Enhanced modules (recommended)
-sudo bash hidden_users_enhanced.sh
-sudo bash services_enhanced.sh
-
-# Original modules (still supported)
-sudo bash permissions.sh
-sudo bash ufw.sh
-```
-
-### Using Python Libraries
-
-**Logging Example:**
+**Usage Example:**
 ```python
 from lib.logger import get_logger, ActionType
 
 logger = get_logger("my_module")
 logger.info("Starting hardening")
-logger.log_action(ActionType.SERVICE_DISABLED, "Disabled telnet", 
-                  details={"service": "telnet"})
+logger.log_action(ActionType.SERVICE_DISABLED, "Disabled telnet")
 logger.log_finding("UNAUTHORIZED_SERVICE", "HIGH", "Telnet was running")
 logger.close()
 ```
 
-**Utilities Example:**
-```python
-from lib.utils import confirm_action, BackupManager, run_command
+### utils.py - Utility Functions (555 lines)
 
-backup_mgr = BackupManager()
-backup_mgr.backup_file("/etc/passwd", "Before user changes")
+**BackupManager Class:**
+- Automatic file backups
+- Timestamped snapshots
+- Metadata tracking
+- Restore capability
+- Session-based organization
 
-if confirm_action("Remove user?", default=False):
-    returncode, stdout, stderr = run_command("userdel baduser")
-```
+**User Interaction:**
+- `confirm_action()` - User confirmation prompts
+- `print_banner()` - Formatted banners
+- `print_section()` - Section headers
+- `print_status()` - Status messages with icons
+- `create_menu()` - Interactive menus
+- `progress_bar()` - Progress visualization
 
-### Using Bash Libraries
+**File Operations:**
+- `safe_file_write()` - Write with backup
+- `append_to_file()` - Append content
+- `read_file_lines()` - Read and parse files
 
-```bash
-source lib/common_functions.sh
+**System Operations:**
+- `run_command()` - Execute shell commands
+- `is_root()` - Root privilege check
+- `require_root()` - Enforce root requirement
+- `get_current_user()` - Get real user (handles sudo)
+- `check_command_exists()` - Command availability
+- `install_package()` - APT package installation
 
-init_logging "my_script"
-log_info "Starting configuration"
+### config.py - Configuration Management (293 lines)
 
-if confirm_action "Continue?" y; then
-    backup_file "/etc/ssh/sshd_config" "Before SSH hardening"
-    execute_command "systemctl restart sshd" "SSH restarted" "Failed"
-fi
+**Dataclass-Based Configuration:**
+- PathConfig - Directory paths
+- LoggingConfig - Logging behavior
+- BackupConfig - Backup settings
+- SafetyConfig - Safety checks
+- SecurityChecksConfig - Security scanning
+- ServiceConfig - Service management
 
-generate_summary_report "my_script"
-```
+**Configuration Features:**
+- JSON-based configuration file
+- Default value handling
+- Path resolution (relative to absolute)
+- Directory creation
+- Global configuration singleton
+- Environment-aware (handles sudo context)
 
----
-
-## ⚙️ Configuration
-
-### Configuration File (config.json)
-
+**Configuration File (config.json):**
 ```json
 {
   "paths": {
-    "century_root": "/home/user/Linux/century",
+    "century_root": "/home/$USER/Linux/century/",
     "log_dir": "logging",
     "backup_dir": "backups"
   },
@@ -720,19 +862,652 @@ generate_summary_report "my_script"
 }
 ```
 
+### cyberpatriot_checks.py - Security Checker (730+ lines)
+
+**Comprehensive Security Checks:**
+
+**1. Unauthorized Users Detection:**
+- Hidden root accounts (UID 0)
+- Empty passwords
+- Duplicate UIDs
+- Duplicate usernames
+- Unusual login shells
+- Suspicious home directories
+
+**2. Malware Indicators:**
+- Suspicious processes (150+ patterns)
+  - Netcat variants
+  - Crypto miners
+  - Malware/backdoors
+  - Reverse shells
+  - Obfuscated names
+  - Webshells
+- High CPU/memory processes
+- Network connection analysis
+
+**3. Service Security:**
+- Insecure service detection
+- Listening port analysis
+- Service on malicious ports
+- Unnecessary network services
+
+**4. File System Security:**
+- SUID/SGID file enumeration
+- World-writable files
+- Unowned files
+- Critical file permissions
+- Executable files in /tmp
+
+**5. Network Security:**
+- Active connections monitoring
+- Suspicious port listeners
+- Firewall status
+- Open ports analysis
+
+**6. Startup Scripts:**
+- Cron job analysis
+- Systemd service auditing
+- Suspicious pattern detection
+- Init script verification
+
+**7. Prohibited Software:**
+- Hacking tool detection
+- Game software identification
+- Media player checking
+- Development tool auditing
+
 ---
 
-## 📊 Logging and Reporting
+## ⚙️ Configuration
 
-### Log File Types
+### Lists Directory
 
-**Session Logs** (logging/session_TIMESTAMP.log): Human-readable text logs
+#### malicious_apps.txt (~140 entries)
+Comprehensive list of prohibited software:
+```
+# Network Analysis Tools
+nmap
+masscan
+zmap
+hping3
 
-**JSON Logs** (logging/MODULE_TIMESTAMP.json): Machine-readable structured logs
+# Password Crackers
+john
+hashcat
+hydra
+medusa
+ncrack
 
-**Summary Reports** (logging/MODULE_summary.txt): Execution summaries with statistics
+# Exploitation Frameworks
+metasploit-framework
+armitage
+beef-xss
 
-### Sample Summary Report
+# Wireless Tools
+aircrack-ng
+reaver
+wifite
+kismet
+
+# Web Application Testing
+sqlmap
+burpsuite
+nikto
+wpscan
+
+# Sniffers
+wireshark
+tcpdump
+ettercap
+dsniff
+
+# Netcat Variants
+netcat
+nc
+ncat
+socat
+
+# And 100+ more...
+```
+
+#### games.txt
+List of games to remove for policy compliance
+
+#### non_critical_services.txt
+Services safe to disable:
+```
+avahi-daemon
+bluetooth
+cups
+```
+
+#### rootkits_backdoors.txt
+Known rootkit and backdoor signatures
+
+### Hardened Templates
+
+#### sshd_config
+- Protocol 2 enforcement
+- Root login disabled
+- Public key authentication configuration
+- Modern cipher suites
+- Verbose logging
+- Login grace time limits
+- Max auth tries restriction
+
+#### sysctl.conf
+- IP spoofing protection
+- TCP SYN cookies
+- IP forwarding disabled
+- ICMP redirect protection
+- Source routing disabled
+- Martian packet logging
+- IPv6 security
+
+#### login.defs
+- Password aging (PASS_MAX_DAYS, PASS_MIN_DAYS)
+- Password length (PASS_MIN_LEN)
+- Faillog enabling
+- Unknown user logging
+- Umask settings
+- SU/SULOG configuration
+
+#### pwquality.conf
+- Minimum password length (8)
+- Character class requirements
+- Digit requirement (dcredit=-1)
+- Uppercase requirement (ucredit=-1)
+- Lowercase requirement (lcredit=-1)
+- Special character requirement (ocredit=-1)
+- Maximum repeat characters (2)
+- Dictionary checking enabled
+
+#### sources.list
+- Official Ubuntu mirrors
+- Security updates enabled
+- Backports configured
+- Source packages available
+
+#### vsftpd.conf
+- Anonymous FTP disabled
+- Local user enable controlled
+- Write enable configuration
+- Logging enabled
+- Chroot jail options
+
+---
+
+## 🔒 Security Features
+
+### User Security
+✅ Hidden root account detection (UID 0 != root)  
+✅ Empty password identification  
+✅ Duplicate UID/username detection  
+✅ Unusual shell detection (backdoors)  
+✅ NOPASSWD sudo entry detection  
+✅ Suspicious home directory checking  
+✅ Password aging enforcement  
+✅ Login capability verification  
+✅ Group privilege escalation detection
+
+### Malware Detection
+✅ 150+ suspicious process patterns  
+✅ Crypto miner detection  
+✅ Backdoor identification  
+✅ Reverse shell detection  
+✅ Webshell identification  
+✅ Excessive network connection analysis  
+✅ Executable detection in /tmp, /dev/shm  
+✅ ClamAV virus scanning  
+✅ Multi-scanner rootkit detection
+
+### Service Security
+✅ 50+ insecure service checks  
+✅ Risk-based categorization (CRITICAL→LOW)  
+✅ Service masking for critical threats  
+✅ Network listener enumeration  
+✅ Port-based threat detection  
+✅ Unnecessary service identification
+
+### File System Security
+✅ SUID/SGID file auditing (40+ safe binaries whitelisted)  
+✅ Dangerous SUID binary detection (30+ risky commands)  
+✅ World-writable file detection  
+✅ Unowned file discovery  
+✅ Critical system file permission enforcement  
+✅ Home directory permission auditing  
+✅ GTFOBins reference integration
+
+### Network Hardening
+✅ UFW firewall with 27+ blocked ports  
+✅ SSH hardening (modern crypto, root disabled)  
+✅ 80+ kernel security parameters (sysctl)  
+✅ ARP spoofing protection  
+✅ IPv6 hardening  
+✅ TCP SYN flood protection  
+✅ IP spoofing prevention  
+✅ ICMP redirect blocking
+
+### Authentication Hardening
+✅ Strong password policies (PAM pwquality)  
+✅ Password aging configuration  
+✅ Password history enforcement (remember=5)  
+✅ Account lockout policies  
+✅ Password complexity requirements  
+✅ Multi-factor authentication support
+
+### CIS Benchmark Compliance
+✅ System auditing (CIS 4.1) - 80+ audit rules  
+✅ Filesystem security (CIS 1.1) - Mount hardening  
+✅ Bootloader security (CIS 1.4) - GRUB protection  
+✅ Access control (CIS 1.6) - AppArmor MAC
+
+### Startup Security
+✅ Cron job auditing  
+✅ Systemd service analysis  
+✅ Suspicious pattern detection  
+✅ Init script permissions  
+✅ Autostart entry verification
+
+---
+
+## 📂 Baselining System
+
+The Century framework includes a comprehensive system baselining capability with ~2000 files capturing the complete system state:
+
+### Baselining Directory Structure
+
+**Complete /etc Directory Snapshot:**
+- All configuration files
+- PAM configurations
+- Network settings
+- Service configurations
+- Application configs
+- System policies
+
+**Key Baseline Files:**
+- Apache configuration
+- APT sources and preferences
+- Cron configurations
+- DNS resolver settings
+- Environment variables
+- Firewall rules
+- Group definitions
+- Host files
+- Login policies
+- Network interfaces
+- PAM rules
+- Password policies
+- Profile scripts
+- Rsyslog configuration
+- SSH daemon config
+- Sudoers file
+- Sysctl parameters
+- User definitions
+- VSFTPD configuration
+- And 1900+ more files
+
+### Baselining Usage
+
+```bash
+# Create initial baseline
+sudo bash baselining.sh
+
+# Compare current state with baseline
+# Uses Meld for visual diff
+```
+
+### Baseline Categories
+
+1. **System Configuration**
+   - /etc/environment
+   - /etc/hostname
+   - /etc/hosts
+   - /etc/timezone
+   - /etc/profile
+
+2. **User Management**
+   - /etc/passwd
+   - /etc/shadow
+   - /etc/group
+   - /etc/gshadow
+   - /etc/login.defs
+   - /etc/security/*
+
+3. **Network Configuration**
+   - /etc/network/*
+   - /etc/resolv.conf
+   - /etc/hosts.allow
+   - /etc/hosts.deny
+   - /etc/iptables/
+
+4. **Service Configurations**
+   - /etc/systemd/
+   - /etc/init.d/
+   - /etc/cron.*
+   - /etc/rc.*
+
+5. **Application Settings**
+   - /etc/apache2/
+   - /etc/ssh/
+   - /etc/pam.d/
+   - /etc/sudoers
+   - /etc/apt/
+
+6. **Security Policies**
+   - /etc/apparmor.d/
+   - /etc/audit/
+   - /etc/selinux/
+
+---
+
+## 💡 Usage Examples
+
+### Basic Module Execution
+
+```bash
+# Run a single module
+sudo python3 century.py
+# Select option 4 for firewall setup
+
+# Run in batch mode
+sudo python3 century.py
+# Select option 88 to run all modules
+```
+
+### Manual Script Execution
+
+```bash
+# Execute individual scripts
+sudo bash ufw.sh
+sudo bash sshd_hardening.sh
+sudo bash sysctl_hardening.sh
+```
+
+### Security Scan
+
+```bash
+# Comprehensive security scan
+sudo python3 century.py
+# Select option 77
+```
+
+### Using Python Libraries
+
+```python
+from lib.logger import get_logger, ActionType
+from lib.utils import BackupManager, confirm_action
+
+# Initialize logging
+logger = get_logger("custom_hardening")
+
+# Create backup manager
+backup_mgr = BackupManager()
+
+# Backup a file
+backup_mgr.backup_file("/etc/ssh/sshd_config", "Before SSH hardening")
+
+# Log actions
+logger.log_action(ActionType.CONFIG_CHANGED, 
+                  "Modified SSH configuration",
+                  details={"file": "/etc/ssh/sshd_config"})
+
+# User confirmation
+if confirm_action("Apply changes?", default=True):
+    logger.success("Changes applied")
+
+# Close logger
+logger.close()
+```
+
+### Using Bash Functions
+
+```bash
+#!/bin/bash
+source common.sh
+
+require_root
+
+# Backup configuration
+backup_file "/etc/sysctl.conf"
+
+# Execute with logging
+logging_command "sysctl -p" \
+    "Kernel parameters applied" \
+    "Failed to apply parameters" \
+    "sysctl_hardening"
+
+# User confirmation
+if YN_prompt "Continue with hardening?" Y; then
+    disable_service "telnet"
+    safe_execute "systemctl daemon-reload" "Reload systemd"
+fi
+
+# Update status
+status_success 14  # Module 14
+```
+
+---
+
+## 🎯 Best Practices
+
+### For CyberPatriot Competitions
+
+**Pre-Competition:**
+1. Install all dependencies
+2. Test framework on practice VMs
+3. Review module execution order
+4. Familiarize with security checks
+5. Practice manual interventions
+
+**During Competition (50-minute round):**
+
+**Phase 1: Assessment (5 min)**
+```bash
+sudo python3 century.py  # Select option 77 (Security Scan)
+```
+
+**Phase 2: Critical Security (10 min)**
+- Module 4: UFW Firewall
+- Module 23: User Security Auditing
+- Module 13: SSH Hardening
+
+**Phase 3: User Management (10 min)**
+- Module 5: User Management
+- Module 6: Sudoers Auditing
+- Module 7: Password Changes
+- Module 8: Password Policy
+
+**Phase 4: Service & System Hardening (15 min)**
+- Module 10: Service Management
+- Module 14: Sysctl Hardening
+- Module 12: PAM Hardening
+- Module 3: File Permissions
+
+**Phase 5: Final Sweep (10 min)**
+- Module 9: Remove Hacking Tools
+- Module 20: Find Bad Files
+- Option 99: Generate Report
+- Option 77: Final Security Scan
+
+### Module Execution Order
+
+**Priority Order for Maximum Points:**
+1. UFW Firewall (4) - Immediate protection
+2. User Security Audit (23) - High-point findings
+3. SSH Hardening (13) - Common vulnerability
+4. Service Lockdown (10) - Reduce attack surface
+5. Password Policy (8) - Authentication strength
+6. PAM Hardening (12) - Access control
+7. Sysctl Hardening (14) - Kernel security
+8. File Permissions (3) - System integrity
+9. Remove Hacking Tools (9) - Policy compliance
+10. CIS Benchmarks (28-31) - Advanced hardening
+
+### Safety Guidelines
+
+1. **Always Backup:** Automatic backups are created, but verify they exist
+2. **Read Before Executing:** Understand what each module does
+3. **Test in Safe Environment:** Practice on VMs before competition
+4. **Monitor Logs:** Check logging directory for issues
+5. **User Confirmations:** Pay attention to prompts
+6. **Status Tracking:** Use status.txt to track progress
+7. **Report Generation:** Generate reports for documentation
+
+### Performance Optimization
+
+- Run quick modules first (permissions, passwords)
+- Skip lengthy scans unless required (ClamAV, nmap)
+- Use batch mode for unattended execution
+- Parallelize independent tasks when possible
+- Monitor time per module
+
+---
+
+## 📊 File Structure Reference
+
+### Root Scripts (37 files)
+- access_control_hardening.sh
+- apache.sh
+- auditd_hardening.sh
+- baselining.sh
+- bootloader_hardening.sh
+- browser.sh
+- century.py
+- clamav.sh
+- clean_kernels.sh
+- common.sh
+- cron_hardening.sh
+- disable_core_dumps.sh
+- display_manager.sh
+- filesystem_hardening.sh
+- fixing_apt.sh
+- groups.sh
+- hidden_users.sh
+- initialize.sh
+- kernel.sh
+- locate_files.sh
+- nmap.sh
+- pam_hardening.sh
+- password_policy.sh
+- passwords.sh
+- permissions.sh
+- remove_hacking_tools.sh
+- rootkits_backdoors.sh
+- services.sh
+- sshd_hardening.sh
+- stegseek.sh
+- sudoers.sh
+- suid.sh
+- sysctl_hardening.sh
+- ufw.sh
+- update_policy.sh
+- users.sh
+- config.json
+
+### Python Libraries (5 files)
+- lib/logger.py (416 lines)
+- lib/utils.py (555 lines)
+- lib/config.py (293 lines)
+- lib/cyberpatriot_checks.py (730+ lines)
+- lib/common_functions.sh (715 lines - legacy)
+
+### Configuration Lists (4 files)
+- lists/malicious_apps.txt (~140 entries)
+- lists/games.txt
+- lists/non_critical_services.txt
+- lists/rootkits_backdoors.txt
+
+### Hardened Templates (6 files)
+- hardened/sshd_config
+- hardened/sysctl.conf
+- hardened/login.defs
+- hardened/pwquality.conf
+- hardened/sources.list
+- hardened/vsftpd.conf
+
+### Baselining Files (~2000 files)
+- Complete /etc directory snapshot
+- PAM configurations
+- System service configurations
+- Network settings
+- Application configurations
+- Security policies
+
+### Auto-Generated Directories
+- logging/ - Session logs, JSON logs, summaries
+- backups/ - Timestamped file backups
+- copies/ - Temporary file copies
+- reports/ - Generated reports
+
+---
+
+## 🤝 Contributing
+
+We welcome contributions to the Century framework!
+
+### How to Contribute
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Test thoroughly on clean VMs
+5. Document your changes
+6. Submit a pull request
+
+### Adding New Modules
+
+1. Create your hardening script
+2. Use common.sh functions
+3. Implement comprehensive logging
+4. Add to century.py module list
+5. Update this README
+6. Test on Ubuntu 22.04 LTS
+
+### Code Style
+
+**Bash Scripts:**
+- Source common.sh
+- Use strict error handling
+- Implement backup before modifications
+- Add user confirmation prompts
+- Include comprehensive comments
+- Use color-coded output
+- Quote all variables
+- Check command existence
+
+**Python Code:**
+- Follow PEP 8
+- Use type hints
+- Add docstrings
+- Handle exceptions
+- Use logging framework
+- Implement backup management
+
+---
+
+## 📖 Documentation
+
+### Log Files
+
+**Text Logs:** `logging/MODULE_TIMESTAMP.log`
+- Human-readable execution logs
+- Timestamped entries
+- Action tracking
+- Error reporting
+
+**JSON Logs:** `logging/MODULE_TIMESTAMP.json`
+- Machine-readable structured logs
+- Programmatic analysis
+- Integration with SIEM tools
+
+**Summary Reports:** `logging/MODULE_summary.txt`
+- Execution statistics
+- Action counts
+- Security findings
+- Error summary
+
+### Example Summary Report
 
 ```
 ================================================================================
@@ -743,50 +1518,23 @@ Generated: 2025-11-18 12:35:00
 ACTIONS PERFORMED: 5
   - USER_REMOVED: 2
   - PERMISSION_CHANGED: 2
+  - ACCOUNT_LOCKED: 1
 
 SECURITY FINDINGS: 8
+  - CRITICAL: 3
   - HIGH: 3
-  - MEDIUM: 3
-  - LOW: 2
+  - MEDIUM: 2
+  - LOW: 0
 
 ERRORS: 0
 WARNINGS: 1
 
 LOG FILES:
-  - Text log: logging/hidden_users_20251118_123456.log
-  - JSON log: logging/hidden_users_20251118_123456.json
+  - Text log: logging/hidden_users_20241118_123456.log
+  - JSON log: logging/hidden_users_20241118_123456.json
+  - Summary: logging/hidden_users_summary.txt
 ================================================================================
 ```
-
----
-
-## 🎯 Best Practices
-
-### For CyberPatriot Competitions
-
-1. **Pre-Competition**: Install dependencies, test framework, review module order
-2. **First 5 minutes**: Run security scan (option 21)
-3. **Prioritize**: Users → Services → Network → System
-4. **Document**: Keep logs for scoring questions
-5. **Verify**: Re-run security scan before time expires
-
-### Module Execution Order
-
-1. UFW Firewall (4) - Immediate protection
-2. User Management (5-8) - High-point items
-3. SSH Hardening (13) - Common vulnerability
-4. Service Lockdown (10) - Remove attack surface
-5. PAM/Password (8, 12) - Authentication
-6. System Hardening (2, 3, 14, 16) - Defense in depth
-7. Software Removal (9, 18, 19) - Policy compliance
-8. Final verification (security scan)
-
-### Safety Guidelines
-
-1. **Always Backup**: Backups created automatically
-2. **Read Before Executing**: Understand what each module does
-3. **Test in Safe Environment**: Practice on VM first
-4. **User Confirmations**: Pay attention to prompts
 
 ---
 
@@ -794,13 +1542,32 @@ LOG FILES:
 
 ### Common Issues
 
-**Permission Denied**: Run with `sudo`
+**Permission Denied**
+```bash
+# Solution: Run with sudo
+sudo python3 century.py
+sudo bash script_name.sh
+```
 
-**Module Import Errors**: Install colorama with `pip3 install colorama`
+**Module Import Errors**
+```bash
+# Solution: Install colorama
+pip3 install colorama
+```
 
-**Service Not Found**: Normal, module skips non-existent services
+**Service Not Found**
+```
+# Normal behavior - modules skip non-existent services
+# No action needed
+```
 
-**Failed Backup**: Check disk space and permissions
+**Failed Backup**
+```
+# Check disk space
+df -h
+# Check backup directory permissions
+ls -la century/backups/
+```
 
 ### Debugging
 
@@ -820,472 +1587,69 @@ grep -i error ~/Linux/century/logging/*.log
 
 **Test Components:**
 ```bash
+# Test Python logger
 python3 -c "from lib.logger import get_logger; logger = get_logger('test'); logger.info('Test'); logger.close()"
+
+# Test bash functions
 source lib/common_functions.sh && log_info "Test"
+```
+
+### Recovery
+
+**Restore from Backup:**
+```bash
+# Backups are in century/backups/
+# Find your backup
+ls -lh backups/
+
+# Restore manually
+sudo cp backups/filename.backup_TIMESTAMP /original/path
 ```
 
 ---
 
-## 📜 CHANGELOG
+## 📜 Version Information
 
-### Version 3.1 - November 2024 (CIS Benchmark Expansion)
+**Current Version:** 3.1  
+**Framework Name:** Century CyberPatriot Hardening Suite  
+**Target Platform:** Ubuntu 22.04 LTS (compatible with 20.04, Debian 10+)  
+**Python Version:** 3.8+  
+**Bash Version:** 5.0+
 
-This release adds comprehensive CIS benchmark hardening scripts and integrates all existing scripts into the century.py orchestrator.
+### Repository Statistics
 
-#### 🆕 New CIS Benchmark Hardening Scripts
-
-**auditd_hardening.sh - System Auditing (CIS 4.1)**
-- **Lines**: 280+ lines of comprehensive audit configuration
-- **Features**:
-  - Configure auditd daemon for system accounting
-  - 80+ audit rules covering all CIS 4.1 requirements
-  - Track sudoers changes, login/logout events, time modifications
-  - Monitor user/group changes, network configuration, MAC policy
-  - Audit file permissions, access attempts, privileged commands
-  - Track file system mounts, deletions, kernel module loading
-  - Immutable audit configuration (requires reboot to modify)
-- **CIS Coverage**: 4.1.1 through 4.1.17
-
-**filesystem_hardening.sh - Filesystem Security (CIS 1.1)**
-- **Lines**: 300+ lines of filesystem hardening
-- **Features**:
-  - Configure /tmp with nodev, nosuid, noexec options
-  - Harden /dev/shm shared memory with security options
-  - Configure /var/tmp with appropriate mount options
-  - Set nodev on /home partition
-  - Set sticky bit on world-writable directories
-  - Disable automounting and USB storage
-  - Verify separate partitions for critical directories
-- **CIS Coverage**: 1.1.2 through 1.1.23
-
-**bootloader_hardening.sh - GRUB Security (CIS 1.4)**
-- **Lines**: 260+ lines of bootloader hardening
-- **Features**:
-  - Set GRUB password with PBKDF2 encryption
-  - Configure file permissions on grub.cfg (0400)
-  - Require authentication for single user mode
-  - Disable GRUB recovery mode
-  - Add kernel hardening parameters (audit=1)
-  - Comprehensive verification and testing
-- **CIS Coverage**: 1.4.1 through 1.4.4
-
-**access_control_hardening.sh - AppArmor MAC (CIS 1.6)**
-- **Lines**: 290+ lines of MAC configuration
-- **Features**:
-  - Install and enable AppArmor
-  - Configure AppArmor in GRUB bootloader
-  - Enable and enforce AppArmor profiles
-  - Configure profiles for common services
-  - Comprehensive profile status checking
-  - Usage tips and troubleshooting guide
-- **CIS Coverage**: 1.6.1.1 through 1.6.1.4
-
-#### 🔄 Comprehensive Script Optimization
-
-**Phase 1 - Consolidation & Enhancement:**
-
-**Scripts Merged (eliminating redundancy):**
-- **`hidden_users.sh`**: Merged with `hidden_users_enhanced.sh` → Single optimized version with 9 comprehensive security checks
-  - CRITICAL/HIGH/MEDIUM/INFO categorization
-  - Enhanced remediation with safety features
-  - Added password aging checks
-  - 320 + 415 lines → 390 lines (optimized)
-
-- **`services.sh`**: Merged with `services_enhanced.sh` → 4-tier risk model
-  - CRITICAL services auto-disable with masking
-  - HIGH/MEDIUM/LOW with user prompts
-  - Service masking for critical threats
-  - Network listener enumeration
-  - 230 + 482 lines → 380 lines (optimized)
-
-**Scripts Enhanced:**
-- **`groups.sh`**: 5 lines → 200+ lines
-  - Privileged group membership checks (sudo, admin, root, wheel)
-  - Duplicate GID detection
-  - Empty group identification
-  - Multi-group privilege escalation detection
-
-- **`suid.sh`**: 24 lines → 280+ lines
-  - Comprehensive SUID/SGID whitelists (40+ safe binaries)
-  - Dangerous binary detection (30+ risky commands)
-  - Automated remediation with chmod automation
-  - GTFOBins reference integration
-
-**Phase 2 - Modernization:**
-
-- **`permissions.sh`**: 172 → 340 lines
-  - Removed 20+ duplicate chmod commands
-  - Smart file permission dictionary with validation
-  - Comprehensive world-writable file scanning
-  - Unowned file detection
-  - Executable detection in /tmp and /var/tmp
-  - Home directory permission auditing
-
-- **`rootkits_backdoors.sh`**: 150 → 420 lines
-  - Multi-scanner support (rkhunter, chkrootkit, lynis, clamav)
-  - Suspicious process detection (high CPU/memory)
-  - Hidden file scanning in critical directories
-  - Backdoor port detection (1337, 31337, 4444, etc.)
-  - Suspicious cron job auditing
-
-**Scripts Removed (redundant/obsolete):**
-- `hidden_users_enhanced.sh` (merged into hidden_users.sh)
-- `services_enhanced.sh` (merged into services.sh)
-- `sshd_hardening_old.sh` (obsolete - v3.0 exists)
-- `sysctl_hardening_old.sh` (obsolete - v3.0 exists)
-
-#### 📋 Integration of Existing Scripts
-
-**Modules Integrated into century.py:**
-1. **Module 21**: `hidden_users.sh` - Comprehensive user security auditing (9 checks)
-2. **Module 22**: `groups.sh` - Group management and privilege auditing
-3. **Module 23**: `suid.sh` - SUID/SGID file auditing with whitelists
-4. **Module 24**: `rootkits_backdoors.sh` - Multi-scanner rootkit detection
-5. **Module 25**: `browser.sh` - Browser security configuration
-6. **Module 26**: `auditd_hardening.sh` - CIS 4.1 Auditing
-7. **Module 27**: `filesystem_hardening.sh` - CIS 1.1 Filesystems
-8. **Module 28**: `bootloader_hardening.sh` - CIS 1.4 Bootloader
-9. **Module 29**: `access_control_hardening.sh` - CIS 1.6 AppArmor
-
-#### 🎯 Century.py Orchestrator Enhancements
-
-- **Total Modules**: Consolidated from 33 to 29 scripts (-12%)
-- **New Category**: Added "cis-benchmark" category for CIS-specific scripts
-- **Menu Update**: Security Scan moved to option 77 (was 21)
-- **Status Tracking**: Extended to support all modules
-- **Organization**: Scripts now grouped into 10 categories
-
-#### 📊 Optimization Results
-
-**Quantitative Improvements:**
-- Scripts: 33 → 29 modules (-12% reduction)
-- ~3,500 lines enhanced/rewritten
-- ~800 duplicate lines removed
-- ~2,700 lines of new functionality added
-
-**Qualitative Improvements:**
-- ✅ Standardized common.sh usage across all scripts
-- ✅ Comprehensive backups before modifications
-- ✅ Risk-based categorization (CRITICAL/HIGH/MEDIUM/LOW)
-- ✅ Enhanced detection capabilities
-- ✅ Consistent logging and error handling
-- ✅ Safe operations with user confirmations
-
-#### 📊 Combined Impact Summary
-
-**Script Statistics:**
-- **New Scripts**: 4 CIS benchmark scripts (~1,100 lines)
-- **Total Scripts**: 29 optimized shell scripts in century/
-- **Scripts Consolidated**: 33 → 29 (-12%)
-- **CIS Coverage**: 30+ CIS benchmark requirements
-- **Code Enhanced**: ~3,500 lines improved
-- **Duplicates Removed**: ~800 lines
-
-**Security Coverage:**
-- **System Auditing**: Comprehensive auditd with 80+ rules
-- **Filesystem Security**: Complete mount option hardening
-- **Boot Security**: GRUB password + kernel parameters
-- **Access Control**: AppArmor MAC enforcement
-- **User Auditing**: 9 comprehensive security checks
-- **Rootkit Detection**: 4 scanners (rkhunter, chkrootkit, lynis, clamav)
-- **Permission Hardening**: World-writable, unowned files, SUID/SGID auditing
-- **Service Management**: Risk-based (CRITICAL→LOW) with auto-disable
-
-#### 🔧 Technical Details
-
-**All New Scripts Include:**
-- ✅ Source common.sh for utility functions
-- ✅ Comprehensive logging with timestamps
-- ✅ Automatic backups before modifications
-- ✅ User confirmation prompts
-- ✅ Detailed summaries and verification
-- ✅ Error handling and rollback support
-- ✅ Color-coded output for clarity
-- ✅ CIS benchmark references
+- **Total Files:** 3000+
+- **Main Scripts:** 37 shell scripts
+- **Python Modules:** 5 files
+- **Total Lines of Code:** 7828+ (main scripts)
+- **Python Library Lines:** 2700+
+- **Hardening Modules:** 31 modules
+- **Security Checks:** 140+ malicious apps detected
+- **Services Managed:** 50+ services
+- **Kernel Parameters:** 80+ sysctl configurations
+- **Firewall Rules:** 27+ blocked ports
+- **Audit Rules:** 80+ auditd rules
+- **SUID Whitelist:** 40+ safe binaries
+- **Dangerous SUID:** 30+ risky commands
 
 ---
 
-### Version 3.0 - November 2024 (Major Modernization)
-
-This release represents a complete ground-up modernization of Century's core hardening scripts, bringing enterprise-grade security practices to CyberPatriot competitions.
-
-#### 🔄 Core Infrastructure Rewrite
-
-**common.sh - Foundation Library (v3.0)**
-- **Lines**: 114 → 350 (+207% increase)
-- **New Features**:
-  - Strict bash mode (set -euo pipefail) with error trapping
-  - Dynamic script directory detection
-  - Enhanced user detection (handles sudo/non-sudo)
-  - 15+ utility functions for consistent operations
-- **Functions Added**:
-  - `require_root()` - Root privilege verification
-  - `command_exists()` - Command availability checking
-  - `backup_file()` - Timestamped file backups
-  - `safe_execute()` - Non-fatal command execution
-  - `disable_service()` - Safe service stop/disable
-  - `check_permissions()` - File permission verification
-  - Enhanced `YN_prompt()` with defaults
-  - Enhanced `logging_command()` with timestamps
-- **Quality**: All shellcheck warnings resolved
-
-#### 🔍 Network & Service Security
-
-**nmap.sh - Port Scanning (v3.0)**
-- **Lines**: 56 → 200 (+257% increase)
-- **Modernization**:
-  - 4-stage scanning approach (quick/full/services/vulns)
-  - Modern nmap flags (--open, -Pn, --version-intensity)
-  - Separate output files for each scan type
-  - User prompts for long-running scans
-  - Comprehensive result summaries
-- **New Capabilities**:
-  - Quick scan (top 1000 ports)
-  - Full port scan (all 65535 ports)
-  - Service version detection
-  - Vulnerability scanning (optional)
-- **Time**: 2-10 minutes (user-configurable)
-
-**services.sh - Service Management (v3.0)**
-- **Lines**: 104 → 400 (+285% increase)
-- **Major Enhancements**:
-  - 50+ insecure services across 7 risk categories
-  - Risk-based prompting (CRITICAL/HIGH/MEDIUM/LOW)
-  - Comprehensive service categorization:
-    - CRITICAL: Plaintext protocols (telnet, FTP, TFTP, rsh)
-    - HIGH: RPC services, test/debug services
-    - MEDIUM: File sharing, network discovery, databases
-    - LOW: Remote access, sync services
-  - Separate tracking for disabled vs. removed services
-  - Post-scan recommendations and verification steps
-- **Safety**: Non-existent services automatically skipped
-
-#### 👤 User Security & Authentication
-
-**hidden_users.sh - User Auditing (v3.0)**
-- **Lines**: 103 → 350 (+240% increase)
-- **7 Comprehensive Security Checks**:
-  1. **Hidden root accounts** (UID 0 non-root) - CRITICAL
-  2. **Empty passwords** - CRITICAL  
-  3. **Duplicate UIDs** - HIGH
-  4. **Duplicate usernames** - HIGH
-  5. **Unusual login shells** - MEDIUM
-  6. **Suspicious home directories** - MEDIUM
-  7. **Missing home directories** - INFO
-- **Features**:
-  - Automatic backups before modifications
-  - Safer user removal (UID change first)
-  - Separate log files per check type
-  - Comprehensive final report
-- **CyberPatriot Focus**: Catches common competition vulnerabilities
-
-#### 🔥 Firewall & Network Protection
-
-**ufw.sh - Firewall Configuration (v3.0)**
-- **Lines**: 240 → 400 (+67% increase)
-- **10-Step Hardening Process**:
-  1. UFW installation verification
-  2. Current status display
-  3. Configuration backup
-  4. Secure default policies
-  5. Block 27+ insecure ports
-  6. SSH rate limiting
-  7. IPv6 protection
-  8. Logging configuration
-  9. Custom port management
-  10. Activation and verification
-- **Blocked Ports**: Telnet (23), FTP (21/20), TFTP (69), RPC (111), NetBIOS (137-139), SMB (445), databases (1433, 1521, 3306, 5432, 6379, 27017), RDP (3389), VNC (5900), backdoors (1337, 31337), and more
-- **Modern Features**:
-  - Full IPv6 support
-  - SSH rate limiting (6 attempts/30 seconds)
-  - Medium-level logging
-  - Interactive port allow/deny
-  - Comprehensive status reporting
-- **Time**: 3-5 minutes
-
-#### 🔐 SSH & Cryptographic Hardening
-
-**sshd_hardening.sh - SSH Security (v3.0)**
-- **Lines**: 63 → 450 (+614% increase)
-- **10-Step Enterprise Hardening**:
-  1. Configuration backup
-  2. Template application (if available)
-  3. Core security settings
-  4. Cryptographic hardening
-  5. Access control configuration
-  6. User/group restrictions
-  7. File permission hardening
-  8. Configuration validation
-  9. Service restart
-  10. Verification and summary
-- **Security Layers**:
-  - **Authentication**: Root disabled, empty passwords blocked, max 3 attempts
-  - **Encryption**: Modern ciphers only (chacha20-poly1305, aes256-gcm)
-  - **MACs**: Strong algorithms (hmac-sha2-512-etm, hmac-sha2-256-etm)
-  - **Key Exchange**: Secure KEX (curve25519-sha256, diffie-hellman-group16-sha512)
-  - **Host Keys**: Modern algorithms (ed25519, rsa-sha2-512/256)
-  - **Timeouts**: Login grace period (60s), client alive checks
-- **Features**:
-  - Configuration syntax validation before restart
-  - Safe restart with warnings
-  - Optional user/group restrictions
-  - Comprehensive verification steps
-- **Time**: 2-3 minutes
-
-#### ⚙️ Kernel Security
-
-**sysctl_hardening.sh - Kernel Parameters (v3.0)**
-- **Lines**: 22 → 500 (+2,173% increase)
-- **7-Step Comprehensive Hardening**:
-  1. Configuration backup
-  2. Template application
-  3. Century config creation (/etc/sysctl.d/99-century-hardening.conf)
-  4. IPv6 configuration choice
-  5. Parameter application
-  6. Critical parameter verification
-  7. Summary and reporting
-- **80+ Security Parameters Configured**:
-  - **Network IPv4**: IP spoofing protection, SYN flood protection, ICMP redirect blocking, source routing disabled, Martian packet logging, ARP filtering
-  - **Network IPv6**: Forwarding control, redirect blocking, source routing disabled, RA disabled (configurable)
-  - **Kernel Security**: ASLR (level 2), kernel pointer restrictions, dmesg restrictions, ptrace restrictions, SysRq disabled
-  - **Filesystem**: Protected symlinks/hardlinks/FIFOs/regular files, SUID dump disabled
-  - **TCP/IP Stack**: Keepalive tuning, connection limits, window scaling
-- **Features**:
-  - Before/after comparison logs
-  - Automatic critical parameter verification
-  - IPv6 enable/disable choice
-  - Comprehensive documentation
-- **Time**: 1-2 minutes
-
-#### 📊 Impact Summary
-
-**Security Improvements:**
-- **Parameters Configured**: 30 → 150+ (+400%)
-- **Service Checks**: 12 → 50+ (+317%)
-- **User Checks**: 1 → 7 (+600%)
-- **Firewall Rules**: 5 → 27+ (+440%)
-- **SSH Parameters**: 10 → 30+ (+200%)
-
-**Code Quality:**
-- **Total Lines Modernized**: ~2,500+ lines
-- **Error Handling**: Comprehensive in all scripts
-- **Backup Safety**: Automatic before all changes
-- **User Prompts**: Sensible defaults throughout
-- **Documentation**: Inline help and summaries
-
-**Time Efficiency:**
-- **Core Hardening Time**: 12-25 minutes (all 7 scripts)
-- **Per Script Average**: 1-5 minutes
-- **Competition Optimized**: Yes (quick paths available)
-
-#### 🎯 CyberPatriot Optimizations
-
-**Competition-Ready Features:**
-- Step-by-step guided processes
-- Severity-based prioritization (CRITICAL → LOW)
-- Skip options for time pressure
-- Clear success/failure indicators
-- Action item checklists
-- Verification commands
-- Quick reference summaries
-
-**Scoring Impact:**
-- High-value findings prioritized
-- Common vulnerabilities covered
-- Point-generating fixes automated
-- Time-efficient execution paths
-
-#### 🔧 Technical Improvements
-
-**All Modernized Scripts Include:**
-- ✅ Strict bash mode (set -euo pipefail)
-- ✅ Error trapping and debugging
-- ✅ Automatic backups
-- ✅ Configuration validation
-- ✅ Comprehensive logging
-- ✅ Before/after comparisons
-- ✅ User-friendly prompts
-- ✅ Color-coded output
-- ✅ Professional documentation
-- ✅ CIS benchmark alignment
-
-#### 🎨 Code Quality
-
-**Validation:**
-- All scripts pass bash syntax checks
-- Shellcheck warnings minimized
-- Consistent coding style
-- Professional documentation
-- Maintainable architecture
-
-**Best Practices:**
-- Function-based design
-- Consistent naming
-- Comprehensive comments
-- Error handling throughout
-- Safe defaults
-
----
-
-## 🤝 Contributing
-
-We welcome contributions! Fork the repository, create a feature branch, make changes, test thoroughly, and submit a pull request.
-
-### Adding New Modules
-
-1. Create module script
-2. Use library functions
-3. Add comprehensive logging
-4. Add to orchestrator menu
-5. Document in README
-6. Test on clean VM
-
-### Code Style
-
-**Python**: Follow PEP 8, use type hints, document with docstrings
-
-**Bash**: Quote variables, check command existence, use `set -e`
-
----
-
-## 🙏 Credits
-
-### Project
+## 🏆 Credits
 
 **Century Framework** - Created for CyberPatriot competitions and professional Linux hardening
 
-### Security Research Sources
+### Acknowledgments
 
-This project integrates security techniques researched from 13 open-source security repositories:
-
-- harbian-audit (CIS benchmarks)
-- CyberPatriot-Scripts (Matthew Bierman)
-- cypalinux (Modular hardening)
-- JShielder (Jason Soto @JsiTech)
-- secure-linux, rosefish, triggerfish
-- Linux-Hardening-Script, arch-enemy, MichealSebero
-- Anti-DDOS, CyberPatriot-master, CyberPatriotScripts
-
-Special thanks to:
-- Center for Internet Security (CIS)
-- Lynis project (@mboelen)
-- CyberPatriot program
+- Center for Internet Security (CIS) for benchmarking standards
+- CyberPatriot program for competition framework
+- Ubuntu Security Team
 - Open-source security community
-
----
-
-## 📚 Additional Resources
-
-- [CyberPatriot Official Site](https://www.uscyberpatriot.org/)
-- [CIS Benchmarks](https://www.cisecurity.org/cis-benchmarks/)
-- [Ubuntu Security Guide](https://ubuntu.com/security)
-- [NIST Cybersecurity Framework](https://www.nist.gov/cyberframework)
 
 ---
 
 ## 📄 License
 
-MIT License - See LICENSE file for details
+This project is provided for educational and competition purposes.
 
 ---
 
@@ -1293,10 +1657,16 @@ MIT License - See LICENSE file for details
 
 ✅ **Production Ready** - Tested on Ubuntu 22.04 LTS  
 ✅ **Competition Proven** - Used in CyberPatriot rounds  
-✅ **Actively Maintained** - Regular updates
+✅ **Actively Maintained** - Regular updates and improvements  
+✅ **Comprehensive** - 31 modules, 3000+ files, 10000+ lines of code  
+✅ **Safe** - Automatic backups, user confirmations, rollback capability
 
 ---
 
-**Built with ❤️ for the CyberPatriot community and Linux security professionals**
+**Built for the CyberPatriot community and Linux security professionals**
 
-For issues, questions, or contributions: [GitHub Repository](https://github.com/Batman-0102/Linux)
+For questions, issues, or contributions: [GitHub Repository](https://github.com/Batman-0102/Linux)
+
+---
+
+*Century Framework - Securing Linux systems one module at a time* 🛡️
