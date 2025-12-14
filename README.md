@@ -194,7 +194,11 @@ sudo apt-get install -y python3 python3-pip
 pip3 install colorama
 
 # Optional but recommended tools
-sudo apt-get install -y git vim wget curl nmap
+sudo apt-get install -y git vim wget curl
+
+# Note: nmap is useful for security scanning but may be restricted in some environments
+# Install only if permitted by your organization
+sudo apt-get install -y nmap
 ```
 
 ### Clone Repository
@@ -1508,7 +1512,7 @@ We welcome contributions to the Century framework!
 ```
 ================================================================================
 CENTURY SCRIPTS EXECUTION SUMMARY - hidden_users
-Generated: 2024-11-18 12:35:00
+Generated: 2025-11-18 12:35:00
 ================================================================================
 
 ACTIONS PERFORMED: 5
@@ -1606,7 +1610,7 @@ sudo cp backups/filename.backup_TIMESTAMP /original/path
 
 ## 📜 Version Information
 
-**Current Version:** 2.0.0  
+**Current Version:** 3.1  
 **Framework Name:** Century CyberPatriot Hardening Suite  
 **Target Platform:** Ubuntu 22.04 LTS (compatible with 20.04, Debian 10+)  
 **Python Version:** 3.8+  
