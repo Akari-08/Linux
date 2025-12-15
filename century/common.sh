@@ -591,3 +591,147 @@ safe_chown() {
     chattr -i "$file" 2>/dev/null || true
     chown "$owner" "$file" 2>/dev/null
 }
+
+################################################################################
+# PHASE II ADVERSARIAL: Cross-subsystem and ultra-obscure detection helpers
+# These catch Nationals-level setter tricks exploiting subsystem interactions
+################################################################################
+
+# Check if shell inheritance is enabled in a systemd unit
+# Returns content if LD_PRELOAD/PATH inherited to child processes
+check_systemd_env_inheritance() {
+    local unit_file="$1"
+    [ ! -f "$unit_file" ] && return 1
+    
+    # PassEnvironment inherits parent env to service
+    # Environment= with dangerous vars
+    local inherit=$(grep -E "^(PassEnvironment|Environment)=.*(LD_PRELOAD|LD_LIBRARY_PATH|PATH=)" "$unit_file" 2>/dev/null | grep -v "^#")
+    if [ -n "$inherit" ]; then
+        echo "$inherit"
+        return 0
+    fi
+    return 1
+}
+
+# Check for condition-based activation (time bombs)
+# Services that only run under specific conditions
+check_conditional_activation() {
+    local unit_file="$1"
+    [ ! -f "$unit_file" ] && return 1
+    
+    # Check for activation conditions that could hide persistence
+    local conditions=$(grep -E "^(ConditionPathExists|ConditionPathIsDirectory|ConditionHost|ConditionVirtualization|ConditionACPower|ConditionFirstBoot|ConditionKernelCommandLine)" "$unit_file" 2>/dev/null | grep -v "^#")
+    if [ -n "$conditions" ]; then
+        echo "$conditions"
+        return 0
+    fi
+    return 1
+}
+
+# Check for ordering dependency abuse (runs before security services)
+check_ordering_abuse() {
+    local unit_file="$1"
+    [ ! -f "$unit_file" ] && return 1
+    
+    # Services running before security services could disable them
+    local before_security=$(grep -E "^Before=.*(auditd|apparmor|selinux|firewalld|ufw)" "$unit_file" 2>/dev/null | grep -v "^#")
+    if [ -n "$before_security" ]; then
+        echo "$before_security"
+        return 0
+    fi
+    return 1
+}
+
+# Check for binfmt_misc persistence (custom binary format handlers)
+check_binfmt_misc() {
+    local binfmt_dir="/proc/sys/fs/binfmt_misc"
+    [ ! -d "$binfmt_dir" ] && return 1
+    
+    local custom_handlers=""
+    for handler in "$binfmt_dir"/*; do
+        [ ! -f "$handler" ] && continue
+        local name=$(basename "$handler")
+        [ "$name" = "status" ] || [ "$name" = "register" ] && continue
+        
+        # Check if interpreter is suspicious
+        local interpreter=$(grep "^interpreter" "$handler" 2>/dev/null | cut -d' ' -f2)
+        if [ -n "$interpreter" ]; then
+            if echo "$interpreter" | grep -qE "/tmp/|/var/tmp/|/home/|/dev/shm"; then
+                custom_handlers="$custom_handlers$name: $interpreter\n"
+            fi
+        fi
+    done
+    
+    if [ -n "$custom_handlers" ]; then
+        echo -e "$custom_handlers"
+        return 0
+    fi
+    return 1
+}
+
+# Check for D-Bus policy backdoors
+check_dbus_policy_backdoors() {
+    local policy_file="$1"
+    [ ! -f "$policy_file" ] && return 1
+    
+    # Overly permissive allow rules
+    local dangerous=$(grep -E '<allow\s+(send_destination|receive_sender|own)="\*"' "$policy_file" 2>/dev/null)
+    if [ -n "$dangerous" ]; then
+        echo "$dangerous"
+        return 0
+    fi
+    return 1
+}
+
+# Check for subtle cron timing tricks (minutes that rarely match)
+check_cron_timing_tricks() {
+    local cron_entry="$1"
+    
+    # Cron that runs at very specific times (e.g., Feb 29, minute 59)
+    if echo "$cron_entry" | grep -qE "^59\s|29\s+2\s|31\s+[469]|^[0-9]+\s+[0-9]+\s+30\s+2\s"; then
+        return 0
+    fi
+    return 1
+}
+
+# Check for namespace escape helpers
+check_namespace_isolation() {
+    local unit_file="$1"
+    [ ! -f "$unit_file" ] && return 1
+    
+    # Services that explicitly disable namespace isolation
+    local ns_disabled=$(grep -E "^(PrivateTmp|PrivateDevices|ProtectSystem|ProtectHome|NoNewPrivileges)=(false|no)" "$unit_file" 2>/dev/null | grep -v "^#")
+    if [ -n "$ns_disabled" ]; then
+        echo "$ns_disabled"
+        return 0
+    fi
+    return 1
+}
+
+# Check if a script sources other files (chain loading)
+check_script_chain_loading() {
+    local script="$1"
+    [ ! -f "$script" ] && return 1
+    
+    # Source/dot commands that load other scripts
+    local chain=$(grep -En "^\s*(\.|source)\s+" "$script" 2>/dev/null | grep -v "^#")
+    if [ -n "$chain" ]; then
+        echo "$chain"
+        return 0
+    fi
+    return 1
+}
+
+# Check for boot parameter manipulation configs
+check_boot_params() {
+    local grub_cfg="$1"
+    [ ! -f "$grub_cfg" ] && return 1
+    
+    # Dangerous kernel params that weaken security
+    local dangerous=$(grep -E "init=|systemd\.unit=|rd\.break|rescue|single|root=" "$grub_cfg" 2>/dev/null | grep -v "^#")
+    if [ -n "$dangerous" ]; then
+        echo "$dangerous"
+        return 0
+    fi
+    return 1
+}

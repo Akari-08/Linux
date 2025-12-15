@@ -1039,6 +1039,276 @@ check_at_cron_whitelist_abuse
 check_auditd_suppression
 
 ################################################################################
+# PHASE II ADVERSARIAL: Login Shell Environment Chain Loading
+# Why setters use it: Source commands in bashrc/profile load hidden scripts
+# Why teams miss it: Focus on direct content, miss sourced/dotted files
+################################################################################
+check_shell_chain_loading() {
+    echo -e "${red}${bold}[CRITICAL] Checking Shell Environment Chain Loading${reset}"
+    
+    local shell_files="/etc/profile /etc/bash.bashrc /etc/bashrc /etc/zsh/zshrc"
+    
+    for file in $shell_files; do
+        [ ! -f "$file" ] && continue
+        
+        # Check for source/dot commands
+        local sources=$(grep -En '^\s*(\.|source)\s+' "$file" 2>/dev/null | grep -v "^#")
+        
+        if [ -n "$sources" ]; then
+            echo "$sources" | while read -r line; do
+                local sourced_file=$(echo "$line" | sed -n 's/.*\(\.\|source\)\s*//p' | awk '{print $1}' | tr -d '"' | tr -d "'")
+                
+                # Expand variables if possible
+                sourced_file=$(eval echo "$sourced_file" 2>/dev/null || echo "$sourced_file")
+                
+                if [ -n "$sourced_file" ]; then
+                    # Check if sourced file exists and has suspicious content
+                    if [ -f "$sourced_file" ]; then
+                        if grep -qE "$SUSPICIOUS_CMD_PATTERNS" "$sourced_file" 2>/dev/null; then
+                            echo -e "${red}⚠ Chain-loaded file contains backdoor: $sourced_file${reset}"
+                            echo -e "    Loaded from: $(basename "$file"):$(echo "$line" | cut -d: -f1)"
+                            ((THREATS_FOUND++))
+                        fi
+                    elif echo "$sourced_file" | grep -qE "/tmp/|/var/tmp/|/dev/shm/"; then
+                        echo -e "${red}⚠ Chain-loads from temp directory: $sourced_file${reset}"
+                        ((THREATS_FOUND++))
+                    fi
+                fi
+            done
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Non-Interactive Shell Backdoors
+# Why setters use it: Only triggers on non-interactive shells (scp, rsync, cron)
+# Why teams miss it: Test interactively, miss non-interactive behavior
+################################################################################
+check_noninteractive_shell_backdoors() {
+    echo -e "${yellow}${bold}[HIGH] Checking Non-Interactive Shell Execution Paths${reset}"
+    
+    # Check files that execute on non-interactive shells
+    local ni_files="/etc/bash.bashrc /etc/profile"
+    
+    for file in $ni_files; do
+        [ ! -f "$file" ] && continue
+        
+        # Look for code that ONLY runs non-interactively
+        # Pattern: [ -z "$PS1" ] && <command> or [[ ! $- == *i* ]] && <command>
+        local ni_only=$(grep -En '\[\s*-z.*PS1|\[\[.*\$-.*\*i\*' "$file" 2>/dev/null | grep -v "^#")
+        
+        if [ -n "$ni_only" ]; then
+            echo -e "${yellow}⚠ Code runs only non-interactively in $(basename "$file"):${reset}"
+            echo "$ni_only" | head -5 | sed 's/^/    /'
+            
+            # Check what follows this condition
+            echo "$ni_only" | while read -r line; do
+                local linenum=$(echo "$line" | cut -d: -f1)
+                local following=$(sed -n "$((linenum+1))p" "$file" 2>/dev/null)
+                if echo "$following" | grep -qE "curl|wget|nc |bash|sh |python"; then
+                    echo -e "${red}    ⚠ Followed by suspicious command!${reset}"
+                    ((THREATS_FOUND++))
+                fi
+            done
+        fi
+    done
+    
+    # Check BASH_ENV (executed on non-interactive script runs)
+    local bash_env=$(grep -r "BASH_ENV" /etc/environment /etc/profile /etc/profile.d/* 2>/dev/null | grep -v "^#")
+    if [ -n "$bash_env" ]; then
+        echo -e "${red}⚠ BASH_ENV is set (executes on all bash scripts):${reset}"
+        echo "$bash_env" | sed 's/^/    /'
+        ((THREATS_FOUND++))
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: /etc/security/ Config Backdoors
+# Why setters use it: PAM reads these, can grant access or disable security
+# Why teams miss it: /etc/security/ seems like security configs
+################################################################################
+check_etc_security_backdoors() {
+    echo -e "${yellow}${bold}[HIGH] Checking /etc/security/ for Backdoors${reset}"
+    
+    if [ -d /etc/security ]; then
+        # Check access.conf for overly permissive rules
+        if [ -f /etc/security/access.conf ]; then
+            local permissive=$(grep -En "^\+\s*:\s*(ALL|root)" /etc/security/access.conf 2>/dev/null | grep -v "^#")
+            if [ -n "$permissive" ]; then
+                echo -e "${yellow}⚠ Overly permissive access.conf rules:${reset}"
+                echo "$permissive" | sed 's/^/    /'
+            fi
+        fi
+        
+        # Check limits.conf for disabled limits
+        if [ -f /etc/security/limits.conf ]; then
+            local unlimited=$(grep -En "unlimited|^[^#].*-1" /etc/security/limits.conf 2>/dev/null)
+            if [ -n "$unlimited" ]; then
+                echo -e "${cyan}limits.conf unlimited entries (verify needed):${reset}"
+                echo "$unlimited" | head -5 | sed 's/^/    /'
+            fi
+        fi
+        
+        # Check group.conf for suspicious group grants
+        if [ -f /etc/security/group.conf ]; then
+            local group_grants=$(grep -En "^[^#]" /etc/security/group.conf 2>/dev/null)
+            if [ -n "$group_grants" ]; then
+                echo -e "${cyan}group.conf entries:${reset}"
+                echo "$group_grants" | head -5 | sed 's/^/    /'
+            fi
+        fi
+        
+        # Check namespace.conf for unusual isolation
+        if [ -f /etc/security/namespace.conf ]; then
+            local namespace=$(cat /etc/security/namespace.conf 2>/dev/null | grep -v "^#" | grep -v "^$")
+            if [ -n "$namespace" ]; then
+                echo -e "${cyan}namespace.conf entries:${reset}"
+                echo "$namespace" | head -5 | sed 's/^/    /'
+            fi
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Loginctl/Machinectl Lingering User Abuse
+# Why setters use it: User services run without login, persist indefinitely
+# Why teams miss it: loginctl is obscure, user services not commonly checked
+################################################################################
+check_loginctl_persistence() {
+    echo -e "${yellow}${bold}[HIGH] Checking loginctl Lingering Sessions${reset}"
+    
+    # Check for lingering users
+    if command_exists loginctl; then
+        local linger_users=""
+        if [ -d /var/lib/systemd/linger ]; then
+            linger_users=$(ls /var/lib/systemd/linger 2>/dev/null)
+        fi
+        
+        if [ -n "$linger_users" ]; then
+            echo -e "${yellow}⚠ Users with lingering enabled:${reset}"
+            for user in $linger_users; do
+                echo -e "    • $user"
+                
+                # Check their user services
+                local user_home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+                if [ -d "$user_home/.config/systemd/user" ]; then
+                    local user_svcs=$(ls "$user_home/.config/systemd/user/"*.service 2>/dev/null)
+                    if [ -n "$user_svcs" ]; then
+                        echo -e "      User services:"
+                        echo "$user_svcs" | while read -r svc; do
+                            echo -e "        $(basename "$svc")"
+                            # Quick backdoor check
+                            if grep -qE "$SUSPICIOUS_CMD_PATTERNS" "$svc" 2>/dev/null; then
+                                echo -e "${red}        ⚠ SUSPICIOUS CONTENT${reset}"
+                                ((THREATS_FOUND++))
+                            fi
+                        done
+                    fi
+                fi
+            done
+        fi
+        
+        # Check for active user sessions from unexpected sources
+        local sessions=$(loginctl list-sessions --no-legend 2>/dev/null)
+        if [ -n "$sessions" ]; then
+            echo -e "${cyan}Active sessions:${reset}"
+            echo "$sessions" | while read -r line; do
+                local session_id=$(echo "$line" | awk '{print $1}')
+                local session_scope=$(loginctl show-session "$session_id" -p Type 2>/dev/null | cut -d= -f2)
+                local session_user=$(loginctl show-session "$session_id" -p Name 2>/dev/null | cut -d= -f2)
+                
+                # Check for unusual session types
+                if [ "$session_scope" = "unspecified" ] || [ "$session_scope" = "tty" ]; then
+                    echo -e "    Session $session_id: $session_user ($session_scope)"
+                fi
+            done
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Hidden Data in Extended Attributes
+# Why setters use it: Can store malicious scripts/data in file xattrs
+# Why teams miss it: Extended attributes rarely inspected
+################################################################################
+check_xattr_hidden_data() {
+    echo -e "${yellow}${bold}[HIGH] Checking Extended Attributes for Hidden Data${reset}"
+    
+    if command_exists getfattr; then
+        # Check common persistence locations for xattrs
+        local check_paths="/usr/bin /usr/sbin /usr/local/bin /etc /var/spool/cron"
+        
+        for path in $check_paths; do
+            [ ! -d "$path" ] && continue
+            
+            # Find files with non-standard extended attributes
+            local xattr_files=$(find "$path" -maxdepth 2 -type f -exec sh -c 'getfattr -d "{}" 2>/dev/null | grep -v "^#" | grep -v "^$" | grep -v "^security\." | grep -v "^system\." && echo "{}"' \; 2>/dev/null | grep -v "^user\.mime_type\|^user\.xdg" | head -10)
+            
+            if [ -n "$xattr_files" ]; then
+                echo -e "${yellow}⚠ Files with extended attributes in $path:${reset}"
+                echo "$xattr_files" | head -5 | sed 's/^/    /'
+            fi
+        done
+    else
+        echo -e "${dim}getfattr not available - cannot check extended attributes${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Timezone/Locale File Tampering
+# Why setters use it: Parsed early in many programs, rarely validated
+# Why teams miss it: Timezone files seem benign system config
+################################################################################
+check_locale_timezone_abuse() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Locale/Timezone for Abuse${reset}"
+    
+    # Check if timezone file was recently modified
+    if [ -f /etc/timezone ]; then
+        local tz_mtime=$(stat -c %Y /etc/timezone 2>/dev/null)
+        local boot_time=$(date -d "$(uptime -s)" +%s 2>/dev/null)
+        
+        if [ -n "$tz_mtime" ] && [ -n "$boot_time" ] && [ "$tz_mtime" -gt "$boot_time" ]; then
+            echo -e "${yellow}⚠ /etc/timezone modified since boot${reset}"
+        fi
+    fi
+    
+    # Check localtime symlink
+    if [ -L /etc/localtime ]; then
+        local target=$(readlink -f /etc/localtime 2>/dev/null)
+        if ! echo "$target" | grep -q "^/usr/share/zoneinfo"; then
+            echo -e "${yellow}⚠ /etc/localtime points outside zoneinfo: $target${reset}"
+        fi
+    elif [ -f /etc/localtime ]; then
+        # If it's a file not symlink, check it's actually valid
+        if ! file /etc/localtime 2>/dev/null | grep -q "timezone"; then
+            echo -e "${yellow}⚠ /etc/localtime may not be a valid timezone file${reset}"
+        fi
+    fi
+    
+    # Check LANGUAGE/LANG/LC_ environment for code injection
+    local locale_vars=$(grep -rE "^(LANGUAGE|LANG|LC_)=.*[\`\$\(]" /etc/environment /etc/default/locale 2>/dev/null | grep -v "^#")
+    if [ -n "$locale_vars" ]; then
+        echo -e "${red}⚠ Command substitution in locale variables:${reset}"
+        echo "$locale_vars" | sed 's/^/    /'
+        ((THREATS_FOUND++))
+    fi
+    echo ""
+}
+
+# Run PHASE II adversarial checks
+check_shell_chain_loading
+check_noninteractive_shell_backdoors
+check_etc_security_backdoors
+check_loginctl_persistence
+check_xattr_hidden_data
+check_locale_timezone_abuse
+
+################################################################################
 # RKHunter Scan
 ################################################################################
 

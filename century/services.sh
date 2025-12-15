@@ -626,6 +626,232 @@ check_systemd_generators
 check_tmpfiles_persistence
 check_udev_persistence
 
+################################################################################
+# PHASE II ADVERSARIAL: Conditional/Time-Delayed Activation
+# Why setters use it: Service only activates under specific conditions (time bomb)
+# Why teams miss it: Conditions seem like legitimate optimization
+################################################################################
+check_conditional_timebomb_services() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Conditional Time-Bomb Services${reset}"
+    
+    for svc_dir in /etc/systemd/system /lib/systemd/system; do
+        [ ! -d "$svc_dir" ] && continue
+        
+        for svc in "$svc_dir"/*.service; do
+            [ ! -f "$svc" ] && continue
+            
+            local conditions=$(check_conditional_activation "$svc")
+            if [ -n "$conditions" ]; then
+                # Check if the service also has suspicious ExecStart
+                local execstart=$(grep "^ExecStart" "$svc" 2>/dev/null)
+                if echo "$execstart" | grep -qE "/bin/bash|/bin/sh|python|perl|curl|wget|nc "; then
+                    echo -e "${red}⚠ Conditional service with shell/network: $(basename "$svc")${reset}"
+                    echo -e "    Conditions: $conditions"
+                    echo -e "    ExecStart: $execstart"
+                    log_service_finding "CRITICAL" "Conditional time-bomb service" "$svc"
+                    ((SERVICE_FINDINGS++))
+                fi
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Boot-Order Manipulation (runs before security)
+# Why setters use it: Can disable security services before they start
+# Why teams miss it: Ordering directives seem like dependency management
+################################################################################
+check_boot_order_manipulation() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Boot-Order Security Bypass${reset}"
+    
+    for svc_dir in /etc/systemd/system /lib/systemd/system; do
+        [ ! -d "$svc_dir" ] && continue
+        
+        for svc in "$svc_dir"/*.service; do
+            [ ! -f "$svc" ] && continue
+            
+            local before=$(check_ordering_abuse "$svc")
+            if [ -n "$before" ]; then
+                echo -e "${red}⚠ Service runs before security: $(basename "$svc")${reset}"
+                echo "$before" | sed 's/^/    /'
+                
+                # Extra suspicious if it also modifies files/processes
+                local exec=$(grep "^ExecStart" "$svc" 2>/dev/null)
+                if echo "$exec" | grep -qE "systemctl|service|kill|pkill|chmod|chattr|rm "; then
+                    echo -e "${red}    ⚠ AND modifies system state!${reset}"
+                    log_service_finding "CRITICAL" "Boot-order security bypass" "$svc"
+                    ((SERVICE_FINDINGS++))
+                fi
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Namespace Isolation Deliberately Disabled
+# Why setters use it: Breaks containment, allows host access from "isolated" service
+# Why teams miss it: Isolation settings look like configuration, rarely audited
+################################################################################
+check_namespace_security_disabled() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Disabled Namespace Isolation${reset}"
+    
+    for svc_dir in /etc/systemd/system /lib/systemd/system; do
+        [ ! -d "$svc_dir" ] && continue
+        
+        for svc in "$svc_dir"/*.service; do
+            [ ! -f "$svc" ] && continue
+            
+            local ns_check=$(check_namespace_isolation "$svc")
+            if [ -n "$ns_check" ]; then
+                local svc_name=$(basename "$svc")
+                # Skip system services that legitimately need host access
+                case "$svc_name" in
+                    systemd-*|dbus*|NetworkManager*|network*) continue ;;
+                esac
+                
+                echo -e "${yellow}⚠ Namespace isolation disabled: $svc_name${reset}"
+                echo "$ns_check" | sed 's/^/    /'
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: binfmt_misc Custom Binary Format Handlers
+# Why setters use it: Intercepts execution of files with specific signatures
+# Why teams miss it: binfmt_misc is obscure, seems like system internals
+################################################################################
+check_binfmt_persistence() {
+    echo -e "${red}${bold}[CRITICAL] Checking binfmt_misc Custom Handlers${reset}"
+    
+    local binfmt_dir="/proc/sys/fs/binfmt_misc"
+    if [ -d "$binfmt_dir" ]; then
+        for handler in "$binfmt_dir"/*; do
+            [ ! -f "$handler" ] && continue
+            local name=$(basename "$handler")
+            [ "$name" = "status" ] || [ "$name" = "register" ] && continue
+            
+            echo -e "${yellow}⚠ Custom binfmt handler: $name${reset}"
+            cat "$handler" 2>/dev/null | sed 's/^/    /'
+            
+            # Check interpreter path
+            local interpreter=$(grep "^interpreter" "$handler" 2>/dev/null | awk '{print $2}')
+            if [ -n "$interpreter" ]; then
+                if echo "$interpreter" | grep -qE "/tmp/|/var/tmp/|/home/|/dev/shm"; then
+                    echo -e "${red}    ⚠ SUSPICIOUS interpreter path!${reset}"
+                    log_service_finding "CRITICAL" "Suspicious binfmt_misc handler" "$name"
+                    ((SERVICE_FINDINGS++))
+                fi
+            fi
+        done
+    fi
+    
+    # Check for persistent binfmt configs
+    if [ -d /etc/binfmt.d ]; then
+        for conf in /etc/binfmt.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            echo -e "${cyan}binfmt.d config: $(basename "$conf")${reset}"
+            cat "$conf" 2>/dev/null | grep -v "^#" | grep -v "^$" | sed 's/^/    /'
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: D-Bus Service Policy Backdoors
+# Why setters use it: D-Bus policies control IPC permissions, can grant root access
+# Why teams miss it: D-Bus is complex, policies rarely reviewed by hand
+################################################################################
+check_dbus_policy_abuse() {
+    echo -e "${yellow}${bold}[HIGH] Checking D-Bus Service Policies for Backdoors${reset}"
+    
+    local dbus_dirs="/etc/dbus-1/system.d /usr/share/dbus-1/system.d /etc/dbus-1/session.d"
+    
+    for dir in $dbus_dirs; do
+        [ ! -d "$dir" ] && continue
+        
+        for policy in "$dir"/*.conf; do
+            [ ! -f "$policy" ] && continue
+            
+            # Check for overly permissive allow rules
+            local dangerous=""
+            
+            # Any user can own any service name
+            if grep -q 'allow.*own="\*"' "$policy" 2>/dev/null; then
+                dangerous="allows any service ownership"
+            fi
+            
+            # Any user can send to any destination
+            if grep -q 'allow.*send_destination="\*"' "$policy" 2>/dev/null; then
+                dangerous="${dangerous:+$dangerous, }allows unrestricted message sending"
+            fi
+            
+            # Root method calls allowed for non-root
+            if grep -q 'allow.*send_interface="org.freedesktop.systemd1"' "$policy" 2>/dev/null | grep -qv 'user="root"'; then
+                dangerous="${dangerous:+$dangerous, }systemd1 interface accessible"
+            fi
+            
+            if [ -n "$dangerous" ]; then
+                echo -e "${yellow}⚠ $(basename "$policy"): $dangerous${reset}"
+                log_service_finding "HIGH" "D-Bus policy backdoor" "$policy: $dangerous"
+                ((SERVICE_FINDINGS++))
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Systemd Path Unit Abuse with Obscure Triggers
+# Why setters use it: PathExists triggers code when specific file appears
+# Why teams miss it: Path units are rarely checked, trigger seems passive
+################################################################################
+check_path_unit_triggers() {
+    echo -e "${yellow}${bold}[HIGH] Checking Systemd Path Units for Hidden Triggers${reset}"
+    
+    for path_dir in /etc/systemd/system /lib/systemd/system; do
+        [ ! -d "$path_dir" ] && continue
+        
+        for path_unit in "$path_dir"/*.path; do
+            [ ! -f "$path_unit" ] && continue
+            
+            # Get what the path unit watches
+            local watched=$(grep -E "^(PathExists|PathExistsGlob|PathChanged|PathModified|DirectoryNotEmpty)" "$path_unit" 2>/dev/null | grep -v "^#")
+            
+            if [ -n "$watched" ]; then
+                # Check if watching suspicious locations
+                if echo "$watched" | grep -qE "/tmp/|/var/tmp/|/dev/shm/|/run/user/"; then
+                    echo -e "${red}⚠ Path unit watches temp location: $(basename "$path_unit")${reset}"
+                    echo "$watched" | sed 's/^/    /'
+                    
+                    # What service does it trigger?
+                    local unit_name=$(basename "$path_unit" .path)
+                    local triggered_svc="${unit_name}.service"
+                    if [ -f "$path_dir/$triggered_svc" ]; then
+                        local exec=$(grep "^ExecStart" "$path_dir/$triggered_svc" 2>/dev/null)
+                        echo -e "    Triggers: $exec"
+                    fi
+                    
+                    log_service_finding "HIGH" "Suspicious path unit trigger" "$path_unit"
+                    ((SERVICE_FINDINGS++))
+                fi
+            fi
+        done
+    done
+    echo ""
+}
+
+# Run PHASE II adversarial checks
+check_conditional_timebomb_services
+check_boot_order_manipulation
+check_namespace_security_disabled
+check_binfmt_persistence
+check_dbus_policy_abuse
+check_path_unit_triggers
+
 echo -e "${cyan}${bold}=== SERVICE HARDENING ===${reset}"
 echo ""
 

@@ -556,6 +556,186 @@ check_log_forwarding
 check_login_records
 check_bash_history_per_user
 
+################################################################################
+# PHASE II ADVERSARIAL: Subtle Log Neutering (Not Deletion)
+# Why setters use it: Doesn't delete logs, just makes them useless
+# Why teams miss it: Logs exist, so assume they're intact
+################################################################################
+check_log_neutering() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Log Neutering Attacks${reset}"
+    
+    # Check if rsyslog is filtering out security events
+    if [ -f /etc/rsyslog.conf ]; then
+        # Look for discarding auth/security messages
+        local discard=$(grep -E "^\*\.\*.*~|auth.*~|authpriv.*~|:msg.*discard" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | grep -v "^#")
+        if [ -n "$discard" ]; then
+            echo -e "${red}⚠ rsyslog configured to discard messages:${reset}"
+            echo "$discard" | sed 's/^/    /'
+            log_audit_finding "CRITICAL" "rsyslog discarding messages" "$discard"
+            ((AUDIT_FINDINGS++))
+        fi
+        
+        # Check for suspiciously narrow facility filters
+        local narrow=$(grep -E "^\*\.=emerg|auth\.=crit" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | grep -v "^#")
+        if [ -n "$narrow" ]; then
+            echo -e "${yellow}⚠ rsyslog only logging highest severity:${reset}"
+            echo "$narrow" | sed 's/^/    /'
+        fi
+    fi
+    
+    # Check if auditd is configured with tiny buffers (overflow = lost events)
+    if [ -f /etc/audit/auditd.conf ]; then
+        local num_logs=$(grep "^num_logs" /etc/audit/auditd.conf 2>/dev/null | awk '{print $3}')
+        local max_log_file=$(grep "^max_log_file\s*=" /etc/audit/auditd.conf 2>/dev/null | awk '{print $3}')
+        
+        if [ -n "$num_logs" ] && [ "$num_logs" -lt 2 ]; then
+            echo -e "${yellow}⚠ Audit configured with only $num_logs log file(s)${reset}"
+        fi
+        
+        if [ -n "$max_log_file" ] && [ "$max_log_file" -lt 6 ]; then
+            echo -e "${yellow}⚠ Audit max log file size very small: ${max_log_file}MB${reset}"
+        fi
+        
+        # Check overflow action
+        local overflow=$(grep "^space_left_action\|^admin_space_left_action" /etc/audit/auditd.conf 2>/dev/null)
+        if echo "$overflow" | grep -qi "ignore"; then
+            echo -e "${red}⚠ Audit configured to ignore space issues (events lost):${reset}"
+            echo "$overflow" | sed 's/^/    /'
+            ((AUDIT_FINDINGS++))
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Audit Rule Ordering Tricks
+# Why setters use it: First matching rule wins, hide excludes before includes
+# Why teams miss it: Don't understand audit rule processing order
+################################################################################
+check_audit_rule_ordering() {
+    echo -e "${yellow}${bold}[HIGH] Checking Audit Rule Ordering${reset}"
+    
+    if [ -d /etc/audit/rules.d ]; then
+        # Get all rule files in order
+        local rule_files=$(ls /etc/audit/rules.d/*.rules 2>/dev/null | sort)
+        
+        for rules_file in $rule_files; do
+            [ ! -f "$rules_file" ] && continue
+            
+            # Check if exclude rules come before watch rules
+            local first_exclude=$(grep -n "^-a.*exclude\|^-a.*never" "$rules_file" 2>/dev/null | head -1 | cut -d: -f1)
+            local first_watch=$(grep -n "^-w\|^-a.*always" "$rules_file" 2>/dev/null | head -1 | cut -d: -f1)
+            
+            if [ -n "$first_exclude" ] && [ -n "$first_watch" ]; then
+                if [ "$first_exclude" -lt "$first_watch" ]; then
+                    echo -e "${yellow}⚠ $(basename "$rules_file"): exclude rules come before watch rules${reset}"
+                    echo -e "    (Excludes at line $first_exclude, watches at line $first_watch)"
+                    echo -e "${cyan}    First exclude may hide later watches${reset}"
+                fi
+            fi
+        done
+        
+        # Check for rules that effectively disable auditing
+        local disable_all=$(grep -rE "^-a (exit|always),never -S all" /etc/audit/rules.d/ 2>/dev/null | grep -v "^#")
+        if [ -n "$disable_all" ]; then
+            echo -e "${red}⚠ Rule disables all syscall auditing:${reset}"
+            echo "$disable_all" | sed 's/^/    /'
+            ((AUDIT_FINDINGS++))
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Journal Forward to Null/Void
+# Why setters use it: Journal appears configured but sends to nowhere
+# Why teams miss it: Forwarding looks like proper log management
+################################################################################
+check_journal_forwarding_void() {
+    echo -e "${yellow}${bold}[HIGH] Checking Journal Forwarding Configuration${reset}"
+    
+    if [ -f /etc/systemd/journald.conf ]; then
+        # Check ForwardToSyslog
+        local forward=$(grep -E "^ForwardTo" /etc/systemd/journald.conf 2>/dev/null)
+        if [ -n "$forward" ]; then
+            echo -e "${cyan}Journal forwarding:${reset}"
+            echo "$forward" | sed 's/^/    /'
+            
+            # If forwarding to syslog but syslog doesn't exist
+            if echo "$forward" | grep -qi "ForwardToSyslog=yes"; then
+                if ! systemctl is-active rsyslog &>/dev/null && ! systemctl is-active syslog-ng &>/dev/null; then
+                    echo -e "${red}⚠ Forwarding to syslog but no syslog daemon running!${reset}"
+                    ((AUDIT_FINDINGS++))
+                fi
+            fi
+        fi
+        
+        # Check if storage is volatile only
+        local storage=$(grep "^Storage=" /etc/systemd/journald.conf 2>/dev/null)
+        if echo "$storage" | grep -qi "volatile"; then
+            echo -e "${yellow}⚠ Journal uses volatile storage (lost on reboot)${reset}"
+        fi
+    fi
+    
+    # Check for journal output plugins that go to /dev/null
+    if [ -d /etc/systemd/system/systemd-journald.service.d ]; then
+        for override in /etc/systemd/system/systemd-journald.service.d/*.conf; do
+            [ ! -f "$override" ] && continue
+            if grep -qE "StandardOutput=/dev/null|StandardError=/dev/null" "$override" 2>/dev/null; then
+                echo -e "${red}⚠ journald output redirected to /dev/null:${reset}"
+                echo "    $(basename "$override")"
+                ((AUDIT_FINDINGS++))
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Covert Log Channels
+# Why setters use it: Exfiltrate logs or inject false events
+# Why teams miss it: Remote logging seems like proper enterprise setup
+################################################################################
+check_covert_log_channels() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Covert Log Channels${reset}"
+    
+    # Check rsyslog for remote targets
+    if [ -d /etc/rsyslog.d ] || [ -f /etc/rsyslog.conf ]; then
+        local remote=$(grep -rE "^[^#]*@@?[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|^[^#]*@@?[a-zA-Z]" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | grep -v "^#")
+        if [ -n "$remote" ]; then
+            echo -e "${yellow}⚠ rsyslog remote targets (verify authorized):${reset}"
+            echo "$remote" | sed 's/^/    /'
+        fi
+    fi
+    
+    # Check for log exfiltration via named pipes
+    for log_dir in /var/log /var/log/audit; do
+        [ ! -d "$log_dir" ] && continue
+        local named_pipes=$(find "$log_dir" -maxdepth 2 -type p 2>/dev/null)
+        if [ -n "$named_pipes" ]; then
+            echo -e "${red}⚠ Named pipes in $log_dir (possible exfiltration):${reset}"
+            echo "$named_pipes" | sed 's/^/    /'
+            ((AUDIT_FINDINGS++))
+        fi
+    done
+    
+    # Check for unusual log file ownership
+    local unusual_owner=$(find /var/log -maxdepth 1 -type f -not -user root -not -user syslog 2>/dev/null | head -5)
+    if [ -n "$unusual_owner" ]; then
+        echo -e "${yellow}⚠ Log files with unusual ownership:${reset}"
+        echo "$unusual_owner" | while read -r f; do
+            echo "    $(ls -l "$f" | awk '{print $3, $4, $NF}')"
+        done
+    fi
+    echo ""
+}
+
+# Run PHASE II adversarial checks
+check_log_neutering
+check_audit_rule_ordering
+check_journal_forwarding_void
+check_covert_log_channels
+
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Logging Security Findings: $AUDIT_FINDINGS${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"

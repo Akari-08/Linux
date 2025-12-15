@@ -524,6 +524,207 @@ check_namespace_security
 check_network_filtering
 check_runtime_backdoors
 
+################################################################################
+# PHASE II ADVERSARIAL: Fake "Security Hardening" sysctl Values
+# Why setters use it: Values look secure but actually weaken security
+# Why teams miss it: Trust anything labeled "hardening" or with security comments
+################################################################################
+check_deceptive_sysctl_values() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Deceptive Security Parameters${reset}"
+    echo ""
+    
+    # Check for values that SEEM secure but aren't
+    # e.g., kernel.randomize_va_space=1 looks like ASLR but is weak (should be 2)
+    
+    local aslr=$(sysctl -n kernel.randomize_va_space 2>/dev/null)
+    if [ "$aslr" = "1" ]; then
+        echo -e "${red}⚠ ASLR partially enabled (1 instead of 2)${reset}"
+        echo -e "${cyan}    This looks secure but provides weak protection${reset}"
+        log_kernel_finding "HIGH" "Weak ASLR" "$aslr" "2"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    # Check for deceptive "hardening" files with weak values
+    if [ -d /etc/sysctl.d ]; then
+        for conf in /etc/sysctl.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            local filename=$(basename "$conf")
+            
+            # Files named "security" or "hardening" that contain weak values
+            if echo "$filename" | grep -qiE "security|harden|secure"; then
+                # Check if any value in this "security" file actually weakens security
+                local weakeners=$(grep -E "^kernel.randomize_va_space\s*=\s*[01]|^kernel.kptr_restrict\s*=\s*0|^kernel.dmesg_restrict\s*=\s*0|^net.ipv4.tcp_syncookies\s*=\s*0" "$conf" 2>/dev/null | grep -v "^#")
+                
+                if [ -n "$weakeners" ]; then
+                    echo -e "${red}⚠ Deceptive 'security' file $filename:${reset}"
+                    echo "$weakeners" | sed 's/^/    /'
+                    log_kernel_finding "CRITICAL" "Deceptive security file" "$conf" ""
+                    ((KERNEL_FINDINGS++))
+                fi
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: sysctl Runtime vs Config Mismatch (Stealth Changes)
+# Why setters use it: Change runtime values, keep config clean for inspection
+# Why teams miss it: Check config files only, not actual running values
+################################################################################
+check_sysctl_config_mismatch() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Runtime/Config Mismatches${reset}"
+    echo ""
+    
+    # Critical parameters to check
+    local params="kernel.randomize_va_space kernel.kptr_restrict kernel.dmesg_restrict kernel.yama.ptrace_scope net.ipv4.ip_forward"
+    
+    for param in $params; do
+        local runtime=$(sysctl -n "$param" 2>/dev/null)
+        [ -z "$runtime" ] && continue
+        
+        # Check if configured in any sysctl file
+        local configured=""
+        for conf in /etc/sysctl.conf /etc/sysctl.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            local val=$(grep "^${param}\s*=" "$conf" 2>/dev/null | tail -1 | cut -d= -f2 | tr -d ' ')
+            if [ -n "$val" ]; then
+                configured="$val"
+            fi
+        done
+        
+        if [ -n "$configured" ] && [ "$runtime" != "$configured" ]; then
+            echo -e "${yellow}⚠ Mismatch: $param${reset}"
+            echo -e "    Config: $configured"
+            echo -e "    Runtime: $runtime"
+            echo -e "${cyan}    (Runtime was changed after boot - possible stealth modification)${reset}"
+            log_kernel_finding "HIGH" "Runtime/config mismatch" "$param" "config=$configured runtime=$runtime"
+            ((KERNEL_FINDINGS++))
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Kernel Module Autoload Abuse
+# Why setters use it: /etc/modules-load.d loads modules at boot, can load rootkits
+# Why teams miss it: Focus on blacklist, forget autoload
+################################################################################
+check_module_autoload_abuse() {
+    echo -e "${yellow}${bold}[HIGH] Checking Module Auto-Load Configuration${reset}"
+    echo ""
+    
+    # Check /etc/modules-load.d/
+    if [ -d /etc/modules-load.d ]; then
+        for conf in /etc/modules-load.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            
+            local modules=$(cat "$conf" 2>/dev/null | grep -v "^#" | grep -v "^$")
+            if [ -n "$modules" ]; then
+                echo -e "${cyan}Modules auto-loaded from $(basename "$conf"):${reset}"
+                echo "$modules" | while read -r mod; do
+                    [ -z "$mod" ] && continue
+                    
+                    # Check if this module is suspicious
+                    case "$mod" in
+                        *rootkit*|*backdoor*|*hide*|*stealth*)
+                            echo -e "${red}    ⚠ SUSPICIOUS module name: $mod${reset}"
+                            ((KERNEL_FINDINGS++))
+                            ;;
+                        *)
+                            # Check if it's a standard module
+                            if ! modinfo "$mod" &>/dev/null 2>&1; then
+                                echo -e "${yellow}    ⚠ Unknown module (not in modinfo): $mod${reset}"
+                            else
+                                echo -e "    • $mod"
+                            fi
+                            ;;
+                    esac
+                done
+            fi
+        done
+    fi
+    
+    # Check /etc/modules (older systems)
+    if [ -f /etc/modules ]; then
+        local modules=$(cat /etc/modules 2>/dev/null | grep -v "^#" | grep -v "^$")
+        if [ -n "$modules" ]; then
+            echo -e "${cyan}Modules from /etc/modules:${reset}"
+            echo "$modules" | sed 's/^/    /'
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Hidden initramfs Persistence
+# Why setters use it: Loads VERY early in boot, before security tools
+# Why teams miss it: initramfs is binary blob, rarely inspected
+################################################################################
+check_initramfs_persistence() {
+    echo -e "${red}${bold}[CRITICAL] Checking initramfs for Hidden Persistence${reset}"
+    echo ""
+    
+    # Check initramfs modification time vs kernel
+    local kernel_time=""
+    local initrd_time=""
+    
+    if [ -f /boot/vmlinuz-$(uname -r) ]; then
+        kernel_time=$(stat -c %Y /boot/vmlinuz-$(uname -r) 2>/dev/null)
+    fi
+    
+    for initrd in /boot/initrd.img-$(uname -r) /boot/initramfs-$(uname -r).img; do
+        if [ -f "$initrd" ]; then
+            initrd_time=$(stat -c %Y "$initrd" 2>/dev/null)
+            
+            if [ -n "$kernel_time" ] && [ -n "$initrd_time" ]; then
+                # If initrd is significantly newer than kernel, may have been modified
+                local diff=$((initrd_time - kernel_time))
+                if [ $diff -gt 604800 ]; then  # More than 7 days newer
+                    echo -e "${yellow}⚠ initramfs modified significantly after kernel installation${reset}"
+                    echo -e "    Kernel: $(date -d @$kernel_time)"
+                    echo -e "    initramfs: $(date -d @$initrd_time)"
+                    echo -e "${cyan}    (Could indicate post-install modification)${reset}"
+                fi
+            fi
+            
+            # Check for unusual hooks in /etc/initramfs-tools/hooks/
+            if [ -d /etc/initramfs-tools/hooks ]; then
+                for hook in /etc/initramfs-tools/hooks/*; do
+                    [ ! -f "$hook" ] && continue
+                    # Check for suspicious content
+                    if grep -qE "curl|wget|nc |netcat|/dev/tcp|base64" "$hook" 2>/dev/null; then
+                        echo -e "${red}⚠ Suspicious initramfs hook: $(basename "$hook")${reset}"
+                        log_kernel_finding "CRITICAL" "Suspicious initramfs hook" "$hook" ""
+                        ((KERNEL_FINDINGS++))
+                    fi
+                done
+            fi
+            
+            # Check scripts
+            if [ -d /etc/initramfs-tools/scripts ]; then
+                for script_dir in /etc/initramfs-tools/scripts/*; do
+                    [ ! -d "$script_dir" ] && continue
+                    for script in "$script_dir"/*; do
+                        [ ! -f "$script" ] && continue
+                        if grep -qE "curl|wget|nc |netcat|/dev/tcp|base64" "$script" 2>/dev/null; then
+                            echo -e "${red}⚠ Suspicious initramfs script: $script${reset}"
+                            ((KERNEL_FINDINGS++))
+                        fi
+                    done
+                done
+            fi
+        fi
+    done
+    echo ""
+}
+
+# Run PHASE II adversarial checks
+check_deceptive_sysctl_values
+check_sysctl_config_mismatch
+check_module_autoload_abuse
+check_initramfs_persistence
+
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Kernel Security Findings: $KERNEL_FINDINGS${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
