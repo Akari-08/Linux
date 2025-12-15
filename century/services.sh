@@ -356,8 +356,8 @@ check_exec_pre_post_backdoors() {
             # Check ExecStartPre and ExecStartPost specifically
             local prepost=$(grep -E "^ExecStartPre|^ExecStartPost|^ExecStopPost" "$svc" 2>/dev/null)
             if [ -n "$prepost" ]; then
-                # Check for shell execution patterns
-                if echo "$prepost" | grep -qE "/bin/bash|/bin/sh|python|perl|ruby|nc |ncat|curl.*\||wget.*\|"; then
+                # Check for shell execution patterns (fixed pattern without pipe confusion)
+                if echo "$prepost" | grep -qE "/bin/bash|/bin/sh|python|perl|ruby|nc |ncat|curl |wget "; then
                     echo -e "${red}⚠ Suspicious ExecStartPre/Post in $(basename "$svc"):${reset}"
                     echo "$prepost"
                     log_service_finding "CRITICAL" "Hidden shell in ExecStartPre/Post" "$svc"
@@ -544,8 +544,8 @@ check_tmpfiles_persistence() {
         for conf in "$dir"/*.conf; do
             [ ! -f "$conf" ] && continue
             
-            # Look for file creation in suspicious locations
-            local suspicious=$(grep -E "^[fwCL]\s+(/tmp/|/var/tmp/|/dev/shm/|/home/|/root/)" "$conf" 2>/dev/null | grep -v "^#")
+            # Look for file creation in suspicious locations (anchored pattern)
+            local suspicious=$(grep -E "^[fwCL][[:space:]]+/(tmp|var/tmp|dev/shm|home|root)/" "$conf" 2>/dev/null | grep -v "^#")
             if [ -n "$suspicious" ]; then
                 echo -e "${yellow}⚠ Suspicious tmpfiles.d entry in $(basename "$conf"):${reset}"
                 echo "$suspicious" | sed 's/^/    /'

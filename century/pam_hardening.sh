@@ -529,8 +529,8 @@ check_pam_session_persistence() {
             echo -e "${yellow}⚠ Session exec in $(basename "$pam_file"):${reset}"
             echo "$session_exec" | sed 's/^/    /'
             
-            # Check if script exists and is suspicious
-            local script=$(echo "$session_exec" | grep -oP '(?:pam_exec.so\s+|session\s+\w+\s+)/[^\s]+' | head -1)
+            # Check if script exists and is suspicious (portable approach without grep -P)
+            local script=$(echo "$session_exec" | sed -n 's/.*pam_exec.so[[:space:]]*//p; s/.*session[[:space:]]*[a-z]*[[:space:]]*//p' | awk '{print $1}' | grep "^/" | head -1)
             if [ -n "$script" ] && [ -f "$script" ]; then
                 if grep -qE "nc |curl|wget|bash.*-i|python.*-c" "$script" 2>/dev/null; then
                     echo -e "${red}    ⚠ Script contains backdoor patterns!${reset}"

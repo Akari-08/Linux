@@ -627,11 +627,13 @@ check_polkit_js_backdoors() {
                 fi
             fi
             
-            # Check for rules that match all users
-            if echo "$content" | grep -qE 'subject.user\s*[!=]=\s*"[^"]*"' || \
-               echo "$content" | grep -q "return polkit.Result.YES" && \
-               ! echo "$content" | grep -qE "subject.isInGroup|subject.user"; then
-                echo -e "${yellow}⚠ polkit rule may apply to all users: $(basename "$rule")${reset}"
+            # Check for rules that match all users (corrected precedence)
+            if echo "$content" | grep -qE 'subject.user\s*[!=]=\s*"[^"]*"'; then
+                : # Has user check, OK
+            elif echo "$content" | grep -q "return polkit.Result.YES"; then
+                if ! echo "$content" | grep -qE "subject.isInGroup|subject.user"; then
+                    echo -e "${yellow}⚠ polkit rule may apply to all users: $(basename "$rule")${reset}"
+                fi
             fi
         done
     done
@@ -661,8 +663,8 @@ check_alternatives_hijacking() {
         local current=$(update-alternatives --query "$cmd" 2>/dev/null | grep "^Value:" | cut -d: -f2 | tr -d ' ')
         [ -z "$current" ] && continue
         
-        # Check if pointing to unusual location
-        if echo "$current" | grep -qE "/tmp/|/var/tmp/|/home/|/dev/shm"; then
+        # Check if pointing to unusual location (anchored pattern)
+        if echo "$current" | grep -qE "^/(tmp|var/tmp|dev/shm)/|^/home/"; then
             echo -e "${red}⚠ CRITICAL: $cmd alternative points to suspicious location:${reset}"
             echo -e "    $current"
             log_sudo_finding "CRITICAL" "Alternative hijacking" "$cmd" "$current"

@@ -1021,9 +1021,11 @@ check_auditd_suppression() {
     
     # Check for -D (delete all rules) in unexpected places
     local delete_rules=$(grep -rn "^-D" /etc/audit/rules.d/ 2>/dev/null | grep -v "^#")
-    local delete_count=$(echo "$delete_rules" | grep -c "^" || echo 0)
-    if [ "$delete_count" -gt 1 ]; then
-        echo -e "${yellow}⚠ Multiple -D (delete rules) found - could be hiding rule deletion${reset}"
+    if [ -n "$delete_rules" ]; then
+        local delete_count=$(echo "$delete_rules" | wc -l)
+        if [ "$delete_count" -gt 1 ]; then
+            echo -e "${yellow}⚠ Multiple -D (delete rules) found - could be hiding rule deletion${reset}"
+        fi
     fi
     echo ""
 }
