@@ -1,10 +1,19 @@
 #!/bin/bash
+################################################################################
+# Century Scripts - Auditd Hardening & Anti-Forensics Detection
+# Enhanced for CyberPatriot with comprehensive logging bypass detection
+# Covers: Log tampering, audit evasion, history manipulation, log forwarding
+################################################################################
 
 # auditd_hardening.sh - CIS Benchmark 4.1 - Configure System Accounting (auditd)
 # Purpose: Configure auditd for comprehensive system auditing
 # CIS Benchmarks: 4.1.1 through 4.1.17
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common.sh"
+
+AUDIT_FINDINGS=0
+
 YN_prompt() {
     local prompt_msg="$1"
     local default="$2"
@@ -43,10 +52,249 @@ require_root() {
     fi
 }
 
+################################################################################
+# FUNCTION: Log audit finding
+################################################################################
+log_audit_finding() {
+    local severity="$1"
+    local description="$2"
+    local details="$3"
+    
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$severity] $description" >> "${LOGGING_DIR}/audit_security.txt"
+    [ -n "$details" ] && echo "    $details" >> "${LOGGING_DIR}/audit_security.txt"
+}
+
+################################################################################
+# SECURITY CHECK: Audit service status
+################################################################################
+check_audit_status() {
+    echo -e "${red}${bold}[CRITICAL] Checking Audit Service Status${reset}"
+    
+    # Check if auditd is installed
+    if ! command_exists auditd; then
+        echo -e "${red}⚠ CRITICAL: auditd is NOT installed!${reset}"
+        log_audit_finding "CRITICAL" "auditd not installed" ""
+        ((AUDIT_FINDINGS++))
+        return
+    fi
+    
+    # Check if auditd is running
+    if ! systemctl is-active --quiet auditd 2>/dev/null; then
+        echo -e "${red}⚠ CRITICAL: auditd is NOT running!${reset}"
+        log_audit_finding "CRITICAL" "auditd service not running" ""
+        ((AUDIT_FINDINGS++))
+    else
+        echo -e "${green}✓ auditd is running${reset}"
+    fi
+    
+    # Check if auditd is enabled
+    if ! systemctl is-enabled --quiet auditd 2>/dev/null; then
+        echo -e "${yellow}⚠ auditd is not enabled at boot${reset}"
+        log_audit_finding "HIGH" "auditd not enabled at boot" ""
+        ((AUDIT_FINDINGS++))
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Log file manipulation
+################################################################################
+check_log_tampering() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Log Tampering${reset}"
+    
+    # Check if key log files exist and have content
+    local log_files="/var/log/auth.log /var/log/syslog /var/log/kern.log /var/log/secure"
+    
+    for log in $log_files; do
+        if [ -f "$log" ]; then
+            local size=$(stat -c %s "$log" 2>/dev/null)
+            if [ "$size" -eq 0 ]; then
+                echo -e "${red}⚠ $log is EMPTY (may have been cleared)!${reset}"
+                log_audit_finding "HIGH" "Log file empty" "$log"
+                ((AUDIT_FINDINGS++))
+            fi
+            
+            # Check if log is a symlink (could be redirected to /dev/null)
+            if [ -L "$log" ]; then
+                local target=$(readlink "$log")
+                echo -e "${red}⚠ $log is a symlink to: $target${reset}"
+                if [ "$target" = "/dev/null" ]; then
+                    log_audit_finding "CRITICAL" "Log symlinked to /dev/null" "$log"
+                    ((AUDIT_FINDINGS++))
+                fi
+            fi
+        fi
+    done
+    
+    # Check /var/log permissions
+    local varlog_perms=$(stat -c "%a" /var/log 2>/dev/null)
+    if [ "$varlog_perms" != "755" ] && [ "$varlog_perms" != "750" ]; then
+        echo -e "${yellow}⚠ /var/log has unusual permissions: $varlog_perms${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: History file manipulation
+################################################################################
+check_history_manipulation() {
+    echo -e "${yellow}${bold}[HIGH] Checking for History File Manipulation${reset}"
+    
+    # Check for HISTFILE manipulation in system-wide profiles
+    local hist_disable=$(grep -rE "HISTFILE=/dev/null|HISTSIZE=0|HISTFILESIZE=0|unset HISTFILE|export HISTFILE=" /etc/profile /etc/profile.d/* /etc/bash.bashrc 2>/dev/null | grep -v "^#")
+    
+    if [ -n "$hist_disable" ]; then
+        echo -e "${red}⚠ History file manipulation in system profiles:${reset}"
+        echo "$hist_disable"
+        log_audit_finding "HIGH" "System-wide history manipulation" "$hist_disable"
+        ((AUDIT_FINDINGS++))
+    fi
+    
+    # Check user-specific history manipulation
+    for home in /home/* /root; do
+        [ ! -d "$home" ] && continue
+        
+        for rc in "$home/.bashrc" "$home/.bash_profile" "$home/.profile"; do
+            [ ! -f "$rc" ] && continue
+            
+            local hist_hack=$(grep -E "HISTFILE=/dev/null|HISTSIZE=0|HISTFILESIZE=0|unset HISTFILE" "$rc" 2>/dev/null | grep -v "^#")
+            if [ -n "$hist_hack" ]; then
+                echo -e "${yellow}⚠ History manipulation in $rc:${reset}"
+                echo "$hist_hack"
+            fi
+        done
+        
+        # Check if .bash_history is symlink
+        local hist="$home/.bash_history"
+        if [ -L "$hist" ]; then
+            echo -e "${red}⚠ $hist is symlink to: $(readlink "$hist")${reset}"
+            ((AUDIT_FINDINGS++))
+        fi
+    done
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Rsyslog/syslog configuration
+################################################################################
+check_syslog_config() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Syslog Configuration${reset}"
+    
+    # Check if rsyslog is running
+    if systemctl is-active --quiet rsyslog 2>/dev/null; then
+        echo -e "${green}✓ rsyslog is running${reset}"
+    elif systemctl is-active --quiet syslog-ng 2>/dev/null; then
+        echo -e "${green}✓ syslog-ng is running${reset}"
+    else
+        echo -e "${red}⚠ No syslog daemon is running!${reset}"
+        log_audit_finding "HIGH" "No syslog daemon running" ""
+        ((AUDIT_FINDINGS++))
+    fi
+    
+    # Check for remote logging (good security practice)
+    if [ -f /etc/rsyslog.conf ]; then
+        local remote_log=$(grep -E "^@@|^@" /etc/rsyslog.conf 2>/dev/null | grep -v "^#")
+        if [ -n "$remote_log" ]; then
+            echo -e "${cyan}Remote logging configured: $remote_log${reset}"
+        else
+            echo -e "${yellow}⚠ No remote logging configured${reset}"
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Logrotate manipulation
+################################################################################
+check_logrotate() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Logrotate Configuration${reset}"
+    
+    if [ -f /etc/logrotate.conf ]; then
+        # Check for aggressive rotation that could hide evidence
+        local rotate_count=$(grep -E "^rotate\s+[0-1]$" /etc/logrotate.conf 2>/dev/null)
+        if [ -n "$rotate_count" ]; then
+            echo -e "${yellow}⚠ Low log rotation count (logs deleted quickly)${reset}"
+        fi
+        
+        # Check for shred or rm in logrotate configs
+        local shred=$(grep -r "shred\|rm -f" /etc/logrotate.d/ 2>/dev/null)
+        if [ -n "$shred" ]; then
+            echo -e "${yellow}⚠ Logrotate configured to shred logs:${reset}"
+            echo "$shred"
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Audit log integrity
+################################################################################
+check_audit_logs() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Audit Log Integrity${reset}"
+    
+    if [ -d /var/log/audit ]; then
+        local audit_log="/var/log/audit/audit.log"
+        
+        if [ -f "$audit_log" ]; then
+            local size=$(stat -c %s "$audit_log" 2>/dev/null)
+            echo -e "${cyan}Audit log size: $size bytes${reset}"
+            
+            if [ "$size" -eq 0 ]; then
+                echo -e "${red}⚠ Audit log is empty!${reset}"
+                ((AUDIT_FINDINGS++))
+            fi
+        else
+            echo -e "${yellow}⚠ Audit log not found${reset}"
+        fi
+        
+        # Check audit log permissions
+        local audit_perms=$(stat -c "%a" "$audit_log" 2>/dev/null)
+        if [ "$audit_perms" != "600" ] && [ "$audit_perms" != "640" ]; then
+            echo -e "${yellow}⚠ Audit log has unusual permissions: $audit_perms${reset}"
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# Run all audit security checks
+################################################################################
+
 # Check if running as root
 require_root
 
 echo ""
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Century Logging & Audit Security Audit${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+check_audit_status
+check_log_tampering
+check_history_manipulation
+check_syslog_config
+check_logrotate
+check_audit_logs
+
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Logging Security Findings: $AUDIT_FINDINGS${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+if [ "$AUDIT_FINDINGS" -gt 0 ]; then
+    echo -e "${red}⚠ Found $AUDIT_FINDINGS logging/audit security issues${reset}"
+fi
+
+echo ""
+echo -e "${cyan}${bold}=== AUDITD HARDENING ===${reset}"
+echo ""
+
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        AUDITD HARDENING - CIS BENCHMARK 4.1${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"

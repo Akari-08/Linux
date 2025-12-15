@@ -1,8 +1,8 @@
 #!/bin/bash
 ################################################################################
-# Century Scripts - SSH Hardening
-# Comprehensive SSH security configuration for CyberPatriot competitions
-# Implements CIS benchmarks and modern SSH best practices
+# Century Scripts - SSH Hardening & Backdoor Detection
+# Comprehensive SSH security for CyberPatriot competitions
+# Covers: Backdoors, rogue keys, weak configs, Match blocks, multiple daemons
 ################################################################################
 
 # Source common functions
@@ -13,11 +13,396 @@ source "$SCRIPT_DIR/common.sh"
 require_root
 
 SSHD_CONFIG="/etc/ssh/sshd_config"
+SSH_FINDINGS=0
 
 echo ""
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
-echo -e "${bold}${cyan}        Century SSH Hardening${reset}"
+echo -e "${bold}${cyan}        Century SSH Security Audit & Hardening${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+################################################################################
+# FUNCTION: Log SSH finding
+################################################################################
+log_ssh_finding() {
+    local severity="$1"
+    local description="$2"
+    local details="$3"
+    
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$severity] $description" >> "${LOGGING_DIR}/ssh_audit.txt"
+    [ -n "$details" ] && echo "    $details" >> "${LOGGING_DIR}/ssh_audit.txt"
+}
+
+################################################################################
+# BACKDOOR CHECK: Unauthorized authorized_keys
+################################################################################
+check_authorized_keys_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Unauthorized SSH Keys${reset}"
+    
+    local found_keys=0
+    
+    # Check all user home directories
+    for home in /home/* /root; do
+        [ ! -d "$home" ] && continue
+        
+        local user=$(basename "$home")
+        local auth_keys="$home/.ssh/authorized_keys"
+        local auth_keys2="$home/.ssh/authorized_keys2"
+        
+        for keyfile in "$auth_keys" "$auth_keys2"; do
+            [ ! -f "$keyfile" ] && continue
+            
+            local key_count=$(grep -c "^ssh-" "$keyfile" 2>/dev/null || echo 0)
+            if [ "$key_count" -gt 0 ]; then
+                echo -e "${yellow}⚠ $user has $key_count SSH key(s) in $keyfile:${reset}"
+                
+                # Show key fingerprints and comments
+                while read -r line; do
+                    [ -z "$line" ] && continue
+                    [[ "$line" =~ ^# ]] && continue
+                    
+                    # Extract key comment (usually email or description)
+                    local comment=$(echo "$line" | awk '{print $NF}')
+                    echo -e "    • Key: $comment"
+                    
+                    # Check for command= restrictions that might be backdoors
+                    if echo "$line" | grep -q "command="; then
+                        local cmd=$(echo "$line" | grep -oP 'command="[^"]+"')
+                        echo -e "${yellow}      Has command restriction: $cmd${reset}"
+                        # Check if command leads to shell
+                        if echo "$cmd" | grep -qiE "bash|sh|shell|nc|ncat"; then
+                            echo -e "${red}      ⚠ SUSPICIOUS: Command may grant shell access!${reset}"
+                            log_ssh_finding "HIGH" "Suspicious command= in authorized_keys" "$keyfile: $cmd"
+                            ((SSH_FINDINGS++))
+                        fi
+                    fi
+                done < "$keyfile"
+                
+                ((found_keys++))
+            fi
+        done
+        
+        # Check for .ssh directory with wrong permissions
+        if [ -d "$home/.ssh" ]; then
+            local ssh_perms=$(stat -c "%a" "$home/.ssh" 2>/dev/null)
+            if [ "$ssh_perms" != "700" ]; then
+                echo -e "${yellow}⚠ $home/.ssh has permissions $ssh_perms (should be 700)${reset}"
+            fi
+        fi
+    done
+    
+    if [ "$found_keys" -eq 0 ]; then
+        echo -e "${green}✓ No authorized_keys files found${reset}"
+    else
+        echo -e "${cyan}Found SSH keys in $found_keys locations - verify these are authorized${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Multiple SSHD instances
+################################################################################
+check_multiple_sshd() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Multiple SSH Daemons${reset}"
+    
+    # Check listening SSH services
+    local ssh_listeners=$(ss -tlnp 2>/dev/null | grep -E "ssh|:22\b|:2222\b" | grep LISTEN)
+    local ssh_count=$(echo "$ssh_listeners" | grep -c "LISTEN" || echo 0)
+    
+    if [ "$ssh_count" -gt 1 ]; then
+        echo -e "${red}⚠ CRITICAL: Multiple SSH listeners detected!${reset}"
+        echo "$ssh_listeners"
+        log_ssh_finding "CRITICAL" "Multiple SSH daemons listening" "$ssh_listeners"
+        ((SSH_FINDINGS++))
+    fi
+    
+    # Check for SSH on non-standard ports
+    local nonstandard=$(ss -tlnp 2>/dev/null | grep sshd | grep -v ":22 ")
+    if [ -n "$nonstandard" ]; then
+        echo -e "${yellow}⚠ SSH daemon on non-standard port:${reset}"
+        echo "$nonstandard"
+        log_ssh_finding "MEDIUM" "SSH on non-standard port" "$nonstandard"
+    fi
+    
+    # Check for rogue sshd processes
+    local sshd_count=$(pgrep -c sshd 2>/dev/null || echo 0)
+    echo -e "${cyan}SSH daemon processes: $sshd_count${reset}"
+    
+    echo -e "${green}✓ SSH listener check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: sshd_config Include directive abuse
+################################################################################
+check_sshd_includes() {
+    echo -e "${yellow}${bold}[HIGH] Checking for sshd_config Include Directive Abuse${reset}"
+    
+    local includes=$(grep -i "^Include" "$SSHD_CONFIG" 2>/dev/null)
+    
+    if [ -n "$includes" ]; then
+        echo -e "${yellow}⚠ Found Include directives in sshd_config:${reset}"
+        echo "$includes" | while read -r line; do
+            local inc_path=$(echo "$line" | awk '{print $2}')
+            echo -e "  • $inc_path"
+            
+            # Check each included file
+            for inc_file in $inc_path; do
+                [ ! -f "$inc_file" ] && continue
+                
+                # Check for dangerous settings in included files
+                if grep -qiE "PermitRootLogin.*yes|PasswordAuthentication.*yes|PermitEmptyPasswords.*yes" "$inc_file" 2>/dev/null; then
+                    echo -e "${red}    ⚠ $inc_file contains dangerous settings!${reset}"
+                    log_ssh_finding "HIGH" "Dangerous settings in included SSH config" "$inc_file"
+                    ((SSH_FINDINGS++))
+                fi
+            done
+        done
+    else
+        echo -e "${green}✓ No Include directives found${reset}"
+    fi
+    
+    # Check sshd_config.d directory
+    if [ -d /etc/ssh/sshd_config.d ]; then
+        echo -e "${cyan}Checking /etc/ssh/sshd_config.d/:${reset}"
+        for conf in /etc/ssh/sshd_config.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            echo -e "  • $(basename "$conf")"
+            
+            # Flag any with dangerous settings
+            if grep -qiE "PermitRootLogin.*yes|PermitEmptyPasswords.*yes" "$conf" 2>/dev/null; then
+                echo -e "${red}    ⚠ Contains dangerous settings!${reset}"
+                ((SSH_FINDINGS++))
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Match blocks
+################################################################################
+check_match_blocks() {
+    echo -e "${yellow}${bold}[HIGH] Checking for SSH Match Block Abuse${reset}"
+    
+    local match_blocks=$(grep -n "^Match" "$SSHD_CONFIG" 2>/dev/null)
+    
+    if [ -n "$match_blocks" ]; then
+        echo -e "${yellow}⚠ Found Match blocks in sshd_config:${reset}"
+        echo "$match_blocks" | while read -r line; do
+            echo -e "  $line"
+        done
+        
+        # Check for permissive Match blocks
+        if grep -A5 "^Match" "$SSHD_CONFIG" | grep -qiE "PermitRootLogin.*yes|PasswordAuthentication.*yes"; then
+            echo -e "${red}⚠ Match blocks may override security settings!${reset}"
+            log_ssh_finding "HIGH" "Match block overrides security settings" ""
+            ((SSH_FINDINGS++))
+        fi
+        
+        echo -e "${cyan}Review Match blocks carefully - they override global settings${reset}"
+    else
+        echo -e "${green}✓ No Match blocks found${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: SSH client config backdoors
+################################################################################
+check_ssh_client_config() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking SSH Client Configuration${reset}"
+    
+    # Check system-wide ssh_config
+    if [ -f /etc/ssh/ssh_config ]; then
+        # Check for ProxyCommand abuse
+        local proxy_cmd=$(grep -i "ProxyCommand" /etc/ssh/ssh_config 2>/dev/null | grep -v "^#")
+        if [ -n "$proxy_cmd" ]; then
+            echo -e "${yellow}⚠ ProxyCommand found in ssh_config:${reset}"
+            echo "$proxy_cmd"
+            log_ssh_finding "MEDIUM" "ProxyCommand in system ssh_config" "$proxy_cmd"
+        fi
+        
+        # Check for LocalCommand
+        local local_cmd=$(grep -i "LocalCommand" /etc/ssh/ssh_config 2>/dev/null | grep -v "^#")
+        if [ -n "$local_cmd" ]; then
+            echo -e "${yellow}⚠ LocalCommand found in ssh_config:${reset}"
+            echo "$local_cmd"
+        fi
+    fi
+    
+    # Check user .ssh/config files
+    for home in /home/* /root; do
+        local config="$home/.ssh/config"
+        [ ! -f "$config" ] && continue
+        
+        local user=$(basename "$home")
+        echo -e "${cyan}Checking $user's SSH client config...${reset}"
+        
+        # Check for suspicious Host entries
+        local suspicious=$(grep -iE "ProxyCommand|LocalCommand|PermitLocalCommand" "$config" 2>/dev/null)
+        if [ -n "$suspicious" ]; then
+            echo -e "${yellow}⚠ Suspicious entries in $config:${reset}"
+            echo "$suspicious"
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: .rhosts and .shosts
+################################################################################
+check_rhosts_shosts() {
+    echo -e "${red}${bold}[CRITICAL] Checking for .rhosts and .shosts Files${reset}"
+    
+    local found=0
+    
+    for home in /home/* /root; do
+        [ ! -d "$home" ] && continue
+        
+        for rfile in "$home/.rhosts" "$home/.shosts" "/etc/hosts.equiv" "/etc/shosts.equiv"; do
+            if [ -f "$rfile" ]; then
+                echo -e "${red}⚠ CRITICAL: Found $rfile${reset}"
+                cat "$rfile"
+                log_ssh_finding "CRITICAL" "Dangerous rhost/shost file found" "$rfile"
+                ((SSH_FINDINGS++))
+                ((found++))
+            fi
+        done
+    done
+    
+    if [ "$found" -eq 0 ]; then
+        echo -e "${green}✓ No .rhosts or .shosts files found${reset}"
+    else
+        if YN_prompt "Remove these dangerous files?" Y; then
+            find /home /root -name ".rhosts" -o -name ".shosts" -exec rm -f {} \; 2>/dev/null
+            rm -f /etc/hosts.equiv /etc/shosts.equiv 2>/dev/null
+            echo -e "${green}✓ Removed${reset}"
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Weak SSH host keys
+################################################################################
+check_weak_host_keys() {
+    echo -e "${yellow}${bold}[HIGH] Checking SSH Host Key Strength${reset}"
+    
+    for key in /etc/ssh/ssh_host_*_key.pub; do
+        [ ! -f "$key" ] && continue
+        
+        local keytype=$(basename "$key" | sed 's/ssh_host_\(.*\)_key.pub/\1/')
+        local keysize=""
+        
+        case "$keytype" in
+            rsa)
+                keysize=$(ssh-keygen -lf "$key" 2>/dev/null | awk '{print $1}')
+                if [ -n "$keysize" ] && [ "$keysize" -lt 2048 ]; then
+                    echo -e "${red}⚠ RSA key too short: $keysize bits (should be >= 2048)${reset}"
+                    log_ssh_finding "HIGH" "Weak RSA host key" "$key: $keysize bits"
+                    ((SSH_FINDINGS++))
+                else
+                    echo -e "${green}✓ RSA key: $keysize bits${reset}"
+                fi
+                ;;
+            dsa)
+                echo -e "${yellow}⚠ DSA key found (deprecated, should be removed)${reset}"
+                log_ssh_finding "MEDIUM" "Deprecated DSA host key" "$key"
+                ;;
+            ecdsa)
+                echo -e "${dim}✓ ECDSA key found${reset}"
+                ;;
+            ed25519)
+                echo -e "${green}✓ ED25519 key found (recommended)${reset}"
+                ;;
+        esac
+    done
+    echo ""
+}
+
+################################################################################
+# VULNERABILITY CHECK: Dangerous sshd_config settings
+################################################################################
+check_dangerous_settings() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Dangerous SSH Settings${reset}"
+    
+    local dangerous=0
+    
+    # Check PermitRootLogin
+    local root_login=$(grep -i "^PermitRootLogin" "$SSHD_CONFIG" | awk '{print $2}')
+    if [ "$root_login" = "yes" ]; then
+        echo -e "${red}⚠ PermitRootLogin is YES - direct root access allowed!${reset}"
+        ((dangerous++))
+    elif [ "$root_login" = "prohibit-password" ] || [ "$root_login" = "without-password" ]; then
+        echo -e "${yellow}⚠ PermitRootLogin is $root_login - root can login with keys${reset}"
+    else
+        echo -e "${green}✓ PermitRootLogin: ${root_login:-not set (default varies)}${reset}"
+    fi
+    
+    # Check PermitEmptyPasswords
+    local empty_pass=$(grep -i "^PermitEmptyPasswords" "$SSHD_CONFIG" | awk '{print $2}')
+    if [ "$empty_pass" = "yes" ]; then
+        echo -e "${red}⚠ CRITICAL: PermitEmptyPasswords is YES!${reset}"
+        ((dangerous++))
+    else
+        echo -e "${green}✓ PermitEmptyPasswords: ${empty_pass:-no (default)}${reset}"
+    fi
+    
+    # Check PasswordAuthentication
+    local pass_auth=$(grep -i "^PasswordAuthentication" "$SSHD_CONFIG" | awk '{print $2}')
+    echo -e "${cyan}  PasswordAuthentication: ${pass_auth:-yes (default)}${reset}"
+    
+    # Check X11Forwarding
+    local x11=$(grep -i "^X11Forwarding" "$SSHD_CONFIG" | awk '{print $2}')
+    if [ "$x11" = "yes" ]; then
+        echo -e "${yellow}⚠ X11Forwarding is enabled${reset}"
+    fi
+    
+    # Check AllowAgentForwarding
+    local agent=$(grep -i "^AllowAgentForwarding" "$SSHD_CONFIG" | awk '{print $2}')
+    if [ "$agent" = "yes" ]; then
+        echo -e "${yellow}⚠ AllowAgentForwarding is enabled (credential theft risk)${reset}"
+    fi
+    
+    # Check UsePAM
+    local pam=$(grep -i "^UsePAM" "$SSHD_CONFIG" | awk '{print $2}')
+    if [ "$pam" = "no" ]; then
+        echo -e "${yellow}⚠ UsePAM is disabled${reset}"
+    fi
+    
+    ((SSH_FINDINGS+=dangerous))
+    echo ""
+}
+
+################################################################################
+# Run all SSH security checks first
+################################################################################
+
+echo -e "${cyan}${bold}=== SSH BACKDOOR & VULNERABILITY DETECTION ===${reset}"
+echo ""
+
+check_authorized_keys_backdoors
+check_multiple_sshd
+check_sshd_includes
+check_match_blocks
+check_ssh_client_config
+check_rhosts_shosts
+check_weak_host_keys
+check_dangerous_settings
+
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        SSH Security Findings: $SSH_FINDINGS${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+if [ "$SSH_FINDINGS" -gt 0 ]; then
+    echo -e "${red}⚠ Found $SSH_FINDINGS potential SSH security issues${reset}"
+    echo -e "${cyan}Review ${LOGGING_DIR}/ssh_audit.txt for details${reset}"
+fi
+
+echo ""
+echo -e "${cyan}${bold}=== SSH HARDENING ===${reset}"
 echo ""
 
 ################################################################################
