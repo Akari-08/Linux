@@ -331,7 +331,6 @@ check_permissions() {
     [ "$actual" = "$expected" ]
 }
 
-# Define a reusable yes/no prompt function
 YN_prompt() {
     local prompt_msg="$1"
     local default="$2"
@@ -357,17 +356,6 @@ YN_prompt() {
                 ;;
         esac
     done
-}
-
-command_exists() {
-    command -v "$1" >/dev/null 2>&1
-}
-
-require_root() {
-    if [ "$(id -u)" -ne 0 ]; then
-        echo -e "[ERROR] This action requires root privileges. Please run with sudo."
-        exit 1
-    fi
 }
 
 ################################################################################

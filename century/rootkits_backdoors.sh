@@ -1058,8 +1058,12 @@ check_shell_chain_loading() {
             echo "$sources" | while read -r line; do
                 local sourced_file=$(echo "$line" | sed -n 's/.*\(\.\|source\)\s*//p' | awk '{print $1}' | tr -d '"' | tr -d "'")
                 
-                # Expand variables if possible
-                sourced_file=$(eval echo "$sourced_file" 2>/dev/null || echo "$sourced_file")
+                # Skip variable expansion for safety (no eval) - just check literal paths
+                # Variable-based sources are suspicious anyway
+                if echo "$sourced_file" | grep -qE '^\$|^\{'; then
+                    echo -e "${yellow}⚠ Chain-loads via variable: $sourced_file${reset}"
+                    continue
+                fi
                 
                 if [ -n "$sourced_file" ]; then
                     # Check if sourced file exists and has suspicious content
