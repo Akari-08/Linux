@@ -378,6 +378,327 @@ check_shell_rc_backdoors() {
 }
 
 ################################################################################
+# FUNCTION: Check for password hash manipulation in shadow file
+################################################################################
+check_shadow_hash_manipulation() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Password Hash Manipulation${reset}"
+    
+    # Check for weak/known hash prefixes that indicate weak algorithms
+    # $1$ = MD5 (weak), $5$ = SHA-256 (acceptable), $6$ = SHA-512 (good), $y$ = yescrypt (good)
+    local weak_hashes=$(awk -F: '$2 ~ /^\$1\$/ {print $1}' /etc/shadow 2>/dev/null)
+    
+    if [ -n "$weak_hashes" ]; then
+        echo -e "${yellow}⚠ Users with weak MD5 password hashes:${reset}"
+        echo "$weak_hashes" | while read -r user; do
+            echo -e "${yellow}  • $user (uses MD5 - should upgrade to SHA-512)${reset}"
+        done
+        log_finding "MEDIUM" "WEAK_HASH" "MD5 password hashes found" "$weak_hashes"
+    else
+        echo -e "${green}✓ No weak MD5 hashes found${reset}"
+    fi
+    
+    # Check for users with very short hash fields (possible manipulation)
+    local short_hashes=$(awk -F: 'length($2) > 0 && length($2) < 13 && $2 !~ /^[!*]/ {print $1 ":" length($2)}' /etc/shadow 2>/dev/null)
+    if [ -n "$short_hashes" ]; then
+        echo -e "${red}⚠ Users with suspiciously short password fields:${reset}"
+        echo "$short_hashes" | while IFS=: read -r user len; do
+            echo -e "${red}  • $user (length: $len)${reset}"
+        done
+        log_finding "HIGH" "SHORT_HASH" "Suspicious password field length" "$short_hashes"
+        ((FINDINGS_HIGH++))
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for .ssh directory backdoors
+################################################################################
+check_ssh_directory_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking for SSH Directory Backdoors${reset}"
+    
+    for home in /home/* /root; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local ssh_dir="$home/.ssh"
+        
+        if [ -d "$ssh_dir" ]; then
+            # Check for unusual files in .ssh
+            local unusual_files=$(find "$ssh_dir" -type f ! -name "authorized_keys" ! -name "authorized_keys2" ! -name "id_*" ! -name "known_hosts" ! -name "config" 2>/dev/null)
+            if [ -n "$unusual_files" ]; then
+                echo -e "${yellow}⚠ Unusual files in $ssh_dir:${reset}"
+                echo "$unusual_files" | while read -r f; do
+                    echo -e "${yellow}    • $f${reset}"
+                done
+            fi
+            
+            # Check for overly permissive authorized_keys
+            for keyfile in "$ssh_dir/authorized_keys" "$ssh_dir/authorized_keys2"; do
+                [ ! -f "$keyfile" ] && continue
+                local perms=$(stat -c "%a" "$keyfile" 2>/dev/null)
+                if [ "$perms" != "600" ] && [ "$perms" != "644" ]; then
+                    echo -e "${yellow}⚠ $keyfile has unusual permissions: $perms${reset}"
+                fi
+                
+                # Check for no-* options that weaken security
+                local weak_opts=$(grep -E "no-agent-forwarding|no-port-forwarding|no-pty|no-user-rc|no-X11-forwarding" "$keyfile" 2>/dev/null | wc -l)
+                local key_count=$(grep -c "^ssh-" "$keyfile" 2>/dev/null || echo 0)
+                
+                if [ "$key_count" -gt 0 ] && [ "$weak_opts" -eq 0 ]; then
+                    echo -e "${cyan}  $user has $key_count SSH key(s) without restrictions${reset}"
+                fi
+            done
+            
+            # Check ssh_config for ProxyCommand abuse
+            if [ -f "$ssh_dir/config" ]; then
+                local proxy=$(grep -i "ProxyCommand" "$ssh_dir/config" 2>/dev/null | grep -v "^#")
+                if [ -n "$proxy" ]; then
+                    echo -e "${yellow}⚠ ProxyCommand in $user SSH config:${reset}"
+                    echo -e "${yellow}    $proxy${reset}"
+                    log_finding "MEDIUM" "SSH_PROXY" "ProxyCommand in user SSH config" "$user: $proxy"
+                fi
+            fi
+        fi
+    done
+    
+    echo -e "${green}✓ SSH directory audit complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for cron persistence per user
+################################################################################
+check_user_cron_persistence() {
+    echo -e "${yellow}${bold}[HIGH] Checking for User Cron Persistence${reset}"
+    
+    local crontab_dir="/var/spool/cron/crontabs"
+    
+    if [ -d "$crontab_dir" ]; then
+        for crontab in "$crontab_dir"/*; do
+            [ ! -f "$crontab" ] && continue
+            local user=$(basename "$crontab")
+            
+            # Skip if crontab is empty
+            local entries=$(grep -v "^#" "$crontab" 2>/dev/null | grep -v "^$")
+            [ -z "$entries" ] && continue
+            
+            # Check for backdoor patterns
+            local suspicious=$(echo "$entries" | grep -E "$SUSPICIOUS_CMD_PATTERNS" 2>/dev/null)
+            if [ -n "$suspicious" ]; then
+                echo -e "${red}⚠ SUSPICIOUS cron entry for $user:${reset}"
+                echo -e "${red}    $suspicious${reset}"
+                log_finding "CRITICAL" "CRON_BACKDOOR" "Suspicious user cron" "$user: $suspicious"
+                ((FINDINGS_CRITICAL++))
+            fi
+            
+            # Check for unusual scheduling (every minute = suspicious)
+            local every_min=$(echo "$entries" | grep "^\*[[:space:]]\+\*" 2>/dev/null)
+            if [ -n "$every_min" ]; then
+                echo -e "${yellow}⚠ $user has cron job running every minute:${reset}"
+                echo -e "${yellow}    $every_min${reset}"
+            fi
+        done
+    fi
+    
+    echo -e "${green}✓ User cron persistence check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for suspicious environment files
+################################################################################
+check_environment_persistence() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Environment Variable Persistence${reset}"
+    
+    # System-wide environment files
+    local env_files="/etc/environment /etc/profile /etc/bash.bashrc /etc/zsh/zshrc"
+    
+    for file in $env_files; do
+        [ ! -f "$file" ] && continue
+        
+        # Check for LD_PRELOAD, LD_LIBRARY_PATH manipulation
+        local ld_manip=$(grep -E "^(export\s+)?(LD_PRELOAD|LD_LIBRARY_PATH)=" "$file" 2>/dev/null | grep -v "^#")
+        if [ -n "$ld_manip" ]; then
+            echo -e "${red}⚠ CRITICAL: Library path manipulation in $file:${reset}"
+            echo -e "${red}    $ld_manip${reset}"
+            log_finding "CRITICAL" "LD_INJECT" "Library injection in environment" "$file: $ld_manip"
+            ((FINDINGS_CRITICAL++))
+        fi
+        
+        # Check for PATH manipulation that adds /tmp or unusual directories
+        local path_manip=$(grep -E "^(export\s+)?PATH=.*(/tmp|/var/tmp|/dev/shm)" "$file" 2>/dev/null | grep -v "^#")
+        if [ -n "$path_manip" ]; then
+            echo -e "${red}⚠ Suspicious PATH modification in $file:${reset}"
+            echo -e "${red}    $path_manip${reset}"
+            log_finding "HIGH" "PATH_HIJACK" "PATH includes temp directories" "$file"
+            ((FINDINGS_HIGH++))
+        fi
+    done
+    
+    # Check /etc/profile.d for backdoors
+    if [ -d /etc/profile.d ]; then
+        for script in /etc/profile.d/*.sh; do
+            [ ! -f "$script" ] && continue
+            
+            local backdoor=$(grep -E "$SUSPICIOUS_CMD_PATTERNS" "$script" 2>/dev/null | grep -v "^#")
+            if [ -n "$backdoor" ]; then
+                echo -e "${red}⚠ BACKDOOR in profile.d script: $script${reset}"
+                echo -e "${red}    $backdoor${reset}"
+                log_finding "CRITICAL" "PROFILE_BACKDOOR" "Backdoor in profile.d" "$script"
+                ((FINDINGS_CRITICAL++))
+            fi
+        done
+    fi
+    
+    echo -e "${green}✓ Environment persistence check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for login bypass via PAM
+################################################################################
+check_pam_login_bypass() {
+    echo -e "${yellow}${bold}[HIGH] Checking for PAM Login Bypass${reset}"
+    
+    # Check for pam_permit anywhere in critical PAM files
+    local critical_pam="common-auth login sshd sudo su"
+    
+    for pam_file in $critical_pam; do
+        local full_path="/etc/pam.d/$pam_file"
+        [ ! -f "$full_path" ] && continue
+        
+        local permit=$(grep "pam_permit.so" "$full_path" 2>/dev/null | grep -v "^#")
+        if [ -n "$permit" ]; then
+            echo -e "${red}⚠ CRITICAL: pam_permit in $pam_file (authentication bypass!)${reset}"
+            echo -e "${red}    $permit${reset}"
+            log_finding "CRITICAL" "PAM_BYPASS" "pam_permit allows login without password" "$pam_file"
+            ((FINDINGS_CRITICAL++))
+        fi
+        
+        # Check for nullok in critical places
+        local nullok=$(grep "nullok" "$full_path" 2>/dev/null | grep -v "^#")
+        if [ -n "$nullok" ]; then
+            echo -e "${yellow}⚠ nullok in $pam_file (allows empty passwords)${reset}"
+            log_finding "HIGH" "PAM_NULLOK" "nullok allows empty password" "$pam_file"
+        fi
+    done
+    
+    echo -e "${green}✓ PAM login bypass check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for users with valid shells but locked in shadow
+################################################################################
+check_shell_shadow_mismatch() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking for Shell/Shadow Mismatches${reset}"
+    
+    # Users with login shells but locked passwords (might be intentional)
+    local mismatch=$(awk -F: '
+        NR==FNR {shadow[$1]=$2; next}
+        $7 !~ /(nologin|false)$/ && $3 >= 1000 && $1 != "nobody" {
+            if (shadow[$1] ~ /^[!*]/) {
+                print $1 " has login shell but locked password"
+            }
+        }
+    ' /etc/shadow /etc/passwd 2>/dev/null)
+    
+    if [ -n "$mismatch" ]; then
+        echo -e "${cyan}Users with login shells but locked passwords:${reset}"
+        echo "$mismatch" | while read -r line; do
+            echo -e "${cyan}  • $line${reset}"
+        done
+        echo -e "${cyan}  (This may be intentional for key-only authentication)${reset}"
+    else
+        echo -e "${green}✓ No shell/shadow mismatches found${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for systemd user services
+################################################################################
+check_systemd_user_services() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking for Systemd User Services${reset}"
+    
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local systemd_user="$home/.config/systemd/user"
+        
+        if [ -d "$systemd_user" ]; then
+            local services=$(find "$systemd_user" -name "*.service" -o -name "*.timer" 2>/dev/null)
+            if [ -n "$services" ]; then
+                echo -e "${yellow}⚠ User $user has systemd user services:${reset}"
+                echo "$services" | while read -r svc; do
+                    echo -e "    • $svc"
+                    
+                    # Check for suspicious ExecStart
+                    local execstart=$(grep "^ExecStart" "$svc" 2>/dev/null)
+                    if echo "$execstart" | grep -qE "$SUSPICIOUS_CMD_PATTERNS"; then
+                        echo -e "${red}      ⚠ SUSPICIOUS: $execstart${reset}"
+                        log_finding "HIGH" "SYSTEMD_USER" "Suspicious user service" "$user: $svc"
+                        ((FINDINGS_HIGH++))
+                    fi
+                done
+            fi
+        fi
+    done
+    
+    echo -e "${green}✓ Systemd user services check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for XDG autostart persistence
+################################################################################
+check_xdg_autostart() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking for XDG Autostart Persistence${reset}"
+    
+    # Check system-wide autostart
+    if [ -d /etc/xdg/autostart ]; then
+        for desktop in /etc/xdg/autostart/*.desktop; do
+            [ ! -f "$desktop" ] && continue
+            
+            local exec=$(grep "^Exec=" "$desktop" 2>/dev/null | cut -d= -f2-)
+            if echo "$exec" | grep -qE "$SUSPICIOUS_CMD_PATTERNS"; then
+                echo -e "${red}⚠ Suspicious autostart: $desktop${reset}"
+                echo -e "${red}    Exec: $exec${reset}"
+                log_finding "HIGH" "XDG_AUTOSTART" "Suspicious autostart entry" "$desktop"
+                ((FINDINGS_HIGH++))
+            fi
+        done
+    fi
+    
+    # Check user autostart directories
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local autostart="$home/.config/autostart"
+        
+        if [ -d "$autostart" ]; then
+            for desktop in "$autostart"/*.desktop; do
+                [ ! -f "$desktop" ] && continue
+                
+                local exec=$(grep "^Exec=" "$desktop" 2>/dev/null | cut -d= -f2-)
+                echo -e "${cyan}  $user autostart: $(basename "$desktop")${reset}"
+                
+                if echo "$exec" | grep -qE "$SUSPICIOUS_CMD_PATTERNS"; then
+                    echo -e "${red}    ⚠ SUSPICIOUS: $exec${reset}"
+                    log_finding "HIGH" "USER_AUTOSTART" "Suspicious user autostart" "$user: $desktop"
+                    ((FINDINGS_HIGH++))
+                fi
+            done
+        fi
+    done
+    
+    echo -e "${green}✓ XDG autostart check complete${reset}"
+    echo ""
+}
+
+# Suspicious command patterns
+SUSPICIOUS_CMD_PATTERNS="nc |ncat |netcat |/dev/tcp|/dev/udp|curl.*\||wget.*\||python.*-c|perl.*-e|ruby.*-e|bash.*-i|mkfifo|mknod.*p|socat|telnet.*\||base64.*-d|openssl.*s_client"
+
+################################################################################
 # MAIN EXECUTION - Run all checks
 ################################################################################
 
@@ -387,7 +708,7 @@ echo -e "${bold}${cyan}        Century User Account Security Audit${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
 
-# Run comprehensive checks
+# Run comprehensive checks - Original
 check_hidden_root_accounts
 check_uid_gid_collisions
 check_reserved_uid_abuse
@@ -398,6 +719,16 @@ check_home_directory_hijacking
 check_gecos_injection
 check_excessive_groups
 check_shell_rc_backdoors
+
+# Run enhanced checks - New
+check_shadow_hash_manipulation
+check_ssh_directory_backdoors
+check_user_cron_persistence
+check_environment_persistence
+check_pam_login_bypass
+check_shell_shadow_mismatch
+check_systemd_user_services
+check_xdg_autostart
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        User List Management${reset}"

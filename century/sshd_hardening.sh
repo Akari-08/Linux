@@ -376,6 +376,251 @@ check_dangerous_settings() {
 }
 
 ################################################################################
+# BACKDOOR CHECK: SSH binary integrity
+################################################################################
+check_sshd_binary_integrity() {
+    echo -e "${red}${bold}[CRITICAL] Checking SSHD Binary Integrity${reset}"
+    
+    local sshd_path=$(which sshd 2>/dev/null)
+    if [ -n "$sshd_path" ]; then
+        # Check if sshd is in expected location
+        if [ "$sshd_path" != "/usr/sbin/sshd" ]; then
+            echo -e "${red}⚠ sshd is not in expected location: $sshd_path${reset}"
+            log_ssh_finding "HIGH" "sshd in unexpected location" "$sshd_path"
+            ((SSH_FINDINGS++))
+        fi
+        
+        # Check if sshd is a script (possible trojan)
+        if file "$sshd_path" 2>/dev/null | grep -qi "script\|text"; then
+            echo -e "${red}⚠ CRITICAL: sshd appears to be a script!${reset}"
+            log_ssh_finding "CRITICAL" "sshd is a script (possible trojan)" "$sshd_path"
+            ((SSH_FINDINGS++))
+        fi
+        
+        # Check with debsums if available
+        if command -v debsums &>/dev/null; then
+            local modified=$(debsums -c openssh-server 2>/dev/null)
+            if [ -n "$modified" ]; then
+                echo -e "${red}⚠ OpenSSH files have been modified:${reset}"
+                echo "$modified"
+                log_ssh_finding "CRITICAL" "OpenSSH files modified" "$modified"
+                ((SSH_FINDINGS++))
+            else
+                echo -e "${green}✓ OpenSSH binary integrity verified${reset}"
+            fi
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: SSH PAM configuration
+################################################################################
+check_ssh_pam_config() {
+    echo -e "${yellow}${bold}[HIGH] Checking SSH PAM Configuration${reset}"
+    
+    local sshd_pam="/etc/pam.d/sshd"
+    if [ -f "$sshd_pam" ]; then
+        # Check for pam_permit
+        if grep -q "pam_permit.so" "$sshd_pam" 2>/dev/null; then
+            echo -e "${red}⚠ CRITICAL: pam_permit.so in SSH PAM config!${reset}"
+            log_ssh_finding "CRITICAL" "pam_permit allows SSH without password" "$sshd_pam"
+            ((SSH_FINDINGS++))
+        fi
+        
+        # Check for nullok
+        if grep -q "nullok" "$sshd_pam" 2>/dev/null; then
+            echo -e "${yellow}⚠ nullok in SSH PAM config (allows empty passwords)${reset}"
+            log_ssh_finding "HIGH" "nullok in SSH PAM" "$sshd_pam"
+            ((SSH_FINDINGS++))
+        fi
+        
+        # Check for unusual PAM modules
+        local unusual_pam=$(grep -v "^#" "$sshd_pam" 2>/dev/null | grep -vE "pam_unix|pam_deny|pam_permit|pam_env|pam_limits|pam_nologin|pam_selinux|pam_sepermit|pam_loginuid|pam_keyinit|pam_motd|pam_mail|pam_lastlog")
+        if [ -n "$unusual_pam" ]; then
+            echo -e "${yellow}Unusual PAM modules in SSH config:${reset}"
+            echo "$unusual_pam"
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: SSH environment variables
+################################################################################
+check_ssh_environment() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking SSH Environment Configuration${reset}"
+    
+    # Check PermitUserEnvironment
+    local permit_env=$(grep -i "^PermitUserEnvironment" "$SSHD_CONFIG" 2>/dev/null | awk '{print $2}')
+    if [ "$permit_env" = "yes" ]; then
+        echo -e "${yellow}⚠ PermitUserEnvironment is enabled (can inject environment variables)${reset}"
+        log_ssh_finding "MEDIUM" "PermitUserEnvironment enabled" ""
+        
+        # Check for .ssh/environment files
+        for home in /home/* /root; do
+            [ ! -d "$home" ] && continue
+            local env_file="$home/.ssh/environment"
+            if [ -f "$env_file" ]; then
+                echo -e "${yellow}  Found: $env_file${reset}"
+                cat "$env_file" 2>/dev/null | while read -r line; do
+                    echo -e "    $line"
+                done
+            fi
+        done
+    else
+        echo -e "${green}✓ PermitUserEnvironment is disabled${reset}"
+    fi
+    
+    # Check AcceptEnv for dangerous variables
+    local accept_env=$(grep -i "^AcceptEnv" "$SSHD_CONFIG" 2>/dev/null)
+    if [ -n "$accept_env" ]; then
+        echo -e "${cyan}AcceptEnv: $accept_env${reset}"
+        if echo "$accept_env" | grep -qiE "LD_|PATH|SHELL"; then
+            echo -e "${red}⚠ AcceptEnv includes dangerous variables!${reset}"
+            log_ssh_finding "HIGH" "AcceptEnv includes dangerous variables" "$accept_env"
+            ((SSH_FINDINGS++))
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: SSH tunneling and forwarding abuse
+################################################################################
+check_ssh_tunneling() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking SSH Tunneling Configuration${reset}"
+    
+    # Check AllowStreamLocalForwarding
+    local stream_fwd=$(grep -i "^AllowStreamLocalForwarding" "$SSHD_CONFIG" 2>/dev/null | awk '{print $2}')
+    if [ "$stream_fwd" = "yes" ]; then
+        echo -e "${yellow}⚠ AllowStreamLocalForwarding is enabled (Unix socket forwarding)${reset}"
+    fi
+    
+    # Check PermitTunnel
+    local tunnel=$(grep -i "^PermitTunnel" "$SSHD_CONFIG" 2>/dev/null | awk '{print $2}')
+    if [ "$tunnel" = "yes" ] || [ "$tunnel" = "point-to-point" ] || [ "$tunnel" = "ethernet" ]; then
+        echo -e "${yellow}⚠ PermitTunnel is enabled: $tunnel${reset}"
+        log_ssh_finding "MEDIUM" "SSH tunneling enabled" "$tunnel"
+    fi
+    
+    # Check GatewayPorts
+    local gateway=$(grep -i "^GatewayPorts" "$SSHD_CONFIG" 2>/dev/null | awk '{print $2}')
+    if [ "$gateway" = "yes" ]; then
+        echo -e "${yellow}⚠ GatewayPorts is enabled (remote hosts can connect to forwarded ports)${reset}"
+        log_ssh_finding "MEDIUM" "GatewayPorts enabled" ""
+    fi
+    
+    echo -e "${green}✓ SSH tunneling check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: ForceCommand abuse
+################################################################################
+check_force_command() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking ForceCommand Configuration${reset}"
+    
+    # Check global ForceCommand
+    local force_cmd=$(grep -i "^ForceCommand" "$SSHD_CONFIG" 2>/dev/null)
+    if [ -n "$force_cmd" ]; then
+        echo -e "${cyan}Global ForceCommand: $force_cmd${reset}"
+        
+        # Check if ForceCommand can be bypassed
+        if echo "$force_cmd" | grep -qiE "internal-sftp|cvs"; then
+            echo -e "${green}✓ ForceCommand is restrictive${reset}"
+        else
+            echo -e "${yellow}⚠ Review ForceCommand for potential abuse${reset}"
+        fi
+    fi
+    
+    # Check Match blocks for ForceCommand
+    local match_force=$(grep -A5 "^Match" "$SSHD_CONFIG" 2>/dev/null | grep -i "ForceCommand")
+    if [ -n "$match_force" ]; then
+        echo -e "${cyan}ForceCommand in Match blocks:${reset}"
+        echo "$match_force"
+    fi
+    
+    # Check sshd_config.d for ForceCommand
+    if [ -d /etc/ssh/sshd_config.d ]; then
+        for conf in /etc/ssh/sshd_config.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            local fc=$(grep -i "^ForceCommand" "$conf" 2>/dev/null)
+            if [ -n "$fc" ]; then
+                echo -e "${cyan}ForceCommand in $conf: $fc${reset}"
+            fi
+        done
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: SSH CA and certificate authentication
+################################################################################
+check_ssh_certificates() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking SSH Certificate Configuration${reset}"
+    
+    # Check TrustedUserCAKeys
+    local ca_keys=$(grep -i "^TrustedUserCAKeys" "$SSHD_CONFIG" 2>/dev/null)
+    if [ -n "$ca_keys" ]; then
+        echo -e "${cyan}TrustedUserCAKeys configured:${reset}"
+        echo "$ca_keys"
+        
+        local ca_file=$(echo "$ca_keys" | awk '{print $2}')
+        if [ -f "$ca_file" ]; then
+            echo -e "${cyan}CA public key exists: $ca_file${reset}"
+            log_ssh_finding "INFO" "SSH CA authentication configured" "$ca_file"
+        fi
+    fi
+    
+    # Check AuthorizedPrincipalsFile
+    local principals=$(grep -i "^AuthorizedPrincipalsFile" "$SSHD_CONFIG" 2>/dev/null)
+    if [ -n "$principals" ]; then
+        echo -e "${cyan}AuthorizedPrincipalsFile: $principals${reset}"
+    fi
+    
+    # Check for certificate-based keys in authorized_keys
+    for home in /home/* /root; do
+        [ ! -d "$home" ] && continue
+        local auth_keys="$home/.ssh/authorized_keys"
+        [ ! -f "$auth_keys" ] && continue
+        
+        if grep -q "cert-authority" "$auth_keys" 2>/dev/null; then
+            echo -e "${yellow}⚠ cert-authority in $(basename "$home")'s authorized_keys${reset}"
+        fi
+    done
+    
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: SSH reverse tunnel detection
+################################################################################
+check_ssh_reverse_tunnels() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Active SSH Reverse Tunnels${reset}"
+    
+    # Check for SSH processes with -R flag (reverse tunnel)
+    local reverse=$(ps aux 2>/dev/null | grep "[s]sh.*-R" | grep -v "grep")
+    if [ -n "$reverse" ]; then
+        echo -e "${red}⚠ Active SSH reverse tunnels detected:${reset}"
+        echo "$reverse"
+        log_ssh_finding "HIGH" "Active SSH reverse tunnels" "$reverse"
+        ((SSH_FINDINGS++))
+    else
+        echo -e "${green}✓ No SSH reverse tunnels detected${reset}"
+    fi
+    
+    # Check for autossh (persistent SSH tunnels)
+    if pgrep -x autossh >/dev/null 2>&1; then
+        echo -e "${yellow}⚠ autossh is running (persistent SSH tunnels)${reset}"
+        ps aux | grep "[a]utossh"
+    fi
+    
+    echo ""
+}
+
+################################################################################
 # Run all SSH security checks first
 ################################################################################
 
@@ -390,6 +635,15 @@ check_ssh_client_config
 check_rhosts_shosts
 check_weak_host_keys
 check_dangerous_settings
+
+# Enhanced checks
+check_sshd_binary_integrity
+check_ssh_pam_config
+check_ssh_environment
+check_ssh_tunneling
+check_force_command
+check_ssh_certificates
+check_ssh_reverse_tunnels
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        SSH Security Findings: $SSH_FINDINGS${reset}"

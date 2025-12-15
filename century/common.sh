@@ -369,3 +369,225 @@ require_root() {
         exit 1
     fi
 }
+
+################################################################################
+# CyberPatriot Shared Detection Functions
+# Common patterns used across multiple hardening scripts
+################################################################################
+
+# Suspicious command patterns for backdoor detection
+export SUSPICIOUS_CMD_PATTERNS="nc |ncat |netcat |/dev/tcp|/dev/udp|curl.*\||wget.*\||python.*-c|perl.*-e|ruby.*-e|bash.*-i|mkfifo|mknod.*p|socat|telnet.*\||base64.*-d|openssl.*s_client|php.*-r"
+
+# Common backdoor ports
+export BACKDOOR_PORTS="4444 5555 6666 7777 8888 9999 1337 31337 12345 54321 1234 4321 6667 6697 2222 3333 5000 8000 9000"
+
+# GTFOBins - Commands known to allow shell escapes
+export GTFOBINS_CMDS="vim vi nano emacs less more man awk gawk nawk mawk sed perl python python3 ruby php lua node ftp sftp scp rsync tar zip unzip gzip gunzip find env flock git journalctl mysql psql sqlite3 apache2 nginx cpan pip npm gem irb pry tclsh expect ash bash zsh ksh csh dash screen tmux"
+
+# Dangerous SUID binaries
+export DANGEROUS_SUID_BINS="bash sh dash zsh ksh csh tcsh fish vim vi nvim nano emacs pico ed ex python python2 python3 perl ruby php lua node gcc g++ cc clang awk gawk mawk nawk sed less more most view cp mv dd cat tee head tail tar zip unzip gzip gunzip bzip2 7z nc ncat netcat socat wget curl ftp tftp nmap tcpdump wireshark tshark find xargs time timeout strace ltrace docker lxc snap apt apt-get dpkg yum rpm pip pip3 gem npm env nice ionice taskset screen tmux script git hg svn make cmake man info journalctl systemctl mysql psql sqlite3 flock xdg-open"
+
+# Privileged groups to audit
+export PRIVILEGED_GROUPS="sudo wheel admin root docker lxd disk shadow adm staff"
+
+# Standard login shells
+export STANDARD_SHELLS="/bin/bash /bin/sh /usr/bin/bash /bin/dash /usr/sbin/nologin /bin/false /usr/bin/false /sbin/nologin"
+
+# Log a security finding to the central log
+log_security_finding() {
+    local severity="$1"
+    local category="$2"
+    local description="$3"
+    local details="${4:-}"
+    
+    local log_file="${LOGGING_DIR}/security_findings.txt"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    
+    echo "[$timestamp] [$severity] [$category] $description" >> "$log_file"
+    [ -n "$details" ] && echo "    Details: $details" >> "$log_file"
+}
+
+# Check if a file contains suspicious patterns (backdoor indicators)
+check_file_for_backdoors() {
+    local file="$1"
+    local context="${2:-unknown}"
+    
+    [ ! -f "$file" ] && return 1
+    
+    local found=$(grep -EnH "$SUSPICIOUS_CMD_PATTERNS" "$file" 2>/dev/null | grep -v "^#")
+    if [ -n "$found" ]; then
+        log_security_finding "HIGH" "BACKDOOR" "Suspicious pattern in $context" "$found"
+        echo "$found"
+        return 0
+    fi
+    return 1
+}
+
+# Check for hidden files in a directory (persistence indicator)
+check_hidden_files() {
+    local dir="$1"
+    local exclude_pattern="${2:-}"
+    
+    [ ! -d "$dir" ] && return 1
+    
+    if [ -n "$exclude_pattern" ]; then
+        find "$dir" -maxdepth 2 -name ".*" -type f 2>/dev/null | grep -vE "$exclude_pattern"
+    else
+        find "$dir" -maxdepth 2 -name ".*" -type f 2>/dev/null
+    fi
+}
+
+# Check if a port is in the backdoor ports list
+is_backdoor_port() {
+    local port="$1"
+    echo "$BACKDOOR_PORTS" | grep -qw "$port"
+}
+
+# Check if a binary is in the dangerous SUID list
+is_dangerous_suid() {
+    local binary="$1"
+    local basename=$(basename "$binary")
+    echo "$DANGEROUS_SUID_BINS" | grep -qw "$basename"
+}
+
+# Check if a group is privileged
+is_privileged_group() {
+    local group="$1"
+    echo "$PRIVILEGED_GROUPS" | grep -qw "$group"
+}
+
+# Check if a shell is standard
+is_standard_shell() {
+    local shell="$1"
+    echo "$STANDARD_SHELLS" | grep -qw "$shell"
+}
+
+# Get users in a specific group
+get_group_members() {
+    local group="$1"
+    getent group "$group" 2>/dev/null | cut -d: -f4
+}
+
+# Check for environment variable manipulation in a file
+check_env_manipulation() {
+    local file="$1"
+    
+    [ ! -f "$file" ] && return 1
+    
+    local found=$(grep -En "^export\s*(LD_PRELOAD|LD_LIBRARY_PATH|PATH=|HISTFILE=|HISTSIZE=0|HISTFILESIZE=0)" "$file" 2>/dev/null | grep -v "^#")
+    if [ -n "$found" ]; then
+        echo "$found"
+        return 0
+    fi
+    return 1
+}
+
+# Check if a systemd service has suspicious ExecStart
+check_systemd_service_backdoor() {
+    local service_file="$1"
+    
+    [ ! -f "$service_file" ] && return 1
+    
+    local execstart=$(grep -i "^ExecStart" "$service_file" 2>/dev/null)
+    if echo "$execstart" | grep -qiE "$SUSPICIOUS_CMD_PATTERNS|/tmp/|/var/tmp/|/dev/shm/"; then
+        echo "$execstart"
+        return 0
+    fi
+    return 1
+}
+
+# Safely check if immutable attribute is set
+check_immutable() {
+    local file="$1"
+    
+    [ ! -e "$file" ] && return 1
+    
+    lsattr "$file" 2>/dev/null | grep -q "^....i" && return 0
+    return 1
+}
+
+# Print a pretty header for sections
+print_header() {
+    local title="$1"
+    echo ""
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${bold}${cyan}        ${title}${reset}"
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo ""
+}
+
+# Check for alias hijacking in a file
+check_alias_hijacking() {
+    local file="$1"
+    
+    [ ! -f "$file" ] && return 1
+    
+    local found=$(grep -En "^alias\s+(sudo|su|ssh|passwd|login|ls|ps|netstat)=" "$file" 2>/dev/null)
+    if [ -n "$found" ]; then
+        echo "$found"
+        return 0
+    fi
+    return 1
+}
+
+# Detection: Check for MOTD/profile.d backdoors
+check_profile_backdoors() {
+    local findings=0
+    
+    # Check /etc/profile.d/
+    if [ -d /etc/profile.d ]; then
+        for script in /etc/profile.d/*.sh; do
+            [ ! -f "$script" ] && continue
+            if check_file_for_backdoors "$script" "profile.d script" >/dev/null; then
+                ((findings++))
+            fi
+        done
+    fi
+    
+    # Check /etc/update-motd.d/
+    if [ -d /etc/update-motd.d ]; then
+        for script in /etc/update-motd.d/*; do
+            [ ! -f "$script" ] && continue
+            if check_file_for_backdoors "$script" "MOTD script" >/dev/null; then
+                ((findings++))
+            fi
+        done
+    fi
+    
+    return $findings
+}
+
+# Get all listening ports with process info
+get_listening_ports() {
+    ss -tlnp 2>/dev/null | grep LISTEN | awk '{print $4 " " $6}' | sed 's/.*://'
+}
+
+# Check if a process is running
+is_process_running() {
+    local process="$1"
+    pgrep -x "$process" >/dev/null 2>&1
+}
+
+# Safe file permission check and fix
+safe_chmod() {
+    local file="$1"
+    local perms="$2"
+    
+    [ ! -e "$file" ] && return 1
+    
+    # Remove immutable flag if present
+    chattr -i "$file" 2>/dev/null || true
+    chmod "$perms" "$file" 2>/dev/null
+}
+
+# Safe ownership check and fix
+safe_chown() {
+    local file="$1"
+    local owner="$2"
+    
+    [ ! -e "$file" ] && return 1
+    
+    # Remove immutable flag if present
+    chattr -i "$file" 2>/dev/null || true
+    chown "$owner" "$file" 2>/dev/null
+}

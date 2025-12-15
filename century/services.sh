@@ -110,16 +110,254 @@ check_web_shells() {
     echo ""
 }
 
+################################################################################
+# BACKDOOR CHECK: Masked systemd services
+################################################################################
+check_masked_services() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Masked Systemd Services${reset}"
+    
+    # Masked services can hide malicious activity
+    local masked=$(systemctl list-unit-files --state=masked 2>/dev/null | grep -v "^$\|UNIT\|unit files")
+    
+    if [ -n "$masked" ]; then
+        echo -e "${cyan}Masked services:${reset}"
+        echo "$masked" | while read -r line; do
+            local svc=$(echo "$line" | awk '{print $1}')
+            echo -e "  • $svc"
+            
+            # Check if security service is masked (suspicious)
+            if echo "$svc" | grep -qiE "apparmor|selinux|auditd|firewall|ufw|iptables"; then
+                echo -e "${red}    ⚠ Security service is masked!${reset}"
+                log_service_finding "HIGH" "Security service masked" "$svc"
+                ((SERVICE_FINDINGS++))
+            fi
+        done
+    else
+        echo -e "${green}✓ No masked services found${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Services with Type=oneshot that restart
+################################################################################
+check_oneshot_services() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Oneshot Services with Restart${reset}"
+    
+    for svc in /etc/systemd/system/*.service /lib/systemd/system/*.service; do
+        [ ! -f "$svc" ] && continue
+        
+        # Check for Type=oneshot with Restart
+        if grep -q "Type=oneshot" "$svc" && grep -q "Restart=" "$svc" 2>/dev/null; then
+            local restart=$(grep "Restart=" "$svc" | head -1)
+            if echo "$restart" | grep -qv "Restart=no"; then
+                echo -e "${yellow}⚠ Oneshot service with restart: $(basename "$svc")${reset}"
+                echo -e "    $restart"
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Services running from temp directories
+################################################################################
+check_temp_services() {
+    echo -e "${red}${bold}[CRITICAL] Checking Services Running from Temp Directories${reset}"
+    
+    local suspicious_paths="/tmp /var/tmp /dev/shm /run/shm"
+    
+    for svc_dir in /etc/systemd/system /lib/systemd/system; do
+        [ ! -d "$svc_dir" ] && continue
+        
+        for svc in "$svc_dir"/*.service; do
+            [ ! -f "$svc" ] && continue
+            
+            local exec=$(grep "^ExecStart\|^ExecStartPre\|^ExecStartPost" "$svc" 2>/dev/null)
+            
+            for path in $suspicious_paths; do
+                if echo "$exec" | grep -q "$path"; then
+                    echo -e "${red}⚠ Service executes from temp directory:${reset}"
+                    echo -e "${red}    $(basename "$svc"): $exec${reset}"
+                    log_service_finding "CRITICAL" "Service in temp dir" "$(basename "$svc")"
+                    ((SERVICE_FINDINGS++))
+                fi
+            done
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Inetd/xinetd services
+################################################################################
+check_inetd_services() {
+    echo -e "${yellow}${bold}[HIGH] Checking Inetd/Xinetd Configuration${reset}"
+    
+    # Check inetd.conf
+    if [ -f /etc/inetd.conf ]; then
+        local active=$(grep -v "^#" /etc/inetd.conf 2>/dev/null | grep -v "^$")
+        if [ -n "$active" ]; then
+            echo -e "${yellow}⚠ Active inetd services:${reset}"
+            echo "$active"
+            log_service_finding "HIGH" "inetd services active" ""
+            ((SERVICE_FINDINGS++))
+        fi
+    fi
+    
+    # Check xinetd.d
+    if [ -d /etc/xinetd.d ]; then
+        for conf in /etc/xinetd.d/*; do
+            [ ! -f "$conf" ] && continue
+            
+            if grep -q "disable.*=.*no" "$conf" 2>/dev/null; then
+                local service=$(grep "service" "$conf" | head -1)
+                echo -e "${yellow}⚠ Active xinetd service: $(basename "$conf")${reset}"
+                
+                # Check for suspicious server
+                local server=$(grep "server.*=" "$conf" | head -1)
+                if echo "$server" | grep -qE "$suspicious_patterns"; then
+                    echo -e "${red}    ⚠ Suspicious server: $server${reset}"
+                    log_service_finding "CRITICAL" "Suspicious xinetd service" "$(basename "$conf")"
+                    ((SERVICE_FINDINGS++))
+                fi
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: D-Bus services
+################################################################################
+check_dbus_services() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking D-Bus Service Configuration${reset}"
+    
+    # Check for custom D-Bus services
+    local dbus_dirs="/etc/dbus-1/system.d /etc/dbus-1/session.d /usr/share/dbus-1/system-services"
+    
+    for dir in $dbus_dirs; do
+        [ ! -d "$dir" ] && continue
+        
+        for conf in "$dir"/*; do
+            [ ! -f "$conf" ] && continue
+            
+            # Check for overly permissive policies
+            if grep -q 'policy.*context="default"' "$conf" 2>/dev/null; then
+                local allow=$(grep -c "allow" "$conf" 2>/dev/null)
+                if [ "$allow" -gt 5 ]; then
+                    echo -e "${yellow}⚠ Permissive D-Bus policy: $(basename "$conf") ($allow allow rules)${reset}"
+                fi
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: SSH agent forwarding hijack
+################################################################################
+check_ssh_agent_hijack() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking for SSH Agent Socket Exposure${reset}"
+    
+    # Check for SSH_AUTH_SOCK in unusual places
+    local agent_socks=$(find /tmp -name "agent.*" -o -name "ssh-*" -type s 2>/dev/null)
+    
+    if [ -n "$agent_socks" ]; then
+        echo -e "${cyan}SSH agent sockets found:${reset}"
+        echo "$agent_socks" | while read -r sock; do
+            local perms=$(stat -c "%a" "$sock" 2>/dev/null)
+            local owner=$(stat -c "%U" "$sock" 2>/dev/null)
+            echo -e "  • $sock (owner: $owner, perms: $perms)"
+            
+            # Check if world-accessible
+            if [ $((perms % 10 & 6)) -ne 0 ]; then
+                echo -e "${red}    ⚠ Socket is world-accessible!${reset}"
+                log_service_finding "HIGH" "SSH agent socket exposed" "$sock"
+                ((SERVICE_FINDINGS++))
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Running processes with deleted executables
+################################################################################
+check_deleted_executables() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Processes with Deleted Executables${reset}"
+    
+    local deleted=$(find /proc -maxdepth 2 -name exe -exec ls -la {} \; 2>/dev/null | grep "(deleted)")
+    
+    if [ -n "$deleted" ]; then
+        echo -e "${red}⚠ Processes running from deleted executables:${reset}"
+        echo "$deleted" | while read -r line; do
+            local pid=$(echo "$line" | grep -oP '/proc/\K[0-9]+')
+            local cmd=$(cat "/proc/$pid/cmdline" 2>/dev/null | tr '\0' ' ')
+            echo -e "${red}  PID $pid: $cmd${reset}"
+        done
+        log_service_finding "CRITICAL" "Deleted executable running" ""
+        ((SERVICE_FINDINGS++))
+    else
+        echo -e "${green}✓ No processes running from deleted executables${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Check for reverse shell processes
+################################################################################
+check_reverse_shell_processes() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Reverse Shell Processes${reset}"
+    
+    # Common reverse shell patterns in process list
+    local rev_patterns="bash.*-i.*>&.*/dev/tcp|nc.*-e|ncat.*-e|python.*socket.*connect|perl.*socket.*connect|ruby.*socket.*connect|php.*fsockopen"
+    
+    local suspicious=$(ps aux 2>/dev/null | grep -E "$rev_patterns" | grep -v grep)
+    
+    if [ -n "$suspicious" ]; then
+        echo -e "${red}⚠ CRITICAL: Possible reverse shell processes:${reset}"
+        echo "$suspicious"
+        log_service_finding "CRITICAL" "Reverse shell process" "$suspicious"
+        ((SERVICE_FINDINGS++))
+    else
+        echo -e "${green}✓ No obvious reverse shell processes detected${reset}"
+    fi
+    
+    # Check for outbound connections to suspicious ports
+    local outbound=$(ss -tnp 2>/dev/null | grep -E "ESTAB.*:($( echo $BACKDOOR_PORTS | tr ' ' '|'))\s" | head -5)
+    if [ -n "$outbound" ]; then
+        echo -e "${red}⚠ Outbound connections to suspicious ports:${reset}"
+        echo "$outbound"
+        log_service_finding "HIGH" "Suspicious outbound connection" ""
+        ((SERVICE_FINDINGS++))
+    fi
+    echo ""
+}
+
+# Common backdoor ports
+BACKDOOR_PORTS="4444 5555 6666 7777 8888 9999 1337 31337 12345 54321"
+
 echo ""
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Century Service Security Audit${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
 
-# Run security checks
+# Run original security checks
 check_malicious_services
 check_network_listeners
 check_web_shells
+
+# Run enhanced security checks
+check_masked_services
+check_oneshot_services
+check_temp_services
+check_inetd_services
+check_dbus_services
+check_ssh_agent_hijack
+check_deleted_executables
+check_reverse_shell_processes
 
 echo -e "${cyan}${bold}=== SERVICE HARDENING ===${reset}"
 echo ""

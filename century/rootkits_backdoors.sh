@@ -450,6 +450,291 @@ fi
 separator
 
 ################################################################################
+# FUNCTION: Check for MOTD/update-motd.d backdoors
+################################################################################
+check_motd_backdoors() {
+    echo -e "${yellow}${bold}[HIGH] Checking MOTD Scripts for Backdoors${reset}"
+    
+    if [ -d /etc/update-motd.d ]; then
+        for script in /etc/update-motd.d/*; do
+            [ ! -f "$script" ] && continue
+            
+            # Check for backdoor patterns
+            local suspicious=$(grep -E "$SUSPICIOUS_PATTERNS" "$script" 2>/dev/null | grep -v "^#")
+            if [ -n "$suspicious" ]; then
+                echo -e "${red}⚠ BACKDOOR in MOTD script: $script${reset}"
+                echo "$suspicious"
+                ((THREATS_FOUND++))
+            fi
+            
+            # Check permissions - should be root-owned
+            local owner=$(stat -c "%U" "$script" 2>/dev/null)
+            if [ "$owner" != "root" ]; then
+                echo -e "${yellow}⚠ MOTD script not owned by root: $script (owner: $owner)${reset}"
+                ((THREATS_FOUND++))
+            fi
+        done
+    fi
+    
+    # Check /etc/motd for script execution
+    if [ -f /etc/motd ]; then
+        if head -1 /etc/motd | grep -q "^#!"; then
+            echo -e "${red}⚠ /etc/motd appears to be a script!${reset}"
+            ((THREATS_FOUND++))
+        fi
+    fi
+    
+    echo -e "${green}✓ MOTD check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for bashrc/profile backdoors system-wide
+################################################################################
+check_profile_backdoors() {
+    echo -e "${yellow}${bold}[HIGH] Checking Profile Scripts for Backdoors${reset}"
+    
+    local profile_files="/etc/profile /etc/bash.bashrc /etc/zsh/zshrc"
+    
+    for file in $profile_files; do
+        [ ! -f "$file" ] && continue
+        
+        local suspicious=$(grep -E "$SUSPICIOUS_PATTERNS" "$file" 2>/dev/null | grep -v "^#")
+        if [ -n "$suspicious" ]; then
+            echo -e "${red}⚠ Suspicious content in $file:${reset}"
+            echo "$suspicious"
+            ((THREATS_FOUND++))
+        fi
+        
+        # Check for alias hijacking
+        local alias_hijack=$(grep -E "^alias\s+(sudo|su|ssh|passwd|login|ls|ps|netstat|ss)=" "$file" 2>/dev/null)
+        if [ -n "$alias_hijack" ]; then
+            echo -e "${red}⚠ Command alias hijacking in $file:${reset}"
+            echo "$alias_hijack"
+            ((THREATS_FOUND++))
+        fi
+        
+        # Check for function hijacking
+        local func_hijack=$(grep -E "^(sudo|su|ssh|passwd)\s*\(\)" "$file" 2>/dev/null)
+        if [ -n "$func_hijack" ]; then
+            echo -e "${red}⚠ Function hijacking in $file:${reset}"
+            echo "$func_hijack"
+            ((THREATS_FOUND++))
+        fi
+    done
+    
+    # Check profile.d
+    if [ -d /etc/profile.d ]; then
+        for script in /etc/profile.d/*.sh; do
+            [ ! -f "$script" ] && continue
+            
+            local suspicious=$(grep -E "$SUSPICIOUS_PATTERNS" "$script" 2>/dev/null | grep -v "^#")
+            if [ -n "$suspicious" ]; then
+                echo -e "${red}⚠ Backdoor in profile.d: $script${reset}"
+                echo "$suspicious"
+                ((THREATS_FOUND++))
+            fi
+        done
+    fi
+    
+    echo -e "${green}✓ Profile scripts check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for /dev filesystem abuse
+################################################################################
+check_dev_abuse() {
+    echo -e "${yellow}${bold}[HIGH] Checking /dev for Hidden Files${reset}"
+    
+    # /dev should only have device files, not regular files
+    local regular_files=$(find /dev -type f 2>/dev/null | grep -v "^/dev/null\|^/dev/zero\|^/dev/urandom\|^/dev/random")
+    
+    if [ -n "$regular_files" ]; then
+        echo -e "${red}⚠ Regular files found in /dev:${reset}"
+        echo "$regular_files" | while read -r f; do
+            echo -e "${red}  • $f${reset}"
+        done
+        echo "$regular_files" >> "$SCAN_DIR/dev_files.txt"
+        ((THREATS_FOUND++))
+    else
+        echo -e "${green}✓ No suspicious files in /dev${reset}"
+    fi
+    
+    # Check for world-writable device files
+    local writable_dev=$(find /dev -type c -perm -o+w 2>/dev/null | grep -v "null\|zero\|full\|tty\|pts")
+    if [ -n "$writable_dev" ]; then
+        echo -e "${yellow}⚠ World-writable device files:${reset}"
+        echo "$writable_dev" | head -10
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for bootkit indicators
+################################################################################
+check_bootkit_indicators() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Bootkit Indicators${reset}"
+    
+    # Check MBR signature (if accessible)
+    if [ -r /dev/sda ]; then
+        local mbr_sig=$(dd if=/dev/sda bs=1 skip=510 count=2 2>/dev/null | xxd -p)
+        if [ "$mbr_sig" != "55aa" ]; then
+            echo -e "${red}⚠ CRITICAL: Invalid MBR signature!${reset}"
+            ((THREATS_FOUND++))
+        else
+            echo -e "${green}✓ MBR signature valid${reset}"
+        fi
+    fi
+    
+    # Check GRUB integrity
+    if [ -f /boot/grub/grub.cfg ]; then
+        local grub_perms=$(stat -c "%a" /boot/grub/grub.cfg 2>/dev/null)
+        local grub_owner=$(stat -c "%U" /boot/grub/grub.cfg 2>/dev/null)
+        
+        if [ "$grub_owner" != "root" ]; then
+            echo -e "${red}⚠ GRUB config not owned by root: $grub_owner${reset}"
+            ((THREATS_FOUND++))
+        fi
+        
+        # Check for suspicious entries in GRUB
+        local grub_suspicious=$(grep -E "init=/bin|single|recovery" /boot/grub/grub.cfg 2>/dev/null | grep -v "^#")
+        if [ -n "$grub_suspicious" ]; then
+            echo -e "${yellow}⚠ GRUB has recovery/single user entries (review if unexpected)${reset}"
+        fi
+    fi
+    
+    # Check for EFI/UEFI modifications
+    if [ -d /boot/efi ]; then
+        local efi_modified=$(find /boot/efi -mtime -7 -type f 2>/dev/null)
+        if [ -n "$efi_modified" ]; then
+            echo -e "${yellow}⚠ Recently modified EFI files:${reset}"
+            echo "$efi_modified"
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for process hiding
+################################################################################
+check_process_hiding() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Process Hiding${reset}"
+    
+    # Compare ps output with /proc
+    local ps_pids=$(ps -e --no-headers -o pid | sort -n)
+    local proc_pids=$(ls -d /proc/[0-9]* 2>/dev/null | xargs -n1 basename | sort -n)
+    
+    # Find PIDs in /proc but not in ps (possible hiding)
+    local hidden=$(comm -13 <(echo "$ps_pids") <(echo "$proc_pids") 2>/dev/null)
+    
+    if [ -n "$hidden" ]; then
+        echo -e "${red}⚠ PIDs in /proc but not in ps (possible rootkit):${reset}"
+        echo "$hidden" | while read -r pid; do
+            local cmd=$(cat "/proc/$pid/cmdline" 2>/dev/null | tr '\0' ' ')
+            echo -e "${red}  PID $pid: $cmd${reset}"
+        done
+        ((THREATS_FOUND++))
+    else
+        echo -e "${green}✓ No hidden processes detected${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for socket hiding
+################################################################################
+check_socket_hiding() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Socket Hiding${reset}"
+    
+    # Compare ss/netstat output with /proc/net
+    local ss_count=$(ss -tlnp 2>/dev/null | grep -c LISTEN || echo 0)
+    local proc_count=$(grep -c "0A " /proc/net/tcp 2>/dev/null || echo 0)  # 0A = LISTEN
+    
+    if [ "$proc_count" -gt $((ss_count + 5)) ]; then
+        echo -e "${yellow}⚠ Possible socket hiding: ss shows $ss_count, /proc shows $proc_count${reset}"
+    else
+        echo -e "${green}✓ No socket hiding detected${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for /etc/passwd and /etc/shadow tampering
+################################################################################
+check_passwd_shadow_tampering() {
+    echo -e "${red}${bold}[CRITICAL] Checking for passwd/shadow Tampering${reset}"
+    
+    # Check for duplicate UID 0
+    local dup_root=$(awk -F: '$3 == 0 && $1 != "root" {print $1}' /etc/passwd)
+    if [ -n "$dup_root" ]; then
+        echo -e "${red}⚠ CRITICAL: Additional UID 0 accounts:${reset}"
+        echo "$dup_root"
+        ((THREATS_FOUND++))
+    fi
+    
+    # Check for users with empty password field in shadow
+    local empty_pass=$(awk -F: '$2 == "" {print $1}' /etc/shadow 2>/dev/null)
+    if [ -n "$empty_pass" ]; then
+        echo -e "${red}⚠ CRITICAL: Users with empty passwords:${reset}"
+        echo "$empty_pass"
+        ((THREATS_FOUND++))
+    fi
+    
+    # Check for unusual shells
+    local unusual_shells=$(awk -F: '$7 !~ /(bash|sh|nologin|false|sync|halt|shutdown)$/ && $3 >= 1000 {print $1 ": " $7}' /etc/passwd)
+    if [ -n "$unusual_shells" ]; then
+        echo -e "${yellow}⚠ Users with unusual shells:${reset}"
+        echo "$unusual_shells"
+    fi
+    
+    # Check passwd/shadow permissions
+    local passwd_perms=$(stat -c "%a" /etc/passwd 2>/dev/null)
+    local shadow_perms=$(stat -c "%a" /etc/shadow 2>/dev/null)
+    
+    if [ "$passwd_perms" != "644" ]; then
+        echo -e "${yellow}⚠ /etc/passwd has unusual permissions: $passwd_perms${reset}"
+    fi
+    
+    if [ "$shadow_perms" != "640" ] && [ "$shadow_perms" != "600" ]; then
+        echo -e "${yellow}⚠ /etc/shadow has unusual permissions: $shadow_perms${reset}"
+    fi
+    
+    echo -e "${green}✓ passwd/shadow check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for SSHD PAM backdoors
+################################################################################
+check_sshd_pam_backdoors() {
+    echo -e "${yellow}${bold}[HIGH] Checking SSHD PAM for Backdoors${reset}"
+    
+    local sshd_pam="/etc/pam.d/sshd"
+    if [ -f "$sshd_pam" ]; then
+        # Check for pam_permit
+        if grep -q "pam_permit" "$sshd_pam" 2>/dev/null; then
+            echo -e "${red}⚠ CRITICAL: pam_permit in SSHD PAM (allows login without password)!${reset}"
+            ((THREATS_FOUND++))
+        fi
+        
+        # Check for unusual PAM modules
+        local unusual=$(grep "^[^#]" "$sshd_pam" 2>/dev/null | grep -vE "pam_unix|pam_deny|pam_env|pam_limits|pam_nologin|pam_loginuid|pam_keyinit|pam_motd|pam_mail|pam_lastlog|pam_selinux|pam_systemd")
+        if [ -n "$unusual" ]; then
+            echo -e "${yellow}⚠ Unusual PAM modules in SSHD:${reset}"
+            echo "$unusual"
+        fi
+    fi
+    
+    echo ""
+}
+
+# Define suspicious patterns
+SUSPICIOUS_PATTERNS="nc |ncat |netcat |/dev/tcp|/dev/udp|curl.*\||wget.*\||python.*-c|perl.*-e|ruby.*-e|bash.*-i|mkfifo|mknod.*p|socat|telnet.*\||base64.*-d|openssl.*s_client"
+
+################################################################################
 # Run all persistence checks
 ################################################################################
 
@@ -464,6 +749,16 @@ check_xdg_autostart
 check_network_backdoors
 check_pam_backdoors
 check_history_manipulation
+
+# Enhanced checks
+check_motd_backdoors
+check_profile_backdoors
+check_dev_abuse
+check_bootkit_indicators
+check_process_hiding
+check_socket_hiding
+check_passwd_shadow_tampering
+check_sshd_pam_backdoors
 
 ################################################################################
 # RKHunter Scan
