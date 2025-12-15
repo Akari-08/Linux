@@ -896,6 +896,14 @@ check_mint_service_persistence() {
     for home in /home/*; do
         [ ! -d "$home" ] && continue
         local user=$(basename "$home")
+        # Validate username for safe sudo usage
+        if ! echo "$user" | grep -qE '^[a-zA-Z0-9_-]+$'; then
+            continue
+        fi
+        # Verify user exists in system
+        if ! id "$user" &>/dev/null; then
+            continue
+        fi
         
         # Check dconf for custom screensaver commands
         local dconf_db="$home/.config/dconf/user"
@@ -971,7 +979,8 @@ check_mint_service_persistence() {
     # Check accounts-daemon (used by lightdm)
     if [ -d /etc/systemd/system/accounts-daemon.service.d ]; then
         echo -e "${cyan}accounts-daemon drop-ins found:${reset}"
-        ls /etc/systemd/system/accounts-daemon.service.d/*.conf 2>/dev/null | while read -r f; do
+        for f in /etc/systemd/system/accounts-daemon.service.d/*.conf; do
+            [ ! -f "$f" ] && continue
             echo "  • $(basename "$f")"
         done
     fi

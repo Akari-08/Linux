@@ -849,7 +849,7 @@ check_mint_tools_abuse() {
         for hook in /etc/apt/apt.conf.d/*mintupdate* /etc/apt/apt.conf.d/*mint*; do
             [ ! -f "$hook" ] && continue
             if grep -qE "Pre-Invoke|Post-Invoke|DPkg::Post-Invoke" "$hook" 2>/dev/null; then
-                local cmd=$(grep -oP '(Pre-Invoke|Post-Invoke|DPkg::Post-Invoke)[^;]*' "$hook" 2>/dev/null)
+                local cmd=$(grep -E "(Pre-Invoke|Post-Invoke|DPkg::Post-Invoke)[^;]*" "$hook" 2>/dev/null)
                 if echo "$cmd" | grep -qE "curl|wget|nc |bash|python|perl"; then
                     findings="$findings\nSuspicious Mint apt hook: $(basename "$hook")"
                 fi

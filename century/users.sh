@@ -752,6 +752,11 @@ check_mint_user_persistence() {
     echo -e "${cyan}Detected: Linux Mint - Running Mint-specific user persistence checks${reset}"
     echo ""
     
+    # Declare loop variables before loops for efficiency
+    local user home cinnamon_dir cinnamon_share script exec name desktop_file
+    local user_actions nemo_scripts gtk_bookmarks desktop keybindings startup
+    local mintinstall_conf custom_repos
+    
     ############################################################################
     # PHASE III: Cinnamon User Session Files
     # Why setters use it: Session scripts run at every login
@@ -761,10 +766,14 @@ check_mint_user_persistence() {
     
     for home in /home/*; do
         [ ! -d "$home" ] && continue
-        local user=$(basename "$home")
+        user=$(basename "$home")
+        # Validate username (alphanumeric, underscore, hyphen only)
+        if ! echo "$user" | grep -qE '^[a-zA-Z0-9_-]+$'; then
+            continue
+        fi
         
         # Check .cinnamon directory
-        local cinnamon_dir="$home/.cinnamon"
+        cinnamon_dir="$home/.cinnamon"
         if [ -d "$cinnamon_dir" ]; then
             # Check for startup scripts
             if [ -d "$cinnamon_dir/scripts" ]; then
@@ -790,7 +799,7 @@ check_mint_user_persistence() {
         fi
         
         # Check .local/share/cinnamon
-        local cinnamon_share="$home/.local/share/cinnamon"
+        cinnamon_share="$home/.local/share/cinnamon"
         if [ -d "$cinnamon_share" ]; then
             # Check favorites/quicklauncher for suspicious apps
             if [ -f "$cinnamon_share/favorites.json" ]; then
@@ -811,10 +820,14 @@ check_mint_user_persistence() {
     
     for home in /home/*; do
         [ ! -d "$home" ] && continue
-        local user=$(basename "$home")
+        user=$(basename "$home")
+        # Validate username
+        if ! echo "$user" | grep -qE '^[a-zA-Z0-9_-]+$'; then
+            continue
+        fi
         
         # Check Nemo scripts directory (runs when right-clicking)
-        local nemo_scripts="$home/.local/share/nemo/scripts"
+        nemo_scripts="$home/.local/share/nemo/scripts"
         if [ -d "$nemo_scripts" ]; then
             echo -e "${cyan}$user has Nemo scripts:${reset}"
             for script in "$nemo_scripts"/*; do
@@ -830,7 +843,7 @@ check_mint_user_persistence() {
         fi
         
         # Check GTK bookmarks for suspicious locations
-        local gtk_bookmarks="$home/.config/gtk-3.0/bookmarks"
+        gtk_bookmarks="$home/.config/gtk-3.0/bookmarks"
         if [ -f "$gtk_bookmarks" ]; then
             # Check for bookmarks to sensitive/temp locations
             if grep -qE "file:///tmp/|file:///var/tmp/|file:///dev/shm/|file:///root/" "$gtk_bookmarks" 2>/dev/null; then
@@ -850,15 +863,19 @@ check_mint_user_persistence() {
     
     for home in /home/*; do
         [ ! -d "$home" ] && continue
-        local user=$(basename "$home")
-        local desktop="$home/Desktop"
+        user=$(basename "$home")
+        # Validate username
+        if ! echo "$user" | grep -qE '^[a-zA-Z0-9_-]+$'; then
+            continue
+        fi
+        desktop="$home/Desktop"
         
         if [ -d "$desktop" ]; then
             for desktop_file in "$desktop"/*.desktop; do
                 [ ! -f "$desktop_file" ] && continue
                 
-                local exec=$(grep "^Exec=" "$desktop_file" 2>/dev/null | cut -d= -f2-)
-                local name=$(grep "^Name=" "$desktop_file" 2>/dev/null | cut -d= -f2-)
+                exec=$(grep "^Exec=" "$desktop_file" 2>/dev/null | cut -d= -f2-)
+                name=$(grep "^Name=" "$desktop_file" 2>/dev/null | cut -d= -f2-)
                 
                 # Check for script execution
                 if echo "$exec" | grep -qE "bash.*-c|python.*-c|sh .*-c|perl.*-e"; then
@@ -886,10 +903,18 @@ check_mint_user_persistence() {
     if command -v dconf &>/dev/null; then
         for home in /home/*; do
             [ ! -d "$home" ] && continue
-            local user=$(basename "$home")
+            user=$(basename "$home")
+            # Validate username for safe sudo usage
+            if ! echo "$user" | grep -qE '^[a-zA-Z0-9_-]+$'; then
+                continue
+            fi
+            # Verify user exists in system
+            if ! id "$user" &>/dev/null; then
+                continue
+            fi
             
             # Check for custom keybindings that run commands
-            local keybindings=$(sudo -u "$user" dconf dump /org/cinnamon/desktop/keybindings/ 2>/dev/null | grep -E "command=|binding=")
+            keybindings=$(sudo -u "$user" dconf dump /org/cinnamon/desktop/keybindings/ 2>/dev/null | grep -E "command=|binding=")
             if [ -n "$keybindings" ]; then
                 # Check for suspicious commands in keybindings
                 if echo "$keybindings" | grep -qE "bash|python|nc |curl|wget|/tmp/"; then
@@ -899,7 +924,7 @@ check_mint_user_persistence() {
             fi
             
             # Check for startup applications in dconf
-            local startup=$(sudo -u "$user" dconf dump /org/cinnamon/desktop/session/autostart/ 2>/dev/null)
+            startup=$(sudo -u "$user" dconf dump /org/cinnamon/desktop/session/autostart/ 2>/dev/null)
             if [ -n "$startup" ]; then
                 echo -e "${cyan}$user dconf autostart entries found${reset}"
             fi
@@ -916,14 +941,18 @@ check_mint_user_persistence() {
     
     for home in /home/*; do
         [ ! -d "$home" ] && continue
-        local user=$(basename "$home")
+        user=$(basename "$home")
+        # Validate username
+        if ! echo "$user" | grep -qE '^[a-zA-Z0-9_-]+$'; then
+            continue
+        fi
         
         # Check mintinstall user config
-        local mintinstall_conf="$home/.config/mintinstall"
+        mintinstall_conf="$home/.config/mintinstall"
         if [ -d "$mintinstall_conf" ]; then
             # Check for custom repositories
             if [ -f "$mintinstall_conf/sources.list" ]; then
-                local custom_repos=$(grep -v "^#" "$mintinstall_conf/sources.list" 2>/dev/null | grep -v "linuxmint\|ubuntu\|canonical")
+                custom_repos=$(grep -v "^#" "$mintinstall_conf/sources.list" 2>/dev/null | grep -v "linuxmint\|ubuntu\|canonical")
                 if [ -n "$custom_repos" ]; then
                     echo -e "${yellow}⚠ $user has custom mintinstall repos:${reset}"
                     echo "$custom_repos" | sed 's/^/    /'

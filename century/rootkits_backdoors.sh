@@ -1522,8 +1522,11 @@ check_mint_specific_persistence() {
                     
                     # Check for suspicious JS
                     if [ -f "$spice/extension.js" ] || [ -f "$spice/applet.js" ] || [ -f "$spice/desklet.js" ]; then
-                        local js_file=$(ls "$spice"/*.js 2>/dev/null | head -1)
-                        if grep -qE "spawn|exec|eval\(" "$js_file" 2>/dev/null; then
+                        local js_file=""
+                        for jsf in "$spice"/*.js; do
+                            [ -f "$jsf" ] && js_file="$jsf" && break
+                        done
+                        if [ -n "$js_file" ] && grep -qE "spawn|exec|eval\(" "$js_file" 2>/dev/null; then
                             echo -e "${yellow}  ⚠ $spice_name has spawn/exec calls${reset}"
                         fi
                     fi

@@ -1,5 +1,7 @@
 #!/bin/bash
-source common.sh
+# Source common functions
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/common.sh"
 
 green="\e[92m"
 red="\e[91m"
