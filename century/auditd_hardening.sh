@@ -263,6 +263,270 @@ check_audit_logs() {
 }
 
 ################################################################################
+# SECURITY CHECK: Timestomp detection
+################################################################################
+check_timestomp() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Timestomp Evidence${reset}"
+    
+    # Look for files with birth time after modification time
+    # This is a sign of timestamp manipulation
+    
+    # Check critical files for suspicious timestamps
+    local critical_files="/etc/passwd /etc/shadow /etc/sudoers /etc/ssh/sshd_config"
+    
+    for file in $critical_files; do
+        [ ! -f "$file" ] && continue
+        
+        local mtime=$(stat -c "%Y" "$file" 2>/dev/null)
+        local ctime=$(stat -c "%Z" "$file" 2>/dev/null)
+        
+        # If ctime is newer than mtime, file metadata was changed after content
+        if [ "$ctime" -gt "$mtime" ]; then
+            echo -e "${yellow}⚠ $file: ctime > mtime (metadata changed after content)${reset}"
+        fi
+    done
+    
+    # Look for recently modified files in /etc that have old timestamps
+    local suspicious_etc=$(find /etc -type f -mtime +365 -ctime -1 2>/dev/null | head -5)
+    if [ -n "$suspicious_etc" ]; then
+        echo -e "${red}⚠ Files with suspicious timestamps in /etc:${reset}"
+        echo "$suspicious_etc"
+        log_audit_finding "HIGH" "Possible timestomp" "$suspicious_etc"
+        ((AUDIT_FINDINGS++))
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Log deletion detection
+################################################################################
+check_log_deletion() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Log Deletion Evidence${reset}"
+    
+    # Check if key log files exist
+    local log_files="/var/log/auth.log /var/log/syslog /var/log/messages /var/log/secure"
+    
+    for log in $log_files; do
+        if [ ! -f "$log" ] && [ -f "${log}.1" ]; then
+            echo -e "${red}⚠ $log missing but rotated version exists!${reset}"
+            log_audit_finding "CRITICAL" "Log file missing" "$log"
+            ((AUDIT_FINDINGS++))
+        fi
+    done
+    
+    # Check for gaps in auth.log (missing entries)
+    if [ -f /var/log/auth.log ]; then
+        local first_entry=$(head -1 /var/log/auth.log 2>/dev/null | grep -oP "^\w+ \d+ \d+:\d+:\d+")
+        local last_entry=$(tail -1 /var/log/auth.log 2>/dev/null | grep -oP "^\w+ \d+ \d+:\d+:\d+")
+        echo -e "${cyan}auth.log range: $first_entry - $last_entry${reset}"
+    fi
+    
+    # Check wtmp/btmp for deletion
+    if [ ! -f /var/log/wtmp ]; then
+        echo -e "${red}⚠ wtmp missing (login history deleted)!${reset}"
+        ((AUDIT_FINDINGS++))
+    else
+        local wtmp_size=$(stat -c %s /var/log/wtmp 2>/dev/null)
+        if [ "$wtmp_size" -eq 0 ]; then
+            echo -e "${red}⚠ wtmp is empty (login history cleared)!${reset}"
+            ((AUDIT_FINDINGS++))
+        fi
+    fi
+    
+    if [ ! -f /var/log/btmp ]; then
+        echo -e "${red}⚠ btmp missing (failed login history deleted)!${reset}"
+        ((AUDIT_FINDINGS++))
+    fi
+    
+    # Check lastlog
+    if [ -f /var/log/lastlog ]; then
+        local lastlog_size=$(stat -c %s /var/log/lastlog 2>/dev/null)
+        if [ "$lastlog_size" -eq 0 ]; then
+            echo -e "${red}⚠ lastlog is empty!${reset}"
+            ((AUDIT_FINDINGS++))
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Audit daemon bypass
+################################################################################
+check_audit_bypass() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Audit Bypass Techniques${reset}"
+    
+    # Check if auditd rules can be modified
+    local audit_rules="/etc/audit/rules.d/"
+    if [ -d "$audit_rules" ]; then
+        local perms=$(stat -c "%a" "$audit_rules" 2>/dev/null)
+        if [ "$perms" != "750" ] && [ "$perms" != "700" ]; then
+            echo -e "${yellow}⚠ Audit rules directory has permissive access: $perms${reset}"
+        fi
+    fi
+    
+    # Check if audit rules include -e 2 (immutable)
+    if [ -d /etc/audit/rules.d ]; then
+        local immutable=$(grep -r "^-e 2" /etc/audit/rules.d/ 2>/dev/null)
+        if [ -z "$immutable" ]; then
+            echo -e "${yellow}⚠ Audit rules are not immutable (can be modified at runtime)${reset}"
+        else
+            echo -e "${green}✓ Audit rules configured as immutable${reset}"
+        fi
+    fi
+    
+    # Check for exclude rules that might hide activity
+    local excludes=$(auditctl -l 2>/dev/null | grep "^-a.*exclude\|^-a.*never")
+    if [ -n "$excludes" ]; then
+        echo -e "${yellow}⚠ Audit exclude rules configured:${reset}"
+        echo "$excludes"
+    fi
+    
+    # Check if auditd is configured to halt on failure
+    if [ -f /etc/audit/auditd.conf ]; then
+        local space_left=$(grep "^space_left_action" /etc/audit/auditd.conf | head -1)
+        local admin_space=$(grep "^admin_space_left_action" /etc/audit/auditd.conf | head -1)
+        echo -e "${cyan}Audit space actions: $space_left, $admin_space${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Journal manipulation
+################################################################################
+check_journal_manipulation() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Systemd Journal${reset}"
+    
+    if command -v journalctl &>/dev/null; then
+        # Check journal storage
+        local journal_storage=$(journalctl --disk-usage 2>/dev/null)
+        echo -e "${cyan}Journal disk usage: $journal_storage${reset}"
+        
+        # Check for gaps in journal
+        local oldest=$(journalctl --quiet --output=short-iso | head -1 | awk '{print $1}')
+        local newest=$(journalctl --quiet --output=short-iso | tail -1 | awk '{print $1}')
+        echo -e "${cyan}Journal range: $oldest - $newest${reset}"
+        
+        # Check journal configuration
+        if [ -f /etc/systemd/journald.conf ]; then
+            local storage=$(grep "^Storage=" /etc/systemd/journald.conf 2>/dev/null)
+            local compress=$(grep "^Compress=" /etc/systemd/journald.conf 2>/dev/null)
+            
+            if [ -n "$storage" ]; then
+                echo -e "${cyan}Journal storage: $storage${reset}"
+                if echo "$storage" | grep -qi "none"; then
+                    echo -e "${red}⚠ Journal storage disabled!${reset}"
+                    ((AUDIT_FINDINGS++))
+                fi
+            fi
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Log forwarding configuration
+################################################################################
+check_log_forwarding() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Log Forwarding${reset}"
+    
+    # Check rsyslog remote logging
+    if [ -f /etc/rsyslog.conf ]; then
+        local remote=$(grep -E "^@@|^@[^@]" /etc/rsyslog.conf 2>/dev/null | head -5)
+        if [ -n "$remote" ]; then
+            echo -e "${green}✓ Remote logging configured:${reset}"
+            echo "$remote"
+        else
+            echo -e "${yellow}⚠ No remote logging configured${reset}"
+            echo -e "${cyan}  Consider forwarding logs to a central server${reset}"
+        fi
+    fi
+    
+    # Check for log suppression in rsyslog
+    local suppression=$(grep -rn "stop\|~" /etc/rsyslog.d/ /etc/rsyslog.conf 2>/dev/null | grep -v "^#")
+    if [ -n "$suppression" ]; then
+        echo -e "${yellow}⚠ Log suppression rules found:${reset}"
+        echo "$suppression"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Login records integrity
+################################################################################
+check_login_records() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Login Records${reset}"
+    
+    # Check last/lastb output
+    if command -v last &>/dev/null; then
+        local login_count=$(last -n 100 2>/dev/null | grep -v "^$\|wtmp begins" | wc -l)
+        echo -e "${cyan}Recent login records: $login_count${reset}"
+        
+        # Check for 'crash' entries (possible log tampering indicator)
+        local crashes=$(last 2>/dev/null | grep -i "crash\|shutdown.*crash")
+        if [ -n "$crashes" ]; then
+            echo -e "${yellow}⚠ System crash entries (may indicate log manipulation):${reset}"
+            echo "$crashes" | head -5
+        fi
+    fi
+    
+    # Check faillog
+    if command -v faillog &>/dev/null; then
+        local failed=$(faillog -a 2>/dev/null | grep -v "^$\|Never logged")
+        if [ -n "$failed" ]; then
+            echo -e "${cyan}Failed login records:${reset}"
+            echo "$failed" | head -10
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Bash history per user
+################################################################################
+check_bash_history_per_user() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking User Bash History${reset}"
+    
+    for home in /home/* /root; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local hist="$home/.bash_history"
+        
+        if [ -f "$hist" ]; then
+            local lines=$(wc -l < "$hist" 2>/dev/null)
+            local size=$(stat -c %s "$hist" 2>/dev/null)
+            echo -e "${cyan}  $user: $lines lines, $size bytes${reset}"
+            
+            # Check if history is suspiciously empty
+            if [ "$lines" -lt 10 ] && [ "$(id -u "$user" 2>/dev/null)" -ge 1000 ]; then
+                echo -e "${yellow}    ⚠ Suspiciously short history${reset}"
+            fi
+            
+            # Check for evidence of history clearing
+            local clear_cmds=$(grep -c "history -c\|rm.*\.bash_history" "$hist" 2>/dev/null || echo 0)
+            if [ "$clear_cmds" -gt 0 ]; then
+                echo -e "${yellow}    ⚠ History clearing commands found: $clear_cmds${reset}"
+            fi
+        elif [ -L "$hist" ]; then
+            local target=$(readlink "$hist")
+            echo -e "${red}  $user: symlink to $target${reset}"
+            ((AUDIT_FINDINGS++))
+        else
+            # Check if user has logged in recently
+            local last_login=$(last -n1 "$user" 2>/dev/null | head -1)
+            if [ -n "$last_login" ] && ! echo "$last_login" | grep -q "Never"; then
+                echo -e "${yellow}  $user: no history file but has logins${reset}"
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
 # Run all audit security checks
 ################################################################################
 
@@ -275,12 +539,22 @@ echo -e "${bold}${cyan}        Century Logging & Audit Security Audit${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
 
+# Original checks
 check_audit_status
 check_log_tampering
 check_history_manipulation
 check_syslog_config
 check_logrotate
 check_audit_logs
+
+# Enhanced checks
+check_timestomp
+check_log_deletion
+check_audit_bypass
+check_journal_manipulation
+check_log_forwarding
+check_login_records
+check_bash_history_per_user
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Logging Security Findings: $AUDIT_FINDINGS${reset}"

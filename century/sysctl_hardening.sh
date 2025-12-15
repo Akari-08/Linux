@@ -249,17 +249,283 @@ check_module_restrictions() {
 }
 
 ################################################################################
+# SECURITY CHECK: Kernel live patching status
+################################################################################
+check_kernel_livepatch() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Kernel Live Patching${reset}"
+    echo ""
+    
+    # Check if livepatch is enabled
+    if [ -d /sys/kernel/livepatch ]; then
+        local patches=$(ls /sys/kernel/livepatch/ 2>/dev/null)
+        if [ -n "$patches" ]; then
+            echo -e "${cyan}Active kernel patches:${reset}"
+            echo "$patches"
+        fi
+    fi
+    
+    # Check kpatch
+    if command -v kpatch &>/dev/null; then
+        local kpatch_list=$(kpatch list 2>/dev/null)
+        if [ -n "$kpatch_list" ]; then
+            echo -e "${cyan}kpatch patches:${reset}"
+            echo "$kpatch_list"
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Kernel exploit mitigations
+################################################################################
+check_kernel_mitigations() {
+    echo -e "${yellow}${bold}[HIGH] Checking Kernel Exploit Mitigations${reset}"
+    echo ""
+    
+    # Check /sys/devices/system/cpu/vulnerabilities
+    if [ -d /sys/devices/system/cpu/vulnerabilities ]; then
+        echo -e "${cyan}CPU vulnerability mitigations:${reset}"
+        for vuln in /sys/devices/system/cpu/vulnerabilities/*; do
+            [ ! -f "$vuln" ] && continue
+            local name=$(basename "$vuln")
+            local status=$(cat "$vuln" 2>/dev/null)
+            
+            if echo "$status" | grep -qi "vulnerable\|not affected"; then
+                if echo "$status" | grep -qi "vulnerable"; then
+                    echo -e "${red}  $name: $status${reset}"
+                    ((KERNEL_FINDINGS++))
+                else
+                    echo -e "${green}  $name: $status${reset}"
+                fi
+            else
+                echo -e "${green}  $name: $status${reset}"
+            fi
+        done
+    fi
+    
+    # Check for SMEP/SMAP/KASLR in boot params
+    local cmdline=$(cat /proc/cmdline 2>/dev/null)
+    
+    if echo "$cmdline" | grep -qi "nosmep"; then
+        echo -e "${red}⚠ SMEP disabled via boot parameter!${reset}"
+        log_kernel_finding "HIGH" "SMEP disabled" "nosmep" "enabled"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    if echo "$cmdline" | grep -qi "nosmap"; then
+        echo -e "${red}⚠ SMAP disabled via boot parameter!${reset}"
+        log_kernel_finding "HIGH" "SMAP disabled" "nosmap" "enabled"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    if echo "$cmdline" | grep -qi "nokaslr"; then
+        echo -e "${red}⚠ KASLR disabled via boot parameter!${reset}"
+        log_kernel_finding "HIGH" "KASLR disabled" "nokaslr" "enabled"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    if echo "$cmdline" | grep -qi "nopti"; then
+        echo -e "${red}⚠ PTI (Meltdown mitigation) disabled!${reset}"
+        log_kernel_finding "HIGH" "PTI disabled" "nopti" "enabled"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Kernel module blacklist
+################################################################################
+check_module_blacklist() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Kernel Module Blacklist${reset}"
+    echo ""
+    
+    # Recommended modules to blacklist
+    local should_blacklist="cramfs freevxfs jffs2 hfs hfsplus squashfs udf usb-storage dccp sctp rds tipc"
+    
+    echo -e "${cyan}Checking recommended module blacklist:${reset}"
+    
+    for mod in $should_blacklist; do
+        local blacklisted=false
+        
+        # Check modprobe.d
+        if grep -rq "^blacklist\s*$mod" /etc/modprobe.d/ 2>/dev/null; then
+            blacklisted=true
+        fi
+        if grep -rq "install\s*$mod\s*/bin/true" /etc/modprobe.d/ 2>/dev/null; then
+            blacklisted=true
+        fi
+        
+        if $blacklisted; then
+            echo -e "${green}  ✓ $mod: blacklisted${reset}"
+        else
+            # Check if module is even available
+            if modinfo "$mod" &>/dev/null 2>&1; then
+                echo -e "${yellow}  ⚠ $mod: not blacklisted (consider adding)${reset}"
+            else
+                echo -e "${dim}  - $mod: not available${reset}"
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Kernel debugging and profiling
+################################################################################
+check_kernel_debug() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Kernel Debug Settings${reset}"
+    echo ""
+    
+    # Check if debugfs is mounted
+    if mount | grep -q "debugfs"; then
+        echo -e "${yellow}⚠ debugfs is mounted (potential information leak)${reset}"
+        mount | grep debugfs
+    else
+        echo -e "${green}✓ debugfs not mounted${reset}"
+    fi
+    
+    # Check if kernel debug symbols are available
+    if [ -f /boot/System.map-$(uname -r) ]; then
+        local perms=$(stat -c "%a" /boot/System.map-$(uname -r) 2>/dev/null)
+        if [ "$perms" != "600" ] && [ "$perms" != "400" ]; then
+            echo -e "${yellow}⚠ System.map has permissive access: $perms${reset}"
+        fi
+    fi
+    
+    # Check kprobes availability
+    if [ -d /sys/kernel/debug/kprobes ]; then
+        echo -e "${cyan}kprobes available (kernel function tracing)${reset}"
+    fi
+    
+    # Check eBPF restrictions
+    local bpf_disabled=$(sysctl -n kernel.unprivileged_bpf_disabled 2>/dev/null)
+    if [ "$bpf_disabled" = "0" ]; then
+        echo -e "${yellow}⚠ Unprivileged BPF is enabled${reset}"
+    elif [ "$bpf_disabled" = "1" ]; then
+        echo -e "${green}✓ Unprivileged BPF disabled${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Namespaces and containers
+################################################################################
+check_namespace_security() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Namespace Security${reset}"
+    echo ""
+    
+    # Check unprivileged user namespaces
+    local userns=$(sysctl -n kernel.unprivileged_userns_clone 2>/dev/null)
+    if [ "$userns" = "1" ]; then
+        echo -e "${yellow}⚠ Unprivileged user namespaces enabled${reset}"
+        echo -e "${cyan}  This allows container escapes in some scenarios${reset}"
+    elif [ "$userns" = "0" ]; then
+        echo -e "${green}✓ Unprivileged user namespaces disabled${reset}"
+    else
+        echo -e "${cyan}kernel.unprivileged_userns_clone not available${reset}"
+    fi
+    
+    # Check max_user_namespaces
+    local max_userns=$(sysctl -n user.max_user_namespaces 2>/dev/null)
+    if [ -n "$max_userns" ]; then
+        echo -e "${cyan}Max user namespaces: $max_userns${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Network filtering and conntrack
+################################################################################
+check_network_filtering() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Network Filtering Configuration${reset}"
+    echo ""
+    
+    # Check conntrack table
+    if [ -f /proc/sys/net/netfilter/nf_conntrack_max ]; then
+        local conntrack_max=$(sysctl -n net.netfilter.nf_conntrack_max 2>/dev/null)
+        local conntrack_count=$(cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null)
+        echo -e "${cyan}Connection tracking: $conntrack_count / $conntrack_max${reset}"
+        
+        if [ "$conntrack_count" -gt $((conntrack_max * 90 / 100)) ]; then
+            echo -e "${yellow}⚠ Connection tracking table nearly full!${reset}"
+        fi
+    fi
+    
+    # Check IP fragmentation limits
+    local frag_high=$(sysctl -n net.ipv4.ipfrag_high_thresh 2>/dev/null)
+    local frag_low=$(sysctl -n net.ipv4.ipfrag_low_thresh 2>/dev/null)
+    
+    if [ -n "$frag_high" ]; then
+        echo -e "${cyan}IP fragmentation thresholds: low=$frag_low high=$frag_high${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Runtime kernel parameters that could be backdoors
+################################################################################
+check_runtime_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Runtime Kernel Backdoors${reset}"
+    echo ""
+    
+    # Check for unusual sysctl settings that could indicate compromise
+    
+    # Check if IP forwarding was enabled at runtime
+    local ipfwd=$(sysctl -n net.ipv4.ip_forward 2>/dev/null)
+    if [ "$ipfwd" = "1" ]; then
+        # Check if it's configured in sysctl.conf
+        local configured=$(grep -r "net.ipv4.ip_forward.*=.*1" /etc/sysctl.conf /etc/sysctl.d/ 2>/dev/null)
+        if [ -z "$configured" ]; then
+            echo -e "${yellow}⚠ IP forwarding enabled at runtime (not in config)${reset}"
+            log_kernel_finding "MEDIUM" "Runtime IP forward" "$ipfwd" "configured"
+        fi
+    fi
+    
+    # Check ASLR wasn't disabled at runtime
+    local aslr=$(sysctl -n kernel.randomize_va_space 2>/dev/null)
+    if [ "$aslr" = "0" ]; then
+        echo -e "${red}⚠ ASLR disabled at runtime!${reset}"
+        log_kernel_finding "CRITICAL" "ASLR disabled" "$aslr" "2"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    # Check exec-shield (older systems)
+    local execshield=$(sysctl -n kernel.exec-shield 2>/dev/null)
+    if [ "$execshield" = "0" ]; then
+        echo -e "${red}⚠ exec-shield disabled!${reset}"
+    fi
+    
+    echo -e "${green}✓ Runtime kernel backdoor check complete${reset}"
+    echo ""
+}
+
+################################################################################
 # Run all kernel security checks
 ################################################################################
 
 echo -e "${cyan}${bold}=== KERNEL SECURITY AUDIT ===${reset}"
 echo ""
 
+# Original checks
 check_kernel_security
 check_network_security
 check_ipv6_security
 check_sysctl_d_backdoors
 check_module_restrictions
+
+# Enhanced checks
+check_kernel_livepatch
+check_kernel_mitigations
+check_module_blacklist
+check_kernel_debug
+check_namespace_security
+check_network_filtering
+check_runtime_backdoors
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Kernel Security Findings: $KERNEL_FINDINGS${reset}"
