@@ -1313,6 +1313,351 @@ check_xattr_hidden_data
 check_locale_timezone_abuse
 
 ################################################################################
+# PHASE III: Linux Mint 21 Specific Persistence & Backdoor Detection
+# These catch Mint-specific setter tricks exploiting desktop/session layers
+################################################################################
+
+check_mint_specific_persistence() {
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${bold}${cyan}        Phase III: Mint-Specific Persistence Detection${reset}"
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo ""
+    
+    # Check if running on Linux Mint
+    if ! is_linux_mint 2>/dev/null && [ ! -f /etc/linuxmint/info ]; then
+        echo -e "${cyan}Not running on Linux Mint - skipping Mint-specific checks${reset}"
+        return
+    fi
+    
+    local mint_version=""
+    if [ -f /etc/linuxmint/info ]; then
+        mint_version=$(grep "^RELEASE=" /etc/linuxmint/info 2>/dev/null | cut -d= -f2)
+    fi
+    echo -e "${cyan}Detected: Linux Mint ${mint_version:-21}${reset}"
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Nemo File Manager Action Backdoors
+    # Why setters use it: Runs commands when user right-clicks files
+    # Why teams miss it: Nemo actions look like convenience features
+    ############################################################################
+    echo -e "${red}${bold}[CRITICAL] Checking Nemo File Manager Actions${reset}"
+    
+    # System-wide Nemo actions
+    if [ -d /usr/share/nemo/actions ]; then
+        for action in /usr/share/nemo/actions/*.nemo_action; do
+            [ ! -f "$action" ] && continue
+            
+            local exec=$(grep "^Exec=" "$action" 2>/dev/null | cut -d= -f2-)
+            local name=$(grep "^Name=" "$action" 2>/dev/null | cut -d= -f2-)
+            
+            # Check for shell spawning
+            if echo "$exec" | grep -qE "bash|sh |python|perl|ruby|nc |curl|wget|/tmp/|/var/tmp/"; then
+                echo -e "${yellow}⚠ System Nemo action with scripting: $name${reset}"
+                echo "    Exec: $exec"
+                
+                # Critical if network tools involved
+                if echo "$exec" | grep -qE "nc |netcat|curl|wget|/dev/tcp"; then
+                    echo -e "${red}    ⚠ NETWORK TOOLS IN ACTION - POSSIBLE EXFILTRATION${reset}"
+                    ((THREATS_FOUND++))
+                fi
+            fi
+        done
+    fi
+    
+    # User Nemo actions (high priority - easier to plant)
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local user_actions="$home/.local/share/nemo/actions"
+        
+        if [ -d "$user_actions" ]; then
+            echo -e "${cyan}Checking Nemo actions for $user...${reset}"
+            for action in "$user_actions"/*.nemo_action; do
+                [ ! -f "$action" ] && continue
+                
+                local exec=$(grep "^Exec=" "$action" 2>/dev/null | cut -d= -f2-)
+                local name=$(grep "^Name=" "$action" 2>/dev/null | cut -d= -f2-)
+                local mimetypes=$(grep "^Mimetypes=" "$action" 2>/dev/null | cut -d= -f2-)
+                
+                echo -e "${yellow}  • $name${reset}"
+                echo "      Exec: $exec"
+                [ -n "$mimetypes" ] && echo "      Mimetypes: $mimetypes"
+                
+                # Check for suspicious commands
+                if echo "$exec" | grep -qE "bash.*-c|python.*-c|eval|base64|/dev/tcp"; then
+                    echo -e "${red}      ⚠ SUSPICIOUS COMMAND${reset}"
+                    ((THREATS_FOUND++))
+                fi
+            done
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # PHASE III: NetworkManager Dispatcher Scripts
+    # Why setters use it: Runs as root when network connects
+    # Why teams miss it: Dispatcher looks like network config
+    ############################################################################
+    echo -e "${red}${bold}[CRITICAL] Checking NetworkManager Dispatcher Scripts${reset}"
+    
+    local nm_dispatcher="/etc/NetworkManager/dispatcher.d"
+    if [ -d "$nm_dispatcher" ]; then
+        for script in "$nm_dispatcher"/* "$nm_dispatcher"/pre-up.d/* "$nm_dispatcher"/pre-down.d/* "$nm_dispatcher"/no-wait.d/*; do
+            [ ! -f "$script" ] && continue
+            [ ! -x "$script" ] && continue
+            
+            local script_name=$(basename "$script")
+            
+            # Skip system scripts
+            case "$script_name" in
+                01-ifupdown|99-libnm*|nfs) continue ;;
+            esac
+            
+            echo -e "${cyan}Dispatcher script: $script_name${reset}"
+            
+            # Check for suspicious content
+            if grep -qE "curl|wget|nc |netcat|python.*-c|perl.*-e|base64|/dev/tcp" "$script" 2>/dev/null; then
+                echo -e "${red}  ⚠ Contains network/shell backdoor patterns!${reset}"
+                grep -nE "curl|wget|nc |netcat|python.*-c|perl.*-e|base64" "$script" 2>/dev/null | head -3 | sed 's/^/    /'
+                ((THREATS_FOUND++))
+            fi
+            
+            # Check for SSID-triggered backdoors (WiFi-specific)
+            if grep -qE "ESSID|CONNECTION_ID|SSID" "$script" 2>/dev/null; then
+                echo -e "${yellow}  ⚠ SSID/Connection-specific script${reset}"
+                grep -n "ESSID\|CONNECTION_ID\|SSID" "$script" 2>/dev/null | head -2 | sed 's/^/    /'
+            fi
+        done
+    fi
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Mint Update Mechanism Abuse
+    # Why setters use it: mintupdate runs regularly with user trust
+    # Why teams miss it: Update tools seem like system maintenance
+    ############################################################################
+    echo -e "${yellow}${bold}[HIGH] Checking Mint Update Mechanism${reset}"
+    
+    # Check mintupdate blacklist/preferences for hidden packages
+    if [ -d /etc/linuxmint/mintupdate* ]; then
+        for conf in /etc/linuxmint/mintupdate*; do
+            [ ! -f "$conf" ] && continue
+            echo -e "${cyan}mintupdate config: $(basename "$conf")${reset}"
+            
+            # Check for unusual packages in blacklist (hiding security updates)
+            if grep -qE "^[^#].*linux-.*|^[^#].*security.*|^[^#].*apparmor" "$conf" 2>/dev/null; then
+                echo -e "${yellow}  ⚠ Security packages in blacklist${reset}"
+                grep -E "linux-|security|apparmor" "$conf" 2>/dev/null | head -5 | sed 's/^/    /'
+            fi
+        done
+    fi
+    
+    # Check apt hooks that could intercept updates
+    if [ -d /etc/apt/apt.conf.d ]; then
+        for hook in /etc/apt/apt.conf.d/*; do
+            [ ! -f "$hook" ] && continue
+            
+            # Check for pre/post invoke hooks
+            if grep -qE "Pre-Invoke|Post-Invoke|DPkg::" "$hook" 2>/dev/null; then
+                local suspicious=$(grep -E "Pre-Invoke|Post-Invoke|DPkg::" "$hook" 2>/dev/null | grep -v "^//")
+                if echo "$suspicious" | grep -qE "curl|wget|bash|python|nc "; then
+                    echo -e "${red}⚠ Suspicious apt hook in $(basename "$hook"):${reset}"
+                    echo "$suspicious" | head -3 | sed 's/^/    /'
+                    ((THREATS_FOUND++))
+                fi
+            fi
+        done
+    fi
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Cinnamon Spices (Extensions/Applets/Desklets) Backdoors
+    # Why setters use it: Cinnamon spices have JavaScript execution
+    # Why teams miss it: Spices look like desktop customization
+    ############################################################################
+    echo -e "${yellow}${bold}[HIGH] Checking Cinnamon Spices${reset}"
+    
+    # System spices
+    for spice_type in extensions applets desklets; do
+        local spice_dir="/usr/share/cinnamon/$spice_type"
+        [ ! -d "$spice_dir" ] && continue
+        
+        for spice in "$spice_dir"/*; do
+            [ ! -d "$spice" ] && continue
+            local spice_name=$(basename "$spice")
+            
+            # Check main JS files
+            for js_file in "$spice"/*.js; do
+                [ ! -f "$js_file" ] && continue
+                
+                # Check for dangerous patterns
+                if grep -qE "GLib\.spawn_command_line|Gio\.Subprocess|eval\(|new Function\(" "$js_file" 2>/dev/null; then
+                    # Check if spawns network commands
+                    if grep -qE "curl|wget|nc |netcat|bash.*-c" "$js_file" 2>/dev/null; then
+                        echo -e "${red}⚠ Dangerous $spice_type: $spice_name${reset}"
+                        ((THREATS_FOUND++))
+                    fi
+                fi
+            done
+        done
+    done
+    
+    # User spices
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        
+        for spice_type in extensions applets desklets; do
+            local user_spice_dir="$home/.local/share/cinnamon/$spice_type"
+            [ ! -d "$user_spice_dir" ] && continue
+            
+            local count=$(find "$user_spice_dir" -maxdepth 1 -type d 2>/dev/null | wc -l)
+            if [ "$count" -gt 1 ]; then
+                echo -e "${cyan}$user has $((count-1)) user $spice_type${reset}"
+                
+                for spice in "$user_spice_dir"/*; do
+                    [ ! -d "$spice" ] && continue
+                    local spice_name=$(basename "$spice")
+                    
+                    # Check for suspicious JS
+                    if [ -f "$spice/extension.js" ] || [ -f "$spice/applet.js" ] || [ -f "$spice/desklet.js" ]; then
+                        local js_file=$(ls "$spice"/*.js 2>/dev/null | head -1)
+                        if grep -qE "spawn|exec|eval\(" "$js_file" 2>/dev/null; then
+                            echo -e "${yellow}  ⚠ $spice_name has spawn/exec calls${reset}"
+                        fi
+                    fi
+                done
+            fi
+        done
+    done
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Mint System Report/Crash Handler Abuse
+    # Why setters use it: Crash handlers run with elevated privileges
+    # Why teams miss it: Error reporting seems like diagnostics
+    ############################################################################
+    echo -e "${cyan}${bold}[MEDIUM] Checking Mint System Reports/Crash Handlers${reset}"
+    
+    # Check mintreport configuration
+    if [ -f /etc/linuxmint/mintreport.conf ]; then
+        echo -e "${cyan}mintreport configuration found${reset}"
+        # Check for remote upload servers
+        if grep -qE "upload|remote|http|ftp" /etc/linuxmint/mintreport.conf 2>/dev/null; then
+            echo -e "${yellow}⚠ mintreport has remote configuration${reset}"
+            grep -E "upload|remote|http|ftp" /etc/linuxmint/mintreport.conf 2>/dev/null | sed 's/^/    /'
+        fi
+    fi
+    
+    # Check apport (crash handler) hooks
+    if [ -d /usr/share/apport/package-hooks ]; then
+        for hook in /usr/share/apport/package-hooks/*.py; do
+            [ ! -f "$hook" ] && continue
+            
+            # Check for command execution
+            if grep -qE "subprocess|os\.system|popen|exec\(" "$hook" 2>/dev/null; then
+                if grep -qE "curl|wget|nc |netcat|base64" "$hook" 2>/dev/null; then
+                    echo -e "${red}⚠ Suspicious apport hook: $(basename "$hook")${reset}"
+                    ((THREATS_FOUND++))
+                fi
+            fi
+        done
+    fi
+    
+    # Check for custom crash database (could exfiltrate data)
+    if [ -f /etc/apport/crashdb.conf ]; then
+        local custom_db=$(grep -v "^#" /etc/apport/crashdb.conf 2>/dev/null | grep -E "http|ftp|scp")
+        if [ -n "$custom_db" ]; then
+            echo -e "${yellow}⚠ Custom crash database URL:${reset}"
+            echo "$custom_db" | sed 's/^/    /'
+        fi
+    fi
+    echo ""
+    
+    ############################################################################
+    # PHASE III: xed (Mint Text Editor) Plugin Backdoors
+    # Why setters use it: Text editor plugins run when editing files
+    # Why teams miss it: Editor plugins seem like productivity tools
+    ############################################################################
+    echo -e "${cyan}${bold}[MEDIUM] Checking xed Plugin Backdoors${reset}"
+    
+    # System xed plugins
+    local xed_plugins="/usr/lib/x86_64-linux-gnu/xed/plugins"
+    if [ -d "$xed_plugins" ]; then
+        for plugin in "$xed_plugins"/*.py; do
+            [ ! -f "$plugin" ] && continue
+            
+            # Check for network/shell operations
+            if grep -qE "subprocess|socket|urllib|requests|os\.system" "$plugin" 2>/dev/null; then
+                if grep -qE "connect|bind|listen|popen|exec\(" "$plugin" 2>/dev/null; then
+                    echo -e "${yellow}⚠ xed plugin with network/exec: $(basename "$plugin")${reset}"
+                fi
+            fi
+        done
+    fi
+    
+    # User xed plugins
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local user_plugins="$home/.local/share/xed/plugins"
+        
+        if [ -d "$user_plugins" ]; then
+            echo -e "${cyan}$user has xed plugins:${reset}"
+            for plugin in "$user_plugins"/*.py "$user_plugins"/*/*.py; do
+                [ ! -f "$plugin" ] && continue
+                echo "    • $(basename "$plugin")"
+                
+                # Quick backdoor check
+                if grep -qE "subprocess|socket|os\.system" "$plugin" 2>/dev/null; then
+                    echo -e "${yellow}      Contains subprocess/socket calls${reset}"
+                fi
+            done
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Mint Polkit Rules
+    # Why setters use it: Polkit controls authentication prompts
+    # Why teams miss it: Polkit rules are complex JavaScript
+    ############################################################################
+    echo -e "${cyan}${bold}[MEDIUM] Checking Mint Polkit Rules${reset}"
+    
+    # Check for Mint-specific polkit overrides
+    if [ -d /etc/polkit-1/localauthority ]; then
+        for pk_file in /etc/polkit-1/localauthority/*/*.pkla; do
+            [ ! -f "$pk_file" ] && continue
+            
+            # Check if any action is set to "yes" (no auth required)
+            if grep -qE "ResultAny=yes|ResultInactive=yes|ResultActive=yes" "$pk_file" 2>/dev/null; then
+                local action=$(grep "^Action=" "$pk_file" 2>/dev/null | head -1)
+                echo -e "${yellow}⚠ Polkit override allows no-auth: $(basename "$pk_file")${reset}"
+                echo "    $action"
+            fi
+        done
+    fi
+    
+    # Check JavaScript polkit rules
+    if [ -d /etc/polkit-1/rules.d ]; then
+        for rules_file in /etc/polkit-1/rules.d/*.rules; do
+            [ ! -f "$rules_file" ] && continue
+            
+            # Check for broad "allow" rules
+            if grep -qE 'return.*polkit\.Result\.YES' "$rules_file" 2>/dev/null; then
+                echo -e "${yellow}⚠ Polkit rule with blanket allow: $(basename "$rules_file")${reset}"
+                grep -B2 'return.*polkit\.Result\.YES' "$rules_file" 2>/dev/null | head -5 | sed 's/^/    /'
+            fi
+        done
+    fi
+    echo ""
+}
+
+# Run Phase III Mint-specific checks
+check_mint_specific_persistence
+
+################################################################################
 # RKHunter Scan
 ################################################################################
 

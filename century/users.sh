@@ -732,6 +732,211 @@ check_shell_shadow_mismatch
 check_systemd_user_services
 check_xdg_autostart
 
+################################################################################
+# PHASE III: Linux Mint 21 Specific User Persistence Detection
+# Detects Mint-specific user session and desktop backdoors
+################################################################################
+
+check_mint_user_persistence() {
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${bold}${cyan}        Phase III: Mint User Persistence Detection${reset}"
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo ""
+    
+    # Check if running on Linux Mint
+    if [ ! -f /etc/linuxmint/info ] && ! grep -qi "mint" /etc/os-release 2>/dev/null; then
+        echo -e "${cyan}Not running on Linux Mint - skipping Mint user checks${reset}"
+        return
+    fi
+    
+    echo -e "${cyan}Detected: Linux Mint - Running Mint-specific user persistence checks${reset}"
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Cinnamon User Session Files
+    # Why setters use it: Session scripts run at every login
+    # Why teams miss it: Session configs look like desktop preferences
+    ############################################################################
+    echo -e "${yellow}${bold}[HIGH] Checking Cinnamon User Session Files${reset}"
+    
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        
+        # Check .cinnamon directory
+        local cinnamon_dir="$home/.cinnamon"
+        if [ -d "$cinnamon_dir" ]; then
+            # Check for startup scripts
+            if [ -d "$cinnamon_dir/scripts" ]; then
+                echo -e "${cyan}$user has Cinnamon scripts:${reset}"
+                for script in "$cinnamon_dir/scripts"/*; do
+                    [ ! -f "$script" ] && continue
+                    echo "  • $(basename "$script")"
+                    
+                    if grep -qE "nc |netcat|curl|wget|python.*-c|bash.*-i" "$script" 2>/dev/null; then
+                        echo -e "${red}    ⚠ SUSPICIOUS CONTENT${reset}"
+                        ((FINDINGS_HIGH++))
+                    fi
+                done
+            fi
+            
+            # Check for session data modifications
+            if [ -f "$cinnamon_dir/configs/menu.json" ]; then
+                # Could contain malicious app entries
+                if grep -qE "bash.*-c|python.*-c|nc |curl " "$cinnamon_dir/configs/menu.json" 2>/dev/null; then
+                    echo -e "${yellow}⚠ $user has suspicious Cinnamon menu entries${reset}"
+                fi
+            fi
+        fi
+        
+        # Check .local/share/cinnamon
+        local cinnamon_share="$home/.local/share/cinnamon"
+        if [ -d "$cinnamon_share" ]; then
+            # Check favorites/quicklauncher for suspicious apps
+            if [ -f "$cinnamon_share/favorites.json" ]; then
+                if grep -qE "/tmp/|/var/tmp/|/dev/shm/|\.sh|bash|python" "$cinnamon_share/favorites.json" 2>/dev/null; then
+                    echo -e "${yellow}⚠ $user has suspicious Cinnamon favorites${reset}"
+                fi
+            fi
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Nemo (File Manager) Bookmarks/Scripts
+    # Why setters use it: Bookmarks can point to scripts
+    # Why teams miss it: Bookmarks seem like user preferences
+    ############################################################################
+    echo -e "${yellow}${bold}[HIGH] Checking Nemo User Configuration${reset}"
+    
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        
+        # Check Nemo scripts directory (runs when right-clicking)
+        local nemo_scripts="$home/.local/share/nemo/scripts"
+        if [ -d "$nemo_scripts" ]; then
+            echo -e "${cyan}$user has Nemo scripts:${reset}"
+            for script in "$nemo_scripts"/*; do
+                [ ! -f "$script" ] && continue
+                echo "  • $(basename "$script")"
+                
+                # Check for suspicious content
+                if grep -qE "nc |netcat|curl|wget|python.*-c|/dev/tcp|base64" "$script" 2>/dev/null; then
+                    echo -e "${red}    ⚠ SUSPICIOUS SCRIPT${reset}"
+                    ((FINDINGS_HIGH++))
+                fi
+            done
+        fi
+        
+        # Check GTK bookmarks for suspicious locations
+        local gtk_bookmarks="$home/.config/gtk-3.0/bookmarks"
+        if [ -f "$gtk_bookmarks" ]; then
+            # Check for bookmarks to sensitive/temp locations
+            if grep -qE "file:///tmp/|file:///var/tmp/|file:///dev/shm/|file:///root/" "$gtk_bookmarks" 2>/dev/null; then
+                echo -e "${yellow}⚠ $user has bookmarks to sensitive locations${reset}"
+                grep -E "file:///tmp/|file:///var/tmp/|file:///root/" "$gtk_bookmarks" 2>/dev/null | sed 's/^/    /'
+            fi
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Mint User Desktop Files Tampering
+    # Why setters use it: Desktop files control app launching
+    # Why teams miss it: Desktop files look like shortcuts
+    ############################################################################
+    echo -e "${cyan}${bold}[MEDIUM] Checking User Desktop Files${reset}"
+    
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local desktop="$home/Desktop"
+        
+        if [ -d "$desktop" ]; then
+            for desktop_file in "$desktop"/*.desktop; do
+                [ ! -f "$desktop_file" ] && continue
+                
+                local exec=$(grep "^Exec=" "$desktop_file" 2>/dev/null | cut -d= -f2-)
+                local name=$(grep "^Name=" "$desktop_file" 2>/dev/null | cut -d= -f2-)
+                
+                # Check for script execution
+                if echo "$exec" | grep -qE "bash.*-c|python.*-c|sh .*-c|perl.*-e"; then
+                    echo -e "${yellow}⚠ $user desktop file runs script: $name${reset}"
+                    echo "    $exec"
+                fi
+                
+                # Check for terminal=true with hidden execution
+                if grep -q "^Terminal=false" "$desktop_file" && echo "$exec" | grep -qE "nc |curl|wget"; then
+                    echo -e "${red}⚠ Hidden network command in: $name${reset}"
+                    ((FINDINGS_HIGH++))
+                fi
+            done
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Mint User dconf/gsettings Backdoors
+    # Why setters use it: dconf stores desktop settings, can run commands
+    # Why teams miss it: dconf is binary database, hard to inspect
+    ############################################################################
+    echo -e "${cyan}${bold}[MEDIUM] Checking User dconf Settings${reset}"
+    
+    if command -v dconf &>/dev/null; then
+        for home in /home/*; do
+            [ ! -d "$home" ] && continue
+            local user=$(basename "$home")
+            
+            # Check for custom keybindings that run commands
+            local keybindings=$(sudo -u "$user" dconf dump /org/cinnamon/desktop/keybindings/ 2>/dev/null | grep -E "command=|binding=")
+            if [ -n "$keybindings" ]; then
+                # Check for suspicious commands in keybindings
+                if echo "$keybindings" | grep -qE "bash|python|nc |curl|wget|/tmp/"; then
+                    echo -e "${yellow}⚠ $user has suspicious keybindings${reset}"
+                    echo "$keybindings" | grep -E "bash|python|nc |curl|wget|/tmp/" | head -3 | sed 's/^/    /'
+                fi
+            fi
+            
+            # Check for startup applications in dconf
+            local startup=$(sudo -u "$user" dconf dump /org/cinnamon/desktop/session/autostart/ 2>/dev/null)
+            if [ -n "$startup" ]; then
+                echo -e "${cyan}$user dconf autostart entries found${reset}"
+            fi
+        done
+    fi
+    echo ""
+    
+    ############################################################################
+    # PHASE III: mintinstall User Configuration
+    # Why setters use it: Can add malicious package sources
+    # Why teams miss it: Package manager settings seem legitimate
+    ############################################################################
+    echo -e "${cyan}${bold}[MEDIUM] Checking Mint Software Manager User Settings${reset}"
+    
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        
+        # Check mintinstall user config
+        local mintinstall_conf="$home/.config/mintinstall"
+        if [ -d "$mintinstall_conf" ]; then
+            # Check for custom repositories
+            if [ -f "$mintinstall_conf/sources.list" ]; then
+                local custom_repos=$(grep -v "^#" "$mintinstall_conf/sources.list" 2>/dev/null | grep -v "linuxmint\|ubuntu\|canonical")
+                if [ -n "$custom_repos" ]; then
+                    echo -e "${yellow}⚠ $user has custom mintinstall repos:${reset}"
+                    echo "$custom_repos" | sed 's/^/    /'
+                fi
+            fi
+        fi
+    done
+    echo ""
+}
+
+# Run Phase III Mint user checks
+check_mint_user_persistence
+
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        User List Management${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"

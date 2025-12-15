@@ -852,6 +852,221 @@ check_binfmt_persistence
 check_dbus_policy_abuse
 check_path_unit_triggers
 
+################################################################################
+# PHASE III: Linux Mint 21 Specific Service Detection
+# These catch Mint-specific setter tricks in desktop/system services
+################################################################################
+
+check_mint_service_persistence() {
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${bold}${cyan}        Phase III: Mint-Specific Service Detection${reset}"
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo ""
+    
+    # Check if running on Linux Mint
+    if ! is_linux_mint 2>/dev/null && [ ! -f /etc/linuxmint/info ]; then
+        echo -e "${cyan}Not running on Linux Mint - skipping Mint-specific service checks${reset}"
+        return
+    fi
+    
+    echo -e "${cyan}Detected: Linux Mint - Running Mint-specific service checks${reset}"
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Cinnamon Screensaver Service Abuse
+    # Why setters use it: Runs with user session, can execute on lock/unlock
+    # Why teams miss it: Screensaver seems like display configuration
+    ############################################################################
+    echo -e "${yellow}${bold}[HIGH] Checking Cinnamon Screensaver Service${reset}"
+    
+    # Check cinnamon-screensaver dbus service
+    if [ -f /usr/share/dbus-1/services/org.cinnamon.ScreenSaver.service ]; then
+        local exec=$(grep "^Exec=" /usr/share/dbus-1/services/org.cinnamon.ScreenSaver.service 2>/dev/null)
+        echo -e "${cyan}Screensaver service: $exec${reset}"
+        
+        # Check if pointing to non-standard binary
+        local binary=$(echo "$exec" | cut -d= -f2 | awk '{print $1}')
+        if [ -n "$binary" ] && [ ! -f "$binary" ]; then
+            echo -e "${red}⚠ Screensaver binary missing: $binary${reset}"
+            ((SERVICE_FINDINGS++))
+        fi
+    fi
+    
+    # Check for screensaver unlock scripts
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        
+        # Check dconf for custom screensaver commands
+        local dconf_db="$home/.config/dconf/user"
+        if [ -f "$dconf_db" ]; then
+            # Check for lock/unlock commands (requires dconf dump)
+            if command -v dconf &>/dev/null; then
+                local lock_cmd=$(sudo -u "$user" dconf read /org/cinnamon/desktop/screensaver/lock-command 2>/dev/null)
+                if [ -n "$lock_cmd" ] && [ "$lock_cmd" != "''" ]; then
+                    echo -e "${yellow}⚠ $user has custom lock command: $lock_cmd${reset}"
+                fi
+            fi
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Mint System Services
+    # Why setters use it: Mint-specific services run with system privileges
+    # Why teams miss it: Services named "mint*" seem legitimate
+    ############################################################################
+    echo -e "${yellow}${bold}[HIGH] Checking Mint System Services${reset}"
+    
+    # List all mint-related services
+    local mint_services=$(systemctl list-unit-files --type=service 2>/dev/null | grep -i mint | awk '{print $1}')
+    
+    if [ -n "$mint_services" ]; then
+        echo -e "${cyan}Mint-related services:${reset}"
+        for svc in $mint_services; do
+            local status=$(systemctl is-active "$svc" 2>/dev/null)
+            local enabled=$(systemctl is-enabled "$svc" 2>/dev/null)
+            
+            echo -e "  • $svc ($status, $enabled)"
+            
+            # Check service file for suspicious content
+            local svc_file=$(systemctl show "$svc" -p FragmentPath 2>/dev/null | cut -d= -f2)
+            if [ -f "$svc_file" ]; then
+                local execstart=$(grep "^ExecStart" "$svc_file" 2>/dev/null)
+                if echo "$execstart" | grep -qE "bash.*-c|python.*-c|curl|wget|nc "; then
+                    echo -e "${yellow}    ⚠ Suspicious ExecStart${reset}"
+                fi
+            fi
+        done
+    fi
+    echo ""
+    
+    ############################################################################
+    # PHASE III: lightdm Service Drop-ins
+    # Why setters use it: Can modify display manager behavior
+    # Why teams miss it: Drop-ins override configs without changing originals
+    ############################################################################
+    echo -e "${yellow}${bold}[HIGH] Checking LightDM Service Configuration${reset}"
+    
+    # Check for lightdm service drop-ins
+    if [ -d /etc/systemd/system/lightdm.service.d ]; then
+        echo -e "${cyan}LightDM service drop-ins found:${reset}"
+        for dropin in /etc/systemd/system/lightdm.service.d/*.conf; do
+            [ ! -f "$dropin" ] && continue
+            echo "  • $(basename "$dropin")"
+            
+            # Check for suspicious modifications
+            local content=$(cat "$dropin")
+            if echo "$content" | grep -qE "ExecStartPre|ExecStartPost|ExecStart="; then
+                echo "$content" | grep -E "ExecStartPre|ExecStartPost|ExecStart=" | sed 's/^/      /'
+                
+                if echo "$content" | grep -qE "curl|wget|nc |bash|python"; then
+                    echo -e "${red}      ⚠ SUSPICIOUS CONTENT${reset}"
+                    ((SERVICE_FINDINGS++))
+                fi
+            fi
+        done
+    fi
+    
+    # Check accounts-daemon (used by lightdm)
+    if [ -d /etc/systemd/system/accounts-daemon.service.d ]; then
+        echo -e "${cyan}accounts-daemon drop-ins found:${reset}"
+        ls /etc/systemd/system/accounts-daemon.service.d/*.conf 2>/dev/null | while read -r f; do
+            echo "  • $(basename "$f")"
+        done
+    fi
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Cinnamon Settings Daemon Backdoors
+    # Why setters use it: Settings daemon runs with user session
+    # Why teams miss it: Settings services seem like desktop configuration
+    ############################################################################
+    echo -e "${cyan}${bold}[MEDIUM] Checking Cinnamon Settings Daemon${reset}"
+    
+    # Check for csd (cinnamon-settings-daemon) plugins
+    local csd_plugins="/usr/lib/cinnamon-settings-daemon"
+    if [ -d "$csd_plugins" ]; then
+        # Check for non-package plugins
+        for plugin in "$csd_plugins"/*.so "$csd_plugins"/*/*.so; do
+            [ ! -f "$plugin" ] && continue
+            
+            # Check if from package
+            if ! dpkg -S "$plugin" &>/dev/null 2>&1; then
+                echo -e "${yellow}⚠ Non-package CSD plugin: $(basename "$plugin")${reset}"
+                ((SERVICE_FINDINGS++))
+            fi
+        done
+    fi
+    
+    # Check csd autostart files
+    for csd_desktop in /etc/xdg/autostart/cinnamon-settings-daemon*.desktop; do
+        [ ! -f "$csd_desktop" ] && continue
+        
+        local exec=$(grep "^Exec=" "$csd_desktop" 2>/dev/null | cut -d= -f2-)
+        if echo "$exec" | grep -qE "wrapper|\.sh|bash|python"; then
+            echo -e "${yellow}⚠ Modified CSD autostart: $(basename "$csd_desktop")${reset}"
+            echo "    $exec"
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # PHASE III: mintupdate Scheduled Tasks
+    # Why setters use it: Update scheduler runs as root on timer
+    # Why teams miss it: Update timers seem like system maintenance
+    ############################################################################
+    echo -e "${cyan}${bold}[MEDIUM] Checking Mint Update Timers${reset}"
+    
+    # Check for mintupdate timer
+    if systemctl list-timers 2>/dev/null | grep -qi mint; then
+        echo -e "${cyan}Mint-related timers:${reset}"
+        systemctl list-timers 2>/dev/null | grep -i mint
+    fi
+    
+    # Check anacron jobs for Mint
+    if [ -d /etc/cron.daily ]; then
+        for job in /etc/cron.daily/*mint* /etc/cron.weekly/*mint*; do
+            [ ! -f "$job" ] && continue
+            echo -e "${cyan}Mint cron job: $(basename "$job")${reset}"
+            
+            # Check for suspicious content
+            if grep -qE "curl|wget|nc |python.*-c|bash.*-c" "$job" 2>/dev/null; then
+                echo -e "${yellow}  ⚠ Contains network/script patterns${reset}"
+            fi
+        done
+    fi
+    echo ""
+    
+    ############################################################################
+    # PHASE III: Bluetooth/Network Manager Integration
+    # Why setters use it: Mint uses specific NM/BT integration services
+    # Why teams miss it: Hardware services seem like driver support
+    ############################################################################
+    echo -e "${cyan}${bold}[MEDIUM] Checking Network/Bluetooth Services${reset}"
+    
+    # Check NetworkManager dispatcher.d on Mint
+    if [ -d /etc/NetworkManager/dispatcher.d ]; then
+        local mint_nm=$(find /etc/NetworkManager/dispatcher.d -name "*mint*" -o -name "*cinnamon*" 2>/dev/null)
+        if [ -n "$mint_nm" ]; then
+            echo -e "${cyan}Mint-specific NM dispatchers:${reset}"
+            echo "$mint_nm" | while read -r f; do
+                echo "  • $(basename "$f")"
+            done
+        fi
+    fi
+    
+    # Check Bluetooth for Mint-specific overrides
+    if [ -d /etc/systemd/system/bluetooth.service.d ]; then
+        echo -e "${cyan}Bluetooth service drop-ins found${reset}"
+    fi
+    
+    echo ""
+}
+
+# Run Phase III Mint-specific service checks
+check_mint_service_persistence
+
 echo -e "${cyan}${bold}=== SERVICE HARDENING ===${reset}"
 echo ""
 

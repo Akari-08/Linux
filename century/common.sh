@@ -723,3 +723,324 @@ check_boot_params() {
     fi
     return 1
 }
+
+################################################################################
+# PHASE III: Linux Mint 21 Specific Detection Helpers
+# These catch Mint-specific setter tricks exploiting desktop/session layers
+################################################################################
+
+# Detect if running on Linux Mint
+is_linux_mint() {
+    [ -f /etc/linuxmint/info ] || grep -qi "mint" /etc/os-release 2>/dev/null
+}
+
+# Get Mint version info
+get_mint_version() {
+    if [ -f /etc/linuxmint/info ]; then
+        grep "^RELEASE=" /etc/linuxmint/info 2>/dev/null | cut -d= -f2
+    else
+        grep "VERSION_ID" /etc/os-release 2>/dev/null | cut -d'"' -f2
+    fi
+}
+
+# Check Cinnamon desktop configuration for backdoors
+check_cinnamon_backdoors() {
+    local config_dir="$1"
+    [ ! -d "$config_dir" ] && return 1
+    
+    local findings=""
+    
+    # Check dconf database for malicious autostart
+    if [ -d "$config_dir/dconf" ]; then
+        local autostart=$(find "$config_dir/dconf" -type f -exec grep -l "autostart\|startup" {} \; 2>/dev/null)
+        if [ -n "$autostart" ]; then
+            findings="$findings\nAutostart in dconf: $autostart"
+        fi
+    fi
+    
+    # Check Cinnamon extensions for suspicious code
+    local extensions_dir="$config_dir/cinnamon/extensions"
+    if [ -d "$extensions_dir" ]; then
+        for ext in "$extensions_dir"/*; do
+            [ ! -d "$ext" ] && continue
+            # Check extension.js for suspicious patterns
+            if [ -f "$ext/extension.js" ]; then
+                if grep -qE "eval\(|child_process|spawn|exec\(|XMLHttpRequest|fetch\(" "$ext/extension.js" 2>/dev/null; then
+                    findings="$findings\nSuspicious Cinnamon extension: $(basename "$ext")"
+                fi
+            fi
+        done
+    fi
+    
+    if [ -n "$findings" ]; then
+        echo -e "$findings"
+        return 0
+    fi
+    return 1
+}
+
+# Check LightDM for Mint-specific backdoors
+check_lightdm_mint_backdoors() {
+    local lightdm_conf="/etc/lightdm/lightdm.conf"
+    local slick_conf="/etc/lightdm/slick-greeter.conf"
+    local findings=""
+    
+    # Check lightdm.conf for suspicious settings
+    if [ -f "$lightdm_conf" ]; then
+        # Check for autologin abuse
+        local autologin=$(grep -E "^autologin-user=" "$lightdm_conf" 2>/dev/null | grep -v "^#")
+        if [ -n "$autologin" ]; then
+            findings="$findings\nAutologin configured: $autologin"
+        fi
+        
+        # Check for session wrapper scripts
+        local session_wrapper=$(grep -E "^session-wrapper=|^greeter-wrapper=" "$lightdm_conf" 2>/dev/null | grep -v "^#")
+        if [ -n "$session_wrapper" ]; then
+            findings="$findings\nSession wrapper: $session_wrapper"
+        fi
+        
+        # Check for display setup script
+        local display_setup=$(grep -E "^display-setup-script=" "$lightdm_conf" 2>/dev/null | grep -v "^#")
+        if [ -n "$display_setup" ]; then
+            findings="$findings\nDisplay setup script: $display_setup"
+        fi
+    fi
+    
+    # Check slick-greeter for backdoors
+    if [ -f "$slick_conf" ]; then
+        local background_script=$(grep -E "background=.*\.sh|background=.*\.py" "$slick_conf" 2>/dev/null)
+        if [ -n "$background_script" ]; then
+            findings="$findings\nSlick-greeter background script: $background_script"
+        fi
+    fi
+    
+    # Check lightdm.conf.d directory
+    if [ -d /etc/lightdm/lightdm.conf.d ]; then
+        for conf in /etc/lightdm/lightdm.conf.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            if grep -qE "session-wrapper|display-setup-script|greeter-setup-script" "$conf" 2>/dev/null; then
+                findings="$findings\nLightDM override with scripts: $(basename "$conf")"
+            fi
+        done
+    fi
+    
+    if [ -n "$findings" ]; then
+        echo -e "$findings"
+        return 0
+    fi
+    return 1
+}
+
+# Check Mint system tools for abuse (mintupdate, mintsources, etc.)
+check_mint_tools_abuse() {
+    local findings=""
+    
+    # Check mintupdate automation configuration
+    if [ -f /etc/mintupdate.conf ] || [ -d /etc/mintupdate ]; then
+        # mintupdate can be configured to run scripts
+        local scripts=$(grep -rE "^script=|^pre_.*=|^post_.*=" /etc/mintupdate* 2>/dev/null | grep -v "^#")
+        if [ -n "$scripts" ]; then
+            findings="$findings\nmintupdate hooks: $scripts"
+        fi
+    fi
+    
+    # Check apt hooks that Mint uses
+    if [ -d /etc/apt/apt.conf.d ]; then
+        for hook in /etc/apt/apt.conf.d/*mintupdate* /etc/apt/apt.conf.d/*mint*; do
+            [ ! -f "$hook" ] && continue
+            if grep -qE "Pre-Invoke|Post-Invoke|DPkg::Post-Invoke" "$hook" 2>/dev/null; then
+                local cmd=$(grep -oP '(Pre-Invoke|Post-Invoke|DPkg::Post-Invoke)[^;]*' "$hook" 2>/dev/null)
+                if echo "$cmd" | grep -qE "curl|wget|nc |bash|python|perl"; then
+                    findings="$findings\nSuspicious Mint apt hook: $(basename "$hook")"
+                fi
+            fi
+        done
+    fi
+    
+    # Check Mint welcome/first-boot scripts
+    if [ -d /usr/share/linuxmint/mintwelcome ]; then
+        for script in /usr/share/linuxmint/mintwelcome/*.py /usr/share/linuxmint/mintwelcome/*.sh; do
+            [ ! -f "$script" ] && continue
+            if grep -qE "subprocess|os\.system|exec\(|eval\(" "$script" 2>/dev/null; then
+                if grep -qE "curl|wget|nc |netcat|/dev/tcp" "$script" 2>/dev/null; then
+                    findings="$findings\nSuspicious mintwelcome script: $(basename "$script")"
+                fi
+            fi
+        done
+    fi
+    
+    if [ -n "$findings" ]; then
+        echo -e "$findings"
+        return 0
+    fi
+    return 1
+}
+
+# Check Nemo file manager actions for backdoors
+check_nemo_actions_backdoors() {
+    local findings=""
+    
+    # System-wide Nemo actions
+    if [ -d /usr/share/nemo/actions ]; then
+        for action in /usr/share/nemo/actions/*.nemo_action; do
+            [ ! -f "$action" ] && continue
+            local exec=$(grep "^Exec=" "$action" 2>/dev/null | cut -d= -f2-)
+            if echo "$exec" | grep -qE "bash|python|perl|nc |curl|wget|/tmp/|/var/tmp/"; then
+                findings="$findings\nSuspicious system Nemo action: $(basename "$action") -> $exec"
+            fi
+        done
+    fi
+    
+    # User Nemo actions
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user_actions="$home/.local/share/nemo/actions"
+        if [ -d "$user_actions" ]; then
+            for action in "$user_actions"/*.nemo_action; do
+                [ ! -f "$action" ] && continue
+                local exec=$(grep "^Exec=" "$action" 2>/dev/null | cut -d= -f2-)
+                if [ -n "$exec" ]; then
+                    findings="$findings\nUser Nemo action in $(basename "$home"): $(basename "$action") -> $exec"
+                fi
+            done
+        fi
+    done
+    
+    if [ -n "$findings" ]; then
+        echo -e "$findings"
+        return 0
+    fi
+    return 1
+}
+
+# Check NetworkManager dispatcher scripts (Mint uses NM by default)
+check_nm_dispatcher_backdoors() {
+    local dispatcher_dir="/etc/NetworkManager/dispatcher.d"
+    local findings=""
+    
+    if [ -d "$dispatcher_dir" ]; then
+        for script in "$dispatcher_dir"/* "$dispatcher_dir"/pre-up.d/* "$dispatcher_dir"/pre-down.d/*; do
+            [ ! -f "$script" ] && continue
+            [ ! -x "$script" ] && continue
+            
+            # Check for suspicious content
+            if grep -qE "curl|wget|nc |netcat|python.*-c|perl.*-e|base64|/dev/tcp" "$script" 2>/dev/null; then
+                findings="$findings\nSuspicious NM dispatcher: $(basename "$script")"
+            fi
+            
+            # Check for scripts that run on specific interfaces (could target specific networks)
+            if grep -qE "if.*\[.*IFACE.*=.*wlan|if.*\[.*IFACE.*=.*eth" "$script" 2>/dev/null; then
+                if grep -qE "curl|wget|nc " "$script" 2>/dev/null; then
+                    findings="$findings\nInterface-specific backdoor: $(basename "$script")"
+                fi
+            fi
+        done
+    fi
+    
+    if [ -n "$findings" ]; then
+        echo -e "$findings"
+        return 0
+    fi
+    return 1
+}
+
+# Check Mint-specific XDG paths and desktop files
+check_mint_xdg_backdoors() {
+    local findings=""
+    
+    # Check Mint-specific application directories
+    local mint_apps="/usr/share/applications/mint-*.desktop /usr/share/applications/mintinstall.desktop"
+    
+    for desktop in $mint_apps; do
+        [ ! -f "$desktop" ] && continue
+        # Check if Exec line has been tampered
+        local exec=$(grep "^Exec=" "$desktop" 2>/dev/null | head -1 | cut -d= -f2-)
+        if echo "$exec" | grep -qE "bash.*-c|python.*-c|perl.*-e|nc |curl |wget "; then
+            findings="$findings\nTampered Mint desktop file: $(basename "$desktop") -> $exec"
+        fi
+    done
+    
+    # Check for fake Mint applications in user dirs
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user_apps="$home/.local/share/applications"
+        if [ -d "$user_apps" ]; then
+            for desktop in "$user_apps"/mint*.desktop "$user_apps"/Mint*.desktop; do
+                [ ! -f "$desktop" ] && continue
+                findings="$findings\nUser-created Mint app in $(basename "$home"): $(basename "$desktop")"
+            done
+        fi
+    done
+    
+    if [ -n "$findings" ]; then
+        echo -e "$findings"
+        return 0
+    fi
+    return 1
+}
+
+# Check xed (Mint's text editor) plugins for backdoors
+check_xed_plugins_backdoors() {
+    local findings=""
+    
+    # System xed plugins
+    if [ -d /usr/lib/x86_64-linux-gnu/xed/plugins ]; then
+        for plugin in /usr/lib/x86_64-linux-gnu/xed/plugins/*.py; do
+            [ ! -f "$plugin" ] && continue
+            if grep -qE "subprocess|os\.system|exec\(|eval\(|import socket" "$plugin" 2>/dev/null; then
+                if grep -qE "connect|bind|listen|urllib|requests" "$plugin" 2>/dev/null; then
+                    findings="$findings\nSuspicious xed plugin: $(basename "$plugin")"
+                fi
+            fi
+        done
+    fi
+    
+    # User xed plugins
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user_plugins="$home/.local/share/xed/plugins"
+        if [ -d "$user_plugins" ]; then
+            for plugin in "$user_plugins"/*.py; do
+                [ ! -f "$plugin" ] && continue
+                if grep -qE "subprocess|os\.system|exec\(|eval\(" "$plugin" 2>/dev/null; then
+                    findings="$findings\nUser xed plugin in $(basename "$home"): $(basename "$plugin")"
+                fi
+            done
+        fi
+    done
+    
+    if [ -n "$findings" ]; then
+        echo -e "$findings"
+        return 0
+    fi
+    return 1
+}
+
+# Check Mint system reports for data exfiltration abuse
+check_mintreport_abuse() {
+    local findings=""
+    
+    # Check mintreport configuration
+    if [ -f /etc/linuxmint/mintreport.conf ]; then
+        if grep -qE "upload_server|remote_url|http|ftp" /etc/linuxmint/mintreport.conf 2>/dev/null; then
+            local remote=$(grep -E "upload_server|remote_url|http|ftp" /etc/linuxmint/mintreport.conf 2>/dev/null)
+            findings="$findings\nmintreport remote config: $remote"
+        fi
+    fi
+    
+    # Check for custom crash handlers
+    if [ -d /etc/apport/crashdb.conf.d ]; then
+        for conf in /etc/apport/crashdb.conf.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            if grep -qE "http|ftp|scp|rsync" "$conf" 2>/dev/null; then
+                findings="$findings\nCustom crash database: $(basename "$conf")"
+            fi
+        done
+    fi
+    
+    if [ -n "$findings" ]; then
+        echo -e "$findings"
+        return 0
+    fi
+    return 1
+}
