@@ -1,14 +1,218 @@
 #!/bin/bash
+################################################################################
+# Century Scripts - PAM Hardening & Authentication Bypass Detection
+# Enhanced for CyberPatriot with comprehensive PAM security audit
+# Covers: pam_permit, nullok, PAM module tampering, nsswitch manipulation
+################################################################################
 
 source common.sh
 
 green="\e[92m"
 red="\e[91m"
 blue="\e[34m"
+yellow="\e[93m"
+cyan="\e[96m"
 white="\e[37m"
 reset="\e[0m"
+bold="\e[1m"
+
+PAM_FINDINGS=0
 
 PAM_files=("common-account" "common-auth" "common-session" "common-password" "chpasswd" "cron" "sources.list" "sudoers" "sshd_config" "sysctl.conf")
+
+################################################################################
+# FUNCTION: Log PAM finding
+################################################################################
+log_pam_finding() {
+    local severity="$1"
+    local description="$2"
+    local file="$3"
+    
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$severity] $description" >> "${LOGGING_DIR}/pam_audit.txt"
+    [ -n "$file" ] && echo "    File: $file" >> "${LOGGING_DIR}/pam_audit.txt"
+}
+
+################################################################################
+# SECURITY CHECK: pam_permit.so (always allows)
+################################################################################
+check_pam_permit() {
+    echo -e "${red}${bold}[CRITICAL] Checking for pam_permit.so (Authentication Bypass)${reset}"
+    
+    local pam_permit=$(grep -rn "pam_permit.so" /etc/pam.d/ 2>/dev/null | grep -v "^#")
+    
+    if [ -n "$pam_permit" ]; then
+        echo -e "${red}⚠ CRITICAL: pam_permit.so found (bypasses authentication!):${reset}"
+        echo "$pam_permit" | while read -r line; do
+            echo -e "${red}  $line${reset}"
+        done
+        log_pam_finding "CRITICAL" "pam_permit.so allows login without password" ""
+        ((PAM_FINDINGS++))
+    else
+        echo -e "${green}✓ No pam_permit.so bypass found${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: nullok option (allows empty passwords)
+################################################################################
+check_nullok() {
+    echo -e "${yellow}${bold}[HIGH] Checking for nullok Option${reset}"
+    
+    local nullok=$(grep -rn "nullok" /etc/pam.d/ 2>/dev/null | grep -v "^#")
+    
+    if [ -n "$nullok" ]; then
+        echo -e "${yellow}⚠ nullok found (allows empty passwords):${reset}"
+        echo "$nullok" | while read -r line; do
+            echo -e "${yellow}  $line${reset}"
+        done
+        log_pam_finding "HIGH" "nullok allows empty password authentication" ""
+        ((PAM_FINDINGS++))
+    else
+        echo -e "${green}✓ No nullok option found${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Non-package PAM modules (backdoors)
+################################################################################
+check_pam_modules() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Rogue PAM Modules${reset}"
+    
+    # Find PAM modules not owned by packages
+    local pam_dirs="/lib/*/security /lib/security /usr/lib/*/security /usr/lib/security"
+    
+    for dir in $pam_dirs; do
+        [ ! -d "$dir" ] && continue
+        
+        for mod in "$dir"/*.so; do
+            [ ! -f "$mod" ] && continue
+            
+            # Check if module is from a package
+            if ! dpkg -S "$mod" &>/dev/null && ! rpm -qf "$mod" &>/dev/null 2>/dev/null; then
+                echo -e "${red}⚠ Non-package PAM module: $mod${reset}"
+                log_pam_finding "HIGH" "Non-package PAM module found" "$mod"
+                ((PAM_FINDINGS++))
+            fi
+        done
+    done
+    
+    echo -e "${green}✓ PAM module audit complete${reset}"
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: nsswitch.conf manipulation
+################################################################################
+check_nsswitch() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking nsswitch.conf Configuration${reset}"
+    
+    if [ -f /etc/nsswitch.conf ]; then
+        # Check for unusual name resolution sources
+        local passwd_line=$(grep "^passwd:" /etc/nsswitch.conf 2>/dev/null)
+        local shadow_line=$(grep "^shadow:" /etc/nsswitch.conf 2>/dev/null)
+        
+        echo -e "${cyan}$passwd_line${reset}"
+        echo -e "${cyan}$shadow_line${reset}"
+        
+        # Flag if LDAP, NIS, or other network sources are configured
+        if echo "$passwd_line $shadow_line" | grep -qiE "ldap|nis|winbind|sss"; then
+            echo -e "${yellow}⚠ Network authentication sources configured - verify these are authorized${reset}"
+            log_pam_finding "MEDIUM" "Network authentication sources in nsswitch.conf" ""
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: PAM file permissions
+################################################################################
+check_pam_permissions() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking PAM File Permissions${reset}"
+    
+    for file in /etc/pam.d/*; do
+        [ ! -f "$file" ] && continue
+        
+        local perms=$(stat -c "%a" "$file" 2>/dev/null)
+        local owner=$(stat -c "%U:%G" "$file" 2>/dev/null)
+        
+        # PAM files should be owned by root and not world-writable
+        if [ "$owner" != "root:root" ]; then
+            echo -e "${yellow}⚠ $file has wrong ownership: $owner${reset}"
+        fi
+        
+        local world_write=$((perms % 10))
+        if [ $((world_write & 2)) -ne 0 ]; then
+            echo -e "${red}⚠ $file is world-writable!${reset}"
+            log_pam_finding "HIGH" "PAM file is world-writable" "$file"
+            ((PAM_FINDINGS++))
+        fi
+    done
+    
+    echo -e "${green}✓ PAM permissions audit complete${reset}"
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: PAM authentication module order
+################################################################################
+check_pam_stack() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking PAM Stack Configuration${reset}"
+    
+    # Check common-auth for proper configuration
+    if [ -f /etc/pam.d/common-auth ]; then
+        # Check if pam_unix is present
+        if ! grep -q "pam_unix.so" /etc/pam.d/common-auth; then
+            echo -e "${red}⚠ pam_unix.so missing from common-auth!${reset}"
+            log_pam_finding "HIGH" "pam_unix.so missing from authentication" "/etc/pam.d/common-auth"
+            ((PAM_FINDINGS++))
+        fi
+        
+        # Check for sufficient auth modules before required (bypass risk)
+        local sufficient_before=$(grep -n "sufficient" /etc/pam.d/common-auth | head -1 | cut -d: -f1)
+        local required_first=$(grep -n "required.*pam_unix" /etc/pam.d/common-auth | head -1 | cut -d: -f1)
+        
+        if [ -n "$sufficient_before" ] && [ -n "$required_first" ]; then
+            if [ "$sufficient_before" -lt "$required_first" ]; then
+                echo -e "${yellow}⚠ Sufficient module before required in common-auth - possible bypass${reset}"
+            fi
+        fi
+    fi
+    
+    echo -e "${green}✓ PAM stack audit complete${reset}"
+    echo ""
+}
+
+################################################################################
+# Run all PAM security checks
+################################################################################
+
+echo ""
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Century PAM Security Audit${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+check_pam_permit
+check_nullok
+check_pam_modules
+check_nsswitch
+check_pam_permissions
+check_pam_stack
+
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        PAM Security Findings: $PAM_FINDINGS${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+if [ "$PAM_FINDINGS" -gt 0 ]; then
+    echo -e "${red}⚠ Found $PAM_FINDINGS PAM security issues${reset}"
+fi
+
+echo ""
+echo -e "${cyan}${bold}=== PAM HARDENING ===${reset}"
+echo ""
 
 ############################################################################################################
 
