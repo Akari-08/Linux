@@ -385,20 +385,22 @@ check_shadow_hash_manipulation() {
     
     # Check for weak/known hash prefixes that indicate weak algorithms
     # $1$ = MD5 (weak), $5$ = SHA-256 (acceptable), $6$ = SHA-512 (good), $y$ = yescrypt (good)
-    local weak_hashes=$(awk -F: '$2 ~ /^\$1\$/ {print $1}' /etc/shadow 2>/dev/null)
+    # Also check for DES (no $ prefix), $2$ = Blowfish variants
+    local weak_hashes=$(awk -F: '$2 ~ /^\$1\$|^\$2\$|^[^$*!].{0,12}$/ {print $1}' /etc/shadow 2>/dev/null)
     
     if [ -n "$weak_hashes" ]; then
-        echo -e "${yellow}⚠ Users with weak MD5 password hashes:${reset}"
+        echo -e "${yellow}⚠ Users with weak password hashes (MD5/DES/weak):${reset}"
         echo "$weak_hashes" | while read -r user; do
-            echo -e "${yellow}  • $user (uses MD5 - should upgrade to SHA-512)${reset}"
+            echo -e "${yellow}  • $user (uses weak hash algorithm - should upgrade to SHA-512)${reset}"
         done
-        log_finding "MEDIUM" "WEAK_HASH" "MD5 password hashes found" "$weak_hashes"
+        log_finding "MEDIUM" "WEAK_HASH" "Weak password hashes found" "$weak_hashes"
     else
-        echo -e "${green}✓ No weak MD5 hashes found${reset}"
+        echo -e "${green}✓ No weak hashes found${reset}"
     fi
     
     # Check for users with very short hash fields (possible manipulation)
-    local short_hashes=$(awk -F: 'length($2) > 0 && length($2) < 13 && $2 !~ /^[!*]/ {print $1 ":" length($2)}' /etc/shadow 2>/dev/null)
+    # Modern hashes are 40+ characters, so anything under 30 is suspicious
+    local short_hashes=$(awk -F: 'length($2) > 0 && length($2) < 30 && $2 !~ /^[!*]/ {print $1 ":" length($2)}' /etc/shadow 2>/dev/null)
     if [ -n "$short_hashes" ]; then
         echo -e "${red}⚠ Users with suspiciously short password fields:${reset}"
         echo "$short_hashes" | while IFS=: read -r user len; do

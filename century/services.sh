@@ -216,7 +216,7 @@ check_inetd_services() {
                 
                 # Check for suspicious server
                 local server=$(grep "server.*=" "$conf" | head -1)
-                if echo "$server" | grep -qE "$suspicious_patterns"; then
+                if echo "$server" | grep -qE "$SUSPICIOUS_PATTERNS"; then
                     echo -e "${red}    ⚠ Suspicious server: $server${reset}"
                     log_service_finding "CRITICAL" "Suspicious xinetd service" "$(basename "$conf")"
                     ((SERVICE_FINDINGS++))
@@ -325,7 +325,7 @@ check_reverse_shell_processes() {
     fi
     
     # Check for outbound connections to suspicious ports
-    local outbound=$(ss -tnp 2>/dev/null | grep -E "ESTAB.*:($( echo $BACKDOOR_PORTS | tr ' ' '|'))\s" | head -5)
+    local outbound=$(ss -tnp 2>/dev/null | grep -E "ESTAB.*:($(echo "$BACKDOOR_PORTS" | tr ' ' '|'))" | head -5)
     if [ -n "$outbound" ]; then
         echo -e "${red}⚠ Outbound connections to suspicious ports:${reset}"
         echo "$outbound"
@@ -335,8 +335,9 @@ check_reverse_shell_processes() {
     echo ""
 }
 
-# Common backdoor ports
+# Common backdoor ports and suspicious patterns
 BACKDOOR_PORTS="4444 5555 6666 7777 8888 9999 1337 31337 12345 54321"
+SUSPICIOUS_PATTERNS="nc |ncat |netcat |/dev/tcp|/dev/udp|curl.*\||wget.*\||python.*-c|perl.*-e|ruby.*-e|bash.*-i|mkfifo|mknod.*p|socat|telnet.*\||base64.*-d|openssl.*s_client"
 
 echo ""
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"

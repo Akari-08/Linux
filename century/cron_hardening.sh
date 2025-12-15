@@ -18,6 +18,9 @@ bold="\e[1m"
 
 CRON_FINDINGS=0
 
+# Define suspicious patterns for backdoor detection
+SUSPICIOUS_PATTERNS="nc |ncat |netcat |/dev/tcp|/dev/udp|curl.*\||wget.*\||python.*-c|perl.*-e|ruby.*-e|bash.*-i|mkfifo|mknod.*p|socat|telnet.*\||base64.*-d|openssl.*s_client"
+
 ################################################################################
 # FUNCTION: Log cron finding
 ################################################################################
@@ -290,11 +293,13 @@ check_cron_directory_scripts() {
             
             local script_name=$(basename "$script")
             
-            # Skip common/expected scripts
-            [[ "$script_name" =~ ^(\.placeholder|0anacron|logrotate|man-db|apt|dpkg|passwd|shadow)$ ]] && continue
+            # Skip common/expected scripts using case statement
+            case "$script_name" in
+                .placeholder|0anacron|logrotate|man-db|apt|dpkg|passwd|shadow) continue ;;
+            esac
             
             # Check for suspicious content
-            local backdoor=$(grep -E "$suspicious_patterns" "$script" 2>/dev/null | grep -v "^#")
+            local backdoor=$(grep -E "$SUSPICIOUS_PATTERNS" "$script" 2>/dev/null | grep -v "^#")
             if [ -n "$backdoor" ]; then
                 echo -e "${red}⚠ Backdoor in $script:${reset}"
                 echo -e "${red}    $backdoor${reset}"

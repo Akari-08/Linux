@@ -262,8 +262,10 @@ check_writable_cron_scripts() {
             # Extract the first word (script/command)
             local script=$(echo "$cmd" | awk '{print $1}')
             
-            # Skip shell builtins and common commands
-            [[ "$script" =~ ^(test|[|if|then|else|fi|cd|echo)$ ]] && continue
+            # Skip shell builtins and common commands using case statement
+            case "$script" in
+                test|\[|if|then|else|fi|cd|echo) continue ;;
+            esac
             
             # Check if it's a file and if it's writable by others
             if [ -f "$script" ]; then

@@ -432,8 +432,9 @@ check_outbound_connections() {
         echo -e "${cyan}Established outbound connections:${reset}"
         echo "$outbound" | head -20
         
-        # Check for connections to suspicious ports
-        local suspicious=$(echo "$outbound" | grep -E ":($( echo "4444 5555 6666 1337 31337 6667 6697" | tr ' ' '|'))")
+        # Check for connections to suspicious ports - use centralized list
+        local suspicious_ports="4444 5555 6666 7777 8888 9999 1337 31337 12345 54321 6667 6697"
+        local suspicious=$(echo "$outbound" | grep -E ":($(echo "$suspicious_ports" | tr ' ' '|'))")
         if [ -n "$suspicious" ]; then
             echo -e "${red}⚠ Connections to suspicious ports:${reset}"
             echo "$suspicious"
