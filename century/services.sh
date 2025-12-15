@@ -339,6 +339,263 @@ check_reverse_shell_processes() {
 BACKDOOR_PORTS="4444 5555 6666 7777 8888 9999 1337 31337 12345 54321"
 SUSPICIOUS_PATTERNS="nc |ncat |netcat |/dev/tcp|/dev/udp|curl.*\||wget.*\||python.*-c|perl.*-e|ruby.*-e|bash.*-i|mkfifo|mknod.*p|socat|telnet.*\||base64.*-d|openssl.*s_client"
 
+################################################################################
+# ADVERSARIAL: ExecStartPre/ExecStartPost shell spawning
+# Why setters use it: Runs before/after main service, appears legitimate
+# Why teams miss it: Focus on ExecStart only, Pre/Post often ignored
+################################################################################
+check_exec_pre_post_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking ExecStartPre/Post for Hidden Shells${reset}"
+    
+    for svc_dir in /etc/systemd/system /lib/systemd/system /usr/lib/systemd/system; do
+        [ ! -d "$svc_dir" ] && continue
+        
+        for svc in "$svc_dir"/*.service; do
+            [ ! -f "$svc" ] && continue
+            
+            # Check ExecStartPre and ExecStartPost specifically
+            local prepost=$(grep -E "^ExecStartPre|^ExecStartPost|^ExecStopPost" "$svc" 2>/dev/null)
+            if [ -n "$prepost" ]; then
+                # Check for shell execution patterns
+                if echo "$prepost" | grep -qE "/bin/bash|/bin/sh|python|perl|ruby|nc |ncat|curl.*\||wget.*\|"; then
+                    echo -e "${red}⚠ Suspicious ExecStartPre/Post in $(basename "$svc"):${reset}"
+                    echo "$prepost"
+                    log_service_finding "CRITICAL" "Hidden shell in ExecStartPre/Post" "$svc"
+                    ((SERVICE_FINDINGS++))
+                fi
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Systemd service drop-in overrides (.service.d/override.conf)
+# Why setters use it: Modifies existing service without touching original file
+# Why teams miss it: Override dirs are rarely checked, appear as "customization"
+################################################################################
+check_service_dropins() {
+    echo -e "${red}${bold}[CRITICAL] Checking Systemd Service Drop-in Overrides${reset}"
+    
+    # Check for .service.d directories
+    for svc_dir in /etc/systemd/system /lib/systemd/system /usr/lib/systemd/system; do
+        [ ! -d "$svc_dir" ] && continue
+        
+        for dropin in "$svc_dir"/*.service.d; do
+            [ ! -d "$dropin" ] && continue
+            
+            local svc_name=$(basename "$dropin" .service.d)
+            echo -e "${yellow}⚠ Drop-in override found for: $svc_name${reset}"
+            
+            for conf in "$dropin"/*.conf; do
+                [ ! -f "$conf" ] && continue
+                echo -e "    File: $(basename "$conf")"
+                
+                # Check for suspicious content
+                local content=$(cat "$conf")
+                if echo "$content" | grep -qE "ExecStart|ExecStartPre|ExecStartPost|Environment="; then
+                    echo -e "${cyan}    Content:${reset}"
+                    echo "$content" | head -10 | sed 's/^/      /'
+                    
+                    if echo "$content" | grep -qE "$SUSPICIOUS_PATTERNS|LD_PRELOAD|/tmp/|/dev/shm"; then
+                        echo -e "${red}    ⚠ SUSPICIOUS CONTENT IN DROP-IN!${reset}"
+                        log_service_finding "CRITICAL" "Suspicious drop-in override" "$conf"
+                        ((SERVICE_FINDINGS++))
+                    fi
+                fi
+            done
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Socket-activated services that appear disabled
+# Why setters use it: Service shows as "disabled" but activates on connection
+# Why teams miss it: systemctl status shows inactive, assume it's safe
+################################################################################
+check_socket_activated_services() {
+    echo -e "${yellow}${bold}[HIGH] Checking Socket-Activated Services${reset}"
+    
+    local sockets=$(systemctl list-units --type=socket --all 2>/dev/null | grep -v "^$\|LOAD\|loaded units")
+    
+    if [ -n "$sockets" ]; then
+        echo -e "${cyan}Socket units (can activate services on demand):${reset}"
+        echo "$sockets" | while read -r line; do
+            local socket_name=$(echo "$line" | awk '{print $1}')
+            [ -z "$socket_name" ] && continue
+            
+            # Get associated service
+            local service_name="${socket_name%.socket}.service"
+            local svc_status=$(systemctl is-active "$service_name" 2>/dev/null)
+            
+            if [ "$svc_status" = "inactive" ]; then
+                echo -e "${yellow}  • $socket_name -> $service_name (appears inactive but socket-triggered)${reset}"
+                
+                # Check what port it listens on
+                local listen=$(systemctl show "$socket_name" -p Listen 2>/dev/null)
+                if [ -n "$listen" ]; then
+                    echo -e "      $listen"
+                fi
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Systemd user-level persistence (lingering sessions)
+# Why setters use it: Runs as user, persists after logout, not in system services
+# Why teams miss it: Focus on system services, user services rarely checked
+################################################################################
+check_user_systemd_persistence() {
+    echo -e "${yellow}${bold}[HIGH] Checking User-Level Systemd Persistence${reset}"
+    
+    # Check for lingering users (sessions persist after logout)
+    if [ -d /var/lib/systemd/linger ]; then
+        local lingering=$(ls /var/lib/systemd/linger 2>/dev/null)
+        if [ -n "$lingering" ]; then
+            echo -e "${yellow}⚠ Users with lingering sessions (persist after logout):${reset}"
+            echo "$lingering" | while read -r user; do
+                echo -e "  • $user"
+            done
+            log_service_finding "HIGH" "Lingering user sessions" "$lingering"
+            ((SERVICE_FINDINGS++))
+        fi
+    fi
+    
+    # Check for user-level services
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local user_systemd="$home/.config/systemd/user"
+        
+        if [ -d "$user_systemd" ]; then
+            local user_services=$(find "$user_systemd" -name "*.service" -o -name "*.timer" 2>/dev/null)
+            if [ -n "$user_services" ]; then
+                echo -e "${yellow}⚠ User-level systemd services for $user:${reset}"
+                echo "$user_services" | while read -r svc; do
+                    echo -e "  • $(basename "$svc")"
+                    
+                    # Check for suspicious content
+                    if grep -qE "$SUSPICIOUS_PATTERNS" "$svc" 2>/dev/null; then
+                        echo -e "${red}    ⚠ SUSPICIOUS CONTENT!${reset}"
+                        log_service_finding "CRITICAL" "Suspicious user service" "$svc"
+                        ((SERVICE_FINDINGS++))
+                    fi
+                done
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: systemd generators (create units at boot)
+# Why setters use it: Dynamically creates services at boot, very hard to find
+# Why teams miss it: Generators run early, output not persistent, rarely known
+################################################################################
+check_systemd_generators() {
+    echo -e "${red}${bold}[CRITICAL] Checking Systemd Generators${reset}"
+    
+    local gen_dirs="/etc/systemd/system-generators /usr/lib/systemd/system-generators /lib/systemd/system-generators"
+    
+    for gen_dir in $gen_dirs; do
+        [ ! -d "$gen_dir" ] && continue
+        
+        for gen in "$gen_dir"/*; do
+            [ ! -f "$gen" ] && continue
+            [ ! -x "$gen" ] && continue
+            
+            local gen_name=$(basename "$gen")
+            
+            # Skip known system generators
+            case "$gen_name" in
+                systemd-*|lvm2-*|cryptsetup-*|fstab-*|getty-*|debug-*) continue ;;
+            esac
+            
+            echo -e "${yellow}⚠ Custom systemd generator: $gen${reset}"
+            
+            # Check if it's a script vs binary
+            if file "$gen" 2>/dev/null | grep -qi "script\|text"; then
+                echo -e "${red}    Script-based generator (high risk):${reset}"
+                head -20 "$gen" | sed 's/^/      /'
+                log_service_finding "CRITICAL" "Custom systemd generator" "$gen"
+                ((SERVICE_FINDINGS++))
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: tmpfiles.d persistence (recreates files on boot)
+# Why setters use it: Recreates malicious files even if deleted
+# Why teams miss it: tmpfiles runs early at boot, configurations rarely reviewed
+################################################################################
+check_tmpfiles_persistence() {
+    echo -e "${yellow}${bold}[HIGH] Checking tmpfiles.d for Persistence${reset}"
+    
+    local tmpfiles_dirs="/etc/tmpfiles.d /usr/lib/tmpfiles.d /run/tmpfiles.d"
+    
+    for dir in $tmpfiles_dirs; do
+        [ ! -d "$dir" ] && continue
+        
+        for conf in "$dir"/*.conf; do
+            [ ! -f "$conf" ] && continue
+            
+            # Look for file creation in suspicious locations
+            local suspicious=$(grep -E "^[fwCL]\s+(/tmp/|/var/tmp/|/dev/shm/|/home/|/root/)" "$conf" 2>/dev/null | grep -v "^#")
+            if [ -n "$suspicious" ]; then
+                echo -e "${yellow}⚠ Suspicious tmpfiles.d entry in $(basename "$conf"):${reset}"
+                echo "$suspicious" | sed 's/^/    /'
+                log_service_finding "HIGH" "Suspicious tmpfiles.d entry" "$conf"
+                ((SERVICE_FINDINGS++))
+            fi
+            
+            # Check for executable creation
+            local exe_create=$(grep -E "^[fwCL].*0[0-7][57][0-7]" "$conf" 2>/dev/null | grep -v "^#")
+            if [ -n "$exe_create" ]; then
+                echo -e "${yellow}⚠ tmpfiles.d creates executable files:${reset}"
+                echo "$exe_create" | sed 's/^/    /'
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: udev rules for code execution
+# Why setters use it: Runs as root on device events, appears as hardware config
+# Why teams miss it: udev rules seem hardware-related, not security-relevant
+################################################################################
+check_udev_persistence() {
+    echo -e "${red}${bold}[CRITICAL] Checking udev Rules for Code Execution${reset}"
+    
+    local udev_dirs="/etc/udev/rules.d /lib/udev/rules.d /usr/lib/udev/rules.d"
+    
+    for dir in $udev_dirs; do
+        [ ! -d "$dir" ] && continue
+        
+        for rule in "$dir"/*.rules; do
+            [ ! -f "$rule" ] && continue
+            
+            # Check for RUN commands (execute on device events)
+            local run_cmds=$(grep -E "RUN\+?=" "$rule" 2>/dev/null | grep -v "^#")
+            if [ -n "$run_cmds" ]; then
+                # Check for suspicious executables
+                if echo "$run_cmds" | grep -qE "bash|sh |python|perl|nc |ncat|curl|wget|/tmp/|/var/tmp/"; then
+                    echo -e "${red}⚠ Suspicious udev RUN in $(basename "$rule"):${reset}"
+                    echo "$run_cmds" | sed 's/^/    /'
+                    log_service_finding "CRITICAL" "Suspicious udev rule" "$rule"
+                    ((SERVICE_FINDINGS++))
+                fi
+            fi
+        done
+    done
+    echo ""
+}
+
 echo ""
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Century Service Security Audit${reset}"
@@ -359,6 +616,15 @@ check_dbus_services
 check_ssh_agent_hijack
 check_deleted_executables
 check_reverse_shell_processes
+
+# Run ADVERSARIAL detection (advanced setter tricks)
+check_exec_pre_post_backdoors
+check_service_dropins
+check_socket_activated_services
+check_user_systemd_persistence
+check_systemd_generators
+check_tmpfiles_persistence
+check_udev_persistence
 
 echo -e "${cyan}${bold}=== SERVICE HARDENING ===${reset}"
 echo ""

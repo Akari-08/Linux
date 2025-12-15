@@ -621,6 +621,165 @@ check_ssh_reverse_tunnels() {
 }
 
 ################################################################################
+# ADVERSARIAL: Match User blocks with obscure group scoping
+# Why setters use it: Creates backdoor for specific users/groups that seems normal
+# Why teams miss it: Match blocks are complex, focus on global settings
+################################################################################
+check_match_block_scoped_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking Match Blocks for Scoped Backdoors${reset}"
+    
+    if [ ! -f "$SSHD_CONFIG" ]; then
+        echo -e "${dim}sshd_config not found${reset}"
+        return
+    fi
+    
+    # Extract all Match blocks
+    local in_match=0
+    local match_context=""
+    local current_settings=""
+    
+    while IFS= read -r line || [ -n "$line" ]; do
+        # Skip comments and empty lines
+        [[ "$line" =~ ^[[:space:]]*# ]] && continue
+        [[ -z "${line// }" ]] && continue
+        
+        if echo "$line" | grep -qi "^Match"; then
+            if [ "$in_match" -eq 1 ] && [ -n "$current_settings" ]; then
+                # Analyze previous Match block
+                if echo "$current_settings" | grep -qiE "PermitRootLogin\s+yes|PasswordAuthentication\s+yes|PermitEmptyPasswords\s+yes"; then
+                    echo -e "${red}⚠ Dangerous settings in Match block: $match_context${reset}"
+                    echo "$current_settings" | sed 's/^/    /'
+                    log_ssh_finding "CRITICAL" "Scoped backdoor in Match block" "$match_context"
+                    ((SSH_FINDINGS++))
+                fi
+            fi
+            
+            in_match=1
+            match_context="$line"
+            current_settings=""
+            
+            # Check for obscure group matching
+            if echo "$line" | grep -qi "Group"; then
+                local group=$(echo "$line" | grep -oiP 'Group\s+\K\S+')
+                if [ -n "$group" ]; then
+                    # Check if it's a non-standard group
+                    if ! echo "$group" | grep -qiE "^(sudo|wheel|admin|ssh|sshd|users|staff)$"; then
+                        echo -e "${yellow}⚠ Match block for unusual group: $group${reset}"
+                    fi
+                fi
+            fi
+        elif [ "$in_match" -eq 1 ]; then
+            current_settings="$current_settings
+$line"
+        fi
+    done < "$SSHD_CONFIG"
+    
+    # Check last Match block
+    if [ "$in_match" -eq 1 ] && [ -n "$current_settings" ]; then
+        if echo "$current_settings" | grep -qiE "PermitRootLogin\s+yes|PasswordAuthentication\s+yes|PermitEmptyPasswords\s+yes"; then
+            echo -e "${red}⚠ Dangerous settings in Match block: $match_context${reset}"
+            echo "$current_settings" | sed 's/^/    /'
+            log_ssh_finding "CRITICAL" "Scoped backdoor in Match block" "$match_context"
+            ((SSH_FINDINGS++))
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: SSH authorized_keys command= with shell redirects
+# Why setters use it: Looks like restricted access but grants full shell
+# Why teams miss it: command= seems like security restriction
+################################################################################
+check_authorized_keys_command_abuse() {
+    echo -e "${red}${bold}[CRITICAL] Checking authorized_keys command= Abuse${reset}"
+    
+    for home in /home/* /root; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        
+        for keyfile in "$home/.ssh/authorized_keys" "$home/.ssh/authorized_keys2"; do
+            [ ! -f "$keyfile" ] && continue
+            
+            # Look for command= entries
+            local commands=$(grep -E 'command="[^"]*"' "$keyfile" 2>/dev/null)
+            
+            if [ -n "$commands" ]; then
+                echo "$commands" | while read -r line; do
+                    local cmd=$(echo "$line" | grep -oP 'command="\K[^"]+')
+                    
+                    # Check for shell access patterns
+                    if echo "$cmd" | grep -qiE "^/bin/bash|^/bin/sh|^\$SHELL|exec.*bash|exec.*sh"; then
+                        echo -e "${red}⚠ $user: command= grants shell access:${reset}"
+                        echo -e "    $cmd"
+                        log_ssh_finding "CRITICAL" "command= shell backdoor" "$user"
+                        ((SSH_FINDINGS++))
+                    fi
+                    
+                    # Check for environment injection
+                    if echo "$cmd" | grep -qiE "LD_PRELOAD|PATH="; then
+                        echo -e "${red}⚠ $user: command= injects environment:${reset}"
+                        echo -e "    $cmd"
+                        ((SSH_FINDINGS++))
+                    fi
+                    
+                    # Check for deceptive "restricted" commands that allow escape
+                    if echo "$cmd" | grep -qiE "vim|vi|nano|less|more|man|git"; then
+                        echo -e "${yellow}⚠ $user: command= uses escapable command:${reset}"
+                        echo -e "    $cmd (may allow shell escape)"
+                    fi
+                done
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Additional SSHD config files via Include
+# Why setters use it: Hides backdoor settings in included files
+# Why teams miss it: Include directive may point to unexpected locations
+################################################################################
+check_sshd_include_backdoors() {
+    echo -e "${yellow}${bold}[HIGH] Checking SSHD Include Files for Backdoors${reset}"
+    
+    if [ ! -f "$SSHD_CONFIG" ]; then
+        return
+    fi
+    
+    # Find Include directives
+    local includes=$(grep -i "^Include" "$SSHD_CONFIG" 2>/dev/null)
+    
+    if [ -n "$includes" ]; then
+        echo -e "${cyan}SSHD Include directives:${reset}"
+        echo "$includes" | while read -r line; do
+            local pattern=$(echo "$line" | awk '{print $2}')
+            echo -e "  • $pattern"
+            
+            # Expand the pattern
+            for file in $pattern; do
+                [ ! -f "$file" ] && continue
+                
+                # Check if in unexpected location
+                if ! echo "$file" | grep -q "^/etc/ssh"; then
+                    echo -e "${red}    ⚠ Include from non-standard path: $file${reset}"
+                    log_ssh_finding "HIGH" "SSHD include from unusual path" "$file"
+                    ((SSH_FINDINGS++))
+                fi
+                
+                # Check included file for dangerous settings
+                local dangerous=$(grep -iE "^PermitRootLogin\s+yes|^PasswordAuthentication\s+yes|^PermitEmptyPasswords\s+yes|^AuthorizedKeysFile" "$file" 2>/dev/null)
+                if [ -n "$dangerous" ]; then
+                    echo -e "${red}    ⚠ Dangerous settings in $(basename "$file"):${reset}"
+                    echo "$dangerous" | sed 's/^/      /'
+                fi
+            done
+        done
+    fi
+    echo ""
+}
+
+################################################################################
 # Run all SSH security checks first
 ################################################################################
 
@@ -644,6 +803,11 @@ check_ssh_tunneling
 check_force_command
 check_ssh_certificates
 check_ssh_reverse_tunnels
+
+# ADVERSARIAL checks (advanced setter tricks)
+check_match_block_scoped_backdoors
+check_authorized_keys_command_abuse
+check_sshd_include_backdoors
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        SSH Security Findings: $SSH_FINDINGS${reset}"

@@ -492,6 +492,150 @@ check_session_autostart() {
 # MAIN: Run all scheduled task security checks
 ################################################################################
 
+################################################################################
+# ADVERSARIAL: Backup/sync timers used for exfiltration
+# Why setters use it: Backup jobs are trusted, run as root, often have network access
+# Why teams miss it: Backups seem legitimate, network access expected
+################################################################################
+check_backup_timer_abuse() {
+    echo -e "${yellow}${bold}[HIGH] Checking Backup/Sync Timers for Data Exfiltration${reset}"
+    
+    # Look for backup-related timers
+    local backup_timers=$(systemctl list-timers --all 2>/dev/null | grep -iE "backup|sync|mirror|rsync|rclone|restic|borg|duplicity")
+    
+    if [ -n "$backup_timers" ]; then
+        echo -e "${cyan}Backup-related timers found:${reset}"
+        echo "$backup_timers" | while read -r line; do
+            local timer=$(echo "$line" | awk '{print $NF}')
+            [ -z "$timer" ] && continue
+            
+            echo -e "  • $timer"
+            
+            # Get the associated service
+            local service="${timer%.timer}.service"
+            local svc_file=$(systemctl show "$service" -p FragmentPath 2>/dev/null | cut -d= -f2)
+            
+            if [ -f "$svc_file" ]; then
+                local execstart=$(grep "^ExecStart" "$svc_file" 2>/dev/null)
+                
+                # Check for external destinations
+                if echo "$execstart" | grep -qE "@|://|s3:|sftp:|ftp:|http:|https:"; then
+                    echo -e "${yellow}    ⚠ Sends data to external destination${reset}"
+                    echo -e "      $execstart"
+                    log_cron_finding "HIGH" "Backup to external destination" "$svc_file"
+                    ((CRON_FINDINGS++))
+                fi
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Cron/timer environment manipulation
+# Why setters use it: Inject LD_PRELOAD/PATH via cron Environment= directive
+# Why teams miss it: Environment settings seem benign, check ExecStart not Environment
+################################################################################
+check_cron_environment_injection() {
+    echo -e "${red}${bold}[CRITICAL] Checking Cron/Timer Environment Injection${reset}"
+    
+    # Check systemd timer services for Environment variables
+    for svc_dir in /etc/systemd/system /lib/systemd/system; do
+        [ ! -d "$svc_dir" ] && continue
+        
+        for svc in "$svc_dir"/*.service; do
+            [ ! -f "$svc" ] && continue
+            
+            # Check for Environment= with dangerous variables
+            local env=$(grep -E "^Environment=.*LD_PRELOAD|^Environment=.*LD_LIBRARY_PATH|^Environment=.*PATH=" "$svc" 2>/dev/null)
+            
+            if [ -n "$env" ]; then
+                echo -e "${red}⚠ Service with environment injection: $(basename "$svc")${reset}"
+                echo "$env" | sed 's/^/    /'
+                log_cron_finding "CRITICAL" "Environment injection in service" "$svc"
+                ((CRON_FINDINGS++))
+            fi
+            
+            # Check EnvironmentFile
+            local env_file=$(grep "^EnvironmentFile=" "$svc" 2>/dev/null | cut -d= -f2)
+            if [ -n "$env_file" ]; then
+                env_file="${env_file#-}"  # Remove optional prefix
+                if [ -f "$env_file" ]; then
+                    local dangerous=$(grep -E "^LD_PRELOAD=|^LD_LIBRARY_PATH=|^PATH=" "$env_file" 2>/dev/null)
+                    if [ -n "$dangerous" ]; then
+                        echo -e "${red}⚠ Dangerous env in EnvironmentFile for $(basename "$svc"):${reset}"
+                        echo -e "    File: $env_file"
+                        echo "$dangerous" | sed 's/^/      /'
+                        log_cron_finding "CRITICAL" "EnvironmentFile with dangerous vars" "$env_file"
+                        ((CRON_FINDINGS++))
+                    fi
+                fi
+            fi
+        done
+    done
+    
+    # Check cron files for environment
+    for cron_file in /etc/crontab /etc/cron.d/*; do
+        [ ! -f "$cron_file" ] && continue
+        
+        local cron_env=$(grep -E "^LD_PRELOAD=|^LD_LIBRARY_PATH=|^PATH=" "$cron_file" 2>/dev/null | grep -v "^#")
+        if [ -n "$cron_env" ]; then
+            # Check if PATH includes suspicious directories
+            if echo "$cron_env" | grep -qE "/tmp|/var/tmp|/home/|^\.|:\."; then
+                echo -e "${red}⚠ Suspicious environment in $(basename "$cron_file"):${reset}"
+                echo "$cron_env" | sed 's/^/    /'
+                log_cron_finding "HIGH" "Suspicious cron environment" "$cron_file"
+                ((CRON_FINDINGS++))
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: logrotate.d script hooks
+# Why setters use it: logrotate runs daily as root, prerotate/postrotate execute
+# Why teams miss it: logrotate is system maintenance, scripts seem necessary
+################################################################################
+check_logrotate_hooks() {
+    echo -e "${yellow}${bold}[HIGH] Checking logrotate for Script Execution${reset}"
+    
+    if [ -d /etc/logrotate.d ]; then
+        for conf in /etc/logrotate.d/*; do
+            [ ! -f "$conf" ] && continue
+            
+            # Check for script hooks
+            local hooks=$(grep -E "^\s*(prerotate|postrotate|firstaction|lastaction)" "$conf" 2>/dev/null)
+            
+            if [ -n "$hooks" ]; then
+                echo -e "${cyan}Script hooks in $(basename "$conf"):${reset}"
+                
+                # Extract and check the script content
+                local in_script=0
+                while IFS= read -r line || [ -n "$line" ]; do
+                    if echo "$line" | grep -qE "^\s*(prerotate|postrotate|firstaction|lastaction)"; then
+                        in_script=1
+                        continue
+                    fi
+                    if echo "$line" | grep -qE "^\s*endscript"; then
+                        in_script=0
+                        continue
+                    fi
+                    if [ "$in_script" -eq 1 ]; then
+                        # Check for suspicious commands
+                        if echo "$line" | grep -qE "curl|wget|nc |python|perl|bash.*-c|sh.*-c|/tmp/|/var/tmp/"; then
+                            echo -e "${red}    ⚠ Suspicious command: $line${reset}"
+                            log_cron_finding "CRITICAL" "Suspicious logrotate hook" "$conf"
+                            ((CRON_FINDINGS++))
+                        fi
+                    fi
+                done < "$conf"
+            fi
+        done
+    fi
+    echo ""
+}
+
 echo ""
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Century Cron & Scheduled Task Security${reset}"
@@ -514,6 +658,11 @@ check_systemd_sockets
 check_incron
 check_fcron
 check_session_autostart
+
+# Run ADVERSARIAL checks (advanced setter tricks)
+check_backup_timer_abuse
+check_cron_environment_injection
+check_logrotate_hooks
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Scheduled Task Findings: $CRON_FINDINGS${reset}"

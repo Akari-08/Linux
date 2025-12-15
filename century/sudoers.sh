@@ -564,6 +564,171 @@ check_sudo_logging() {
 }
 
 ################################################################################
+# ADVERSARIAL: Environment injection without NOPASSWD
+# Why setters use it: SETENV allows injecting LD_PRELOAD even with password
+# Why teams miss it: Focus on NOPASSWD, ignore SETENV which is equally dangerous
+################################################################################
+check_setenv_injection() {
+    echo -e "${red}${bold}[CRITICAL] Checking for SETENV-based Privilege Escalation${reset}"
+    
+    # SETENV allows passing environment variables, enabling LD_PRELOAD injection
+    local setenv=$(grep -rn "SETENV" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" | grep -v "!SETENV")
+    
+    if [ -n "$setenv" ]; then
+        echo -e "${red}⚠ SETENV allows environment injection (LD_PRELOAD escalation):${reset}"
+        echo "$setenv" | while read -r line; do
+            echo -e "  $line"
+        done
+        log_sudo_finding "CRITICAL" "SETENV enables environment injection" "" "$setenv"
+        ((SUDO_FINDINGS_CRITICAL++))
+    fi
+    
+    # Check for env_reset being disabled
+    local no_reset=$(grep -rn "!env_reset\|env_reset=false" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#")
+    if [ -n "$no_reset" ]; then
+        echo -e "${red}⚠ env_reset disabled (inherits dangerous environment):${reset}"
+        echo "$no_reset"
+        log_sudo_finding "CRITICAL" "env_reset disabled" "" "$no_reset"
+        ((SUDO_FINDINGS_CRITICAL++))
+    fi
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Polkit JavaScript rules for privilege escalation
+# Why setters use it: Complex JS rules can hide backdoors, evaluated at runtime
+# Why teams miss it: polkit rules are JavaScript, rarely audited properly
+################################################################################
+check_polkit_js_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking Polkit JavaScript Rules for Backdoors${reset}"
+    
+    local polkit_dirs="/etc/polkit-1/rules.d /usr/share/polkit-1/rules.d"
+    
+    for dir in $polkit_dirs; do
+        [ ! -d "$dir" ] && continue
+        
+        for rule in "$dir"/*.rules; do
+            [ ! -f "$rule" ] && continue
+            
+            # Check for overly permissive rules
+            local content=$(cat "$rule" 2>/dev/null)
+            
+            # Check for "return polkit.Result.YES" without proper checks
+            if echo "$content" | grep -q "return polkit.Result.YES"; then
+                # Check if it's conditional or blanket
+                local yes_count=$(echo "$content" | grep -c "return polkit.Result.YES")
+                local if_count=$(echo "$content" | grep -c "if.*subject")
+                
+                if [ "$yes_count" -gt "$if_count" ]; then
+                    echo -e "${red}⚠ Potentially overpermissive polkit rule: $(basename "$rule")${reset}"
+                    echo -e "    (More YES returns than conditional checks)"
+                    log_sudo_finding "HIGH" "Overpermissive polkit rule" "$rule" ""
+                    ((SUDO_FINDINGS_HIGH++))
+                fi
+            fi
+            
+            # Check for rules that match all users
+            if echo "$content" | grep -qE 'subject.user\s*[!=]=\s*"[^"]*"' || \
+               echo "$content" | grep -q "return polkit.Result.YES" && \
+               ! echo "$content" | grep -qE "subject.isInGroup|subject.user"; then
+                echo -e "${yellow}⚠ polkit rule may apply to all users: $(basename "$rule")${reset}"
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: update-alternatives binary redirection
+# Why setters use it: Redirects standard commands to malicious versions
+# Why teams miss it: update-alternatives is trusted system tool, rarely checked
+################################################################################
+check_alternatives_hijacking() {
+    echo -e "${yellow}${bold}[HIGH] Checking update-alternatives for Binary Hijacking${reset}"
+    
+    if ! command -v update-alternatives &>/dev/null; then
+        echo -e "${dim}update-alternatives not available${reset}"
+        return
+    fi
+    
+    # List all alternatives
+    local alternatives=$(update-alternatives --get-selections 2>/dev/null)
+    
+    # Check critical commands
+    local critical_cmds="editor vi vim python python3 awk pager"
+    
+    for cmd in $critical_cmds; do
+        local current=$(update-alternatives --query "$cmd" 2>/dev/null | grep "^Value:" | cut -d: -f2 | tr -d ' ')
+        [ -z "$current" ] && continue
+        
+        # Check if pointing to unusual location
+        if echo "$current" | grep -qE "/tmp/|/var/tmp/|/home/|/dev/shm"; then
+            echo -e "${red}⚠ CRITICAL: $cmd alternative points to suspicious location:${reset}"
+            echo -e "    $current"
+            log_sudo_finding "CRITICAL" "Alternative hijacking" "$cmd" "$current"
+            ((SUDO_FINDINGS_CRITICAL++))
+        fi
+        
+        # Check if it's a script when binary expected
+        if [ -f "$current" ] && file "$current" 2>/dev/null | grep -qi "script\|text"; then
+            local expected_type=$(file "/usr/bin/$cmd" 2>/dev/null)
+            if echo "$expected_type" | grep -qi "ELF"; then
+                echo -e "${yellow}⚠ $cmd alternative is a script (expected binary):${reset}"
+                echo -e "    $current"
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Capability-based privilege escalation (instead of SUID)
+# Why setters use it: Capabilities are subtle, don't show in find -perm searches
+# Why teams miss it: Teams search for SUID, forget about capabilities
+################################################################################
+check_capability_escalation() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Capability-based Privilege Escalation${reset}"
+    
+    if ! command -v getcap &>/dev/null; then
+        echo -e "${yellow}getcap not available - install libcap2-bin${reset}"
+        return
+    fi
+    
+    # Dangerous capabilities that allow escalation
+    local dangerous_caps="cap_setuid cap_setgid cap_dac_override cap_dac_read_search cap_sys_admin cap_sys_ptrace cap_net_bind_service cap_net_raw"
+    
+    # Find all files with capabilities
+    local caps=$(getcap -r / 2>/dev/null | grep -v "^$")
+    
+    if [ -n "$caps" ]; then
+        echo -e "${cyan}Files with capabilities:${reset}"
+        echo "$caps" | while read -r line; do
+            local file=$(echo "$line" | awk '{print $1}')
+            local cap=$(echo "$line" | awk '{print $2}')
+            
+            # Check for dangerous capabilities
+            for dcap in $dangerous_caps; do
+                if echo "$cap" | grep -qi "$dcap"; then
+                    echo -e "${red}  ⚠ $file has dangerous capability: $cap${reset}"
+                    
+                    # Extra check for interpreters
+                    local fname=$(basename "$file")
+                    case "$fname" in
+                        python*|perl*|ruby*|php*|node*)
+                            echo -e "${red}    CRITICAL: Interpreter with $dcap = root shell!${reset}"
+                            log_sudo_finding "CRITICAL" "Interpreter with dangerous capability" "$file" "$cap"
+                            ((SUDO_FINDINGS_CRITICAL++))
+                            ;;
+                    esac
+                    break
+                fi
+            done
+        done
+    fi
+    echo ""
+}
+
+################################################################################
 # MAIN: Run all sudo security checks
 ################################################################################
 
@@ -593,6 +758,12 @@ check_pkexec_abuse
 check_sudoedit_abuse
 check_sudo_binary_integrity
 check_sudo_logging
+
+# Run ADVERSARIAL checks (advanced setter tricks)
+check_setenv_injection
+check_polkit_js_backdoors
+check_alternatives_hijacking
+check_capability_escalation
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Sudoers Group Management${reset}"

@@ -761,6 +761,282 @@ check_passwd_shadow_tampering
 check_sshd_pam_backdoors
 
 ################################################################################
+# ADVERSARIAL: rescue.target / emergency.target backdoors
+# Why setters use it: Runs in recovery mode, bypasses normal security
+# Why teams miss it: Recovery targets rarely audited, seem system-critical
+################################################################################
+check_rescue_emergency_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking Rescue/Emergency Target Backdoors${reset}"
+    
+    local targets="rescue.target emergency.target"
+    
+    for target in $targets; do
+        # Check if target has been modified
+        local svc_file="/lib/systemd/system/$target"
+        local override_dir="/etc/systemd/system/${target}.d"
+        
+        if [ -d "$override_dir" ]; then
+            echo -e "${red}⚠ Override directory exists for $target:${reset}"
+            ls -la "$override_dir"
+            
+            for conf in "$override_dir"/*.conf; do
+                [ ! -f "$conf" ] && continue
+                echo -e "    Content of $(basename "$conf"):"
+                cat "$conf" | sed 's/^/      /'
+                
+                if grep -qE "ExecStart|ExecStartPre" "$conf" 2>/dev/null; then
+                    echo -e "${red}    ⚠ SUSPICIOUS: Modifies execution in recovery mode!${reset}"
+                    ((THREATS_FOUND++))
+                fi
+            done
+        fi
+        
+        # Check for associated service modifications
+        local assoc_svc="${target%.target}.service"
+        if [ -f "/etc/systemd/system/$assoc_svc" ]; then
+            echo -e "${yellow}⚠ Custom $assoc_svc exists${reset}"
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: PATH poisoning via /etc/environment and profile.d
+# Why setters use it: Hijacks command execution system-wide
+# Why teams miss it: PATH changes look like configuration, not backdoors
+################################################################################
+check_path_poisoning() {
+    echo -e "${red}${bold}[CRITICAL] Checking for PATH Poisoning${reset}"
+    
+    # Check /etc/environment
+    if [ -f /etc/environment ]; then
+        local path_env=$(grep "^PATH=" /etc/environment 2>/dev/null)
+        if [ -n "$path_env" ]; then
+            echo -e "${cyan}/etc/environment PATH: $path_env${reset}"
+            
+            # Check for suspicious directories in PATH
+            if echo "$path_env" | grep -qE "/tmp|/var/tmp|/dev/shm|/home/|\."; then
+                echo -e "${red}⚠ SUSPICIOUS: PATH includes dangerous directories!${reset}"
+                ((THREATS_FOUND++))
+            fi
+            
+            # Check for PATH starting with : (prepends current dir)
+            if echo "$path_env" | grep -q "^PATH=:"; then
+                echo -e "${red}⚠ CRITICAL: PATH starts with : (current directory first)!${reset}"
+                ((THREATS_FOUND++))
+            fi
+        fi
+    fi
+    
+    # Check profile.d for PATH modifications
+    if [ -d /etc/profile.d ]; then
+        for script in /etc/profile.d/*.sh; do
+            [ ! -f "$script" ] && continue
+            
+            local path_mod=$(grep -E "^export\s+PATH=|^PATH=" "$script" 2>/dev/null | grep -v "^#")
+            if [ -n "$path_mod" ]; then
+                echo -e "${yellow}PATH modification in $(basename "$script"):${reset}"
+                echo "$path_mod" | sed 's/^/    /'
+                
+                if echo "$path_mod" | grep -qE "/tmp|/var/tmp|/home/|^\.|:\."; then
+                    echo -e "${red}    ⚠ SUSPICIOUS PATH modification!${reset}"
+                    ((THREATS_FOUND++))
+                fi
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: XDG_DATA_DIRS autostart masking
+# Why setters use it: Masks legitimate autostart with malicious versions
+# Why teams miss it: XDG variables rarely audited, seem like desktop config
+################################################################################
+check_xdg_autostart_masking() {
+    echo -e "${yellow}${bold}[HIGH] Checking XDG Autostart Masking${reset}"
+    
+    # Check for XDG_DATA_DIRS manipulation
+    local xdg_vars=$(grep -rE "XDG_DATA_DIRS|XDG_CONFIG_DIRS" /etc/environment /etc/profile /etc/profile.d/* 2>/dev/null | grep -v "^#")
+    
+    if [ -n "$xdg_vars" ]; then
+        echo -e "${yellow}⚠ XDG directory variables modified:${reset}"
+        echo "$xdg_vars" | sed 's/^/    /'
+        
+        # Check if it includes unusual directories
+        if echo "$xdg_vars" | grep -qE "/tmp|/home/|/var/tmp"; then
+            echo -e "${red}    ⚠ Points to suspicious locations!${reset}"
+            ((THREATS_FOUND++))
+        fi
+    fi
+    
+    # Check for autostart overrides in user-writable locations
+    for home in /home/*; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local autostart="$home/.local/share/applications"
+        
+        if [ -d "$autostart" ]; then
+            # Check for .desktop files that override system apps
+            for desktop in "$autostart"/*.desktop; do
+                [ ! -f "$desktop" ] && continue
+                
+                local app_name=$(basename "$desktop")
+                # Check if this overrides a system application
+                if [ -f "/usr/share/applications/$app_name" ]; then
+                    echo -e "${yellow}⚠ $user has local override for: $app_name${reset}"
+                    
+                    # Check Exec line for differences
+                    local sys_exec=$(grep "^Exec=" "/usr/share/applications/$app_name" 2>/dev/null | head -1)
+                    local usr_exec=$(grep "^Exec=" "$desktop" 2>/dev/null | head -1)
+                    
+                    if [ "$sys_exec" != "$usr_exec" ]; then
+                        echo -e "${red}    Different Exec: $usr_exec${reset}"
+                    fi
+                fi
+            done
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Fake compliance comments that trick humans
+# Why setters use it: Makes backdoors look like legitimate hardening
+# Why teams miss it: Trust comments like "# security hardening" 
+################################################################################
+check_fake_compliance_comments() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Deceptive Compliance Comments${reset}"
+    
+    # Patterns that might be used to hide backdoors
+    local deceptive_patterns="security|hardening|compliance|CIS|NIST|audit|fix|patch|remediation"
+    
+    # Check sudoers for deceptive comments
+    local sudoers_deceptive=$(grep -rn "^#.*$deceptive_patterns" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | head -10)
+    if [ -n "$sudoers_deceptive" ]; then
+        echo -e "${cyan}Comments in sudoers mentioning security (verify context):${reset}"
+        echo "$sudoers_deceptive" | while read -r line; do
+            # Get the next non-comment line after the comment
+            local file=$(echo "$line" | cut -d: -f1)
+            local linenum=$(echo "$line" | cut -d: -f2)
+            local nextline=$(sed -n "$((linenum+1))p" "$file" 2>/dev/null)
+            
+            if [ -n "$nextline" ] && ! echo "$nextline" | grep -q "^#"; then
+                echo -e "  Comment: $(echo "$line" | cut -d: -f3-)"
+                echo -e "  Followed by: $nextline"
+                
+                # Check if the actual rule is suspicious
+                if echo "$nextline" | grep -qiE "NOPASSWD|ALL.*ALL|!authenticate"; then
+                    echo -e "${red}    ⚠ SUSPICIOUS: Security comment precedes dangerous rule!${reset}"
+                    ((THREATS_FOUND++))
+                fi
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: at.allow/cron.allow whitelist abuse
+# Why setters use it: Whitelist files can lock out defenders
+# Why teams miss it: Allow files seem security-positive
+################################################################################
+check_at_cron_whitelist_abuse() {
+    echo -e "${yellow}${bold}[HIGH] Checking at.allow/cron.allow Whitelist Abuse${reset}"
+    
+    # Check cron.allow
+    if [ -f /etc/cron.allow ]; then
+        local cron_users=$(cat /etc/cron.allow 2>/dev/null)
+        echo -e "${cyan}cron.allow restricts cron to:${reset}"
+        echo "$cron_users" | sed 's/^/    /'
+        
+        # Check if root is excluded (would break things)
+        if ! echo "$cron_users" | grep -q "^root$"; then
+            echo -e "${yellow}    Note: root not explicitly listed${reset}"
+        fi
+        
+        # Check for unusual users
+        echo "$cron_users" | while read -r user; do
+            [ -z "$user" ] && continue
+            if ! id "$user" &>/dev/null; then
+                echo -e "${red}    ⚠ Non-existent user in cron.allow: $user${reset}"
+                ((THREATS_FOUND++))
+            fi
+        done
+    fi
+    
+    # Check at.allow
+    if [ -f /etc/at.allow ]; then
+        echo -e "${cyan}at.allow restricts at to:${reset}"
+        cat /etc/at.allow 2>/dev/null | sed 's/^/    /'
+    fi
+    
+    # Check if deny files have suspicious entries
+    if [ -f /etc/cron.deny ]; then
+        local denied=$(cat /etc/cron.deny 2>/dev/null)
+        if echo "$denied" | grep -qE "^root$|admin"; then
+            echo -e "${red}⚠ CRITICAL: root or admin in cron.deny!${reset}"
+            ((THREATS_FOUND++))
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Auditd rule overflow/suppression attacks
+# Why setters use it: Prevents logging of malicious activity
+# Why teams miss it: Audit rules seem complex, rarely fully reviewed
+################################################################################
+check_auditd_suppression() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Auditd Suppression Attacks${reset}"
+    
+    if [ -d /etc/audit/rules.d ]; then
+        for rules_file in /etc/audit/rules.d/*.rules; do
+            [ ! -f "$rules_file" ] && continue
+            
+            # Check for exclude rules
+            local excludes=$(grep -E "^-a\s+(never|exclude)" "$rules_file" 2>/dev/null | grep -v "^#")
+            if [ -n "$excludes" ]; then
+                echo -e "${yellow}⚠ Audit exclusion rules in $(basename "$rules_file"):${reset}"
+                echo "$excludes" | sed 's/^/    /'
+                
+                # Check if excluding important syscalls
+                if echo "$excludes" | grep -qE "execve|connect|open|unlink"; then
+                    echo -e "${red}    ⚠ Excludes critical syscalls!${reset}"
+                    ((THREATS_FOUND++))
+                fi
+            fi
+            
+            # Check for rate limiting that could cause loss
+            local rate=$(grep -E "^-r\s+[0-9]|^-b\s+[0-9]" "$rules_file" 2>/dev/null)
+            if [ -n "$rate" ]; then
+                # Extract rate value
+                local rate_val=$(echo "$rate" | grep -oP '\-r\s+\K[0-9]+' | head -1)
+                if [ -n "$rate_val" ] && [ "$rate_val" -lt 100 ]; then
+                    echo -e "${yellow}⚠ Low audit rate limit: $rate_val (may drop events)${reset}"
+                fi
+            fi
+        done
+    fi
+    
+    # Check for -D (delete all rules) in unexpected places
+    local delete_rules=$(grep -rn "^-D" /etc/audit/rules.d/ 2>/dev/null | grep -v "^#")
+    local delete_count=$(echo "$delete_rules" | grep -c "^" || echo 0)
+    if [ "$delete_count" -gt 1 ]; then
+        echo -e "${yellow}⚠ Multiple -D (delete rules) found - could be hiding rule deletion${reset}"
+    fi
+    echo ""
+}
+
+# Run adversarial checks
+check_rescue_emergency_backdoors
+check_path_poisoning
+check_xdg_autostart_masking
+check_fake_compliance_comments
+check_at_cron_whitelist_abuse
+check_auditd_suppression
+
+################################################################################
 # RKHunter Scan
 ################################################################################
 
