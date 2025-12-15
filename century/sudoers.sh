@@ -731,6 +731,107 @@ check_capability_escalation() {
 }
 
 ################################################################################
+# PHASE IV: Scoring Engine Awareness for Sudo/Privilege Management
+# These catch over-hardening mistakes and sudoers scoring traps
+################################################################################
+check_sudo_scoring_traps() {
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${bold}${cyan}        Phase IV: Sudo Scoring Engine Awareness${reset}"
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo ""
+    
+    ############################################################################
+    # Validate sudoers syntax BEFORE any changes
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Validating Sudoers Syntax${reset}"
+    
+    if command -v visudo &>/dev/null; then
+        if visudo -c &>/dev/null; then
+            echo -e "${green}✓ Sudoers syntax is valid${reset}"
+        else
+            echo -e "${red}⚠ SUDOERS HAS SYNTAX ERRORS - sudo may be broken!${reset}"
+            visudo -c 2>&1 | head -5
+            log_scoring_warning "SUDOERS_SYNTAX" "sudoers has syntax errors" "Run 'visudo' to fix"
+        fi
+    fi
+    echo ""
+    
+    ############################################################################
+    # Check for users/groups that MUST have sudo access
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking Required Sudo Access${reset}"
+    
+    local sudo_users=$(getent group sudo 2>/dev/null | cut -d: -f4)
+    local admin_users=$(getent group admin 2>/dev/null | cut -d: -f4)
+    
+    echo -e "${cyan}Users with sudo access:${reset}"
+    echo "  sudo group: ${sudo_users:-none}"
+    echo "  admin group: ${admin_users:-none}"
+    
+    # Check if primary user has sudo access
+    if [ -n "$SUDO_USER" ]; then
+        if ! echo "$sudo_users,$admin_users" | grep -q "$SUDO_USER"; then
+            echo -e "${red}⚠ Current user '$SUDO_USER' may lose sudo access!${reset}"
+            log_scoring_warning "SUDO_ACCESS" "Running user may lose sudo access" "Ensure required admin has sudo"
+        fi
+    fi
+    
+    # Warn about removing ALL sudoers entries
+    local sudoers_entries=$(grep -E "^\s*[^#%].*ALL=" /etc/sudoers /etc/sudoers.d/* 2>/dev/null | wc -l)
+    if [ "$sudoers_entries" -lt 2 ]; then
+        echo -e "${yellow}⚠ Very few sudoers entries - verify required admins have access${reset}"
+    fi
+    echo ""
+    
+    ############################################################################
+    # Check for duplicate entries in sudoers.d that might conflict
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking for Sudoers Conflicts${reset}"
+    
+    if [ -d /etc/sudoers.d ]; then
+        # Check for same user in multiple files
+        for user in $(grep -hE "^[a-zA-Z]" /etc/sudoers.d/* 2>/dev/null | awk '{print $1}' | sort -u); do
+            local files=$(grep -l "^$user " /etc/sudoers.d/* 2>/dev/null | wc -l)
+            if [ "$files" -gt 1 ]; then
+                echo -e "${yellow}⚠ User '$user' appears in multiple sudoers.d files${reset}"
+                grep -l "^$user " /etc/sudoers.d/* 2>/dev/null | sed 's/^/    /'
+            fi
+        done
+    fi
+    echo ""
+    
+    ############################################################################
+    # Check for common scoring requirements
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking Common Sudo Scoring Items${reset}"
+    
+    # Check if root has direct sudo entry (usually should)
+    if grep -qE "^root\s+ALL" /etc/sudoers 2>/dev/null; then
+        echo -e "${green}✓ root has sudo entry${reset}"
+    else
+        echo -e "${yellow}⚠ root may be missing from sudoers${reset}"
+    fi
+    
+    # Check if %sudo or %admin group is configured
+    if grep -qE "^%sudo|^%admin" /etc/sudoers 2>/dev/null; then
+        echo -e "${green}✓ sudo/admin group is configured${reset}"
+    else
+        echo -e "${yellow}⚠ No sudo/admin group in sudoers - group members can't sudo${reset}"
+    fi
+    
+    # Check for secure_path (common scoring item)
+    if grep -qE "^Defaults\s+secure_path" /etc/sudoers 2>/dev/null; then
+        echo -e "${green}✓ secure_path is set${reset}"
+    else
+        echo -e "${yellow}⚠ secure_path not set - may be a scoring item${reset}"
+    fi
+    echo ""
+}
+
+# Run Phase IV scoring checks
+check_sudo_scoring_traps
+
+################################################################################
 # MAIN: Run all sudo security checks
 ################################################################################
 

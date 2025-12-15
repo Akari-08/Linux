@@ -1076,6 +1076,109 @@ check_mint_service_persistence() {
 # Run Phase III Mint-specific service checks
 check_mint_service_persistence
 
+################################################################################
+# PHASE IV: Scoring Engine Awareness for Service Management
+# These catch over-hardening mistakes and service scoring traps
+################################################################################
+check_service_scoring_traps() {
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${bold}${cyan}        Phase IV: Service Scoring Engine Awareness${reset}"
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo ""
+    
+    ############################################################################
+    # Identify services that are typically REQUIRED for competition
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Required Services (DO NOT DISABLE)${reset}"
+    
+    local required_services="ssh sshd networking NetworkManager systemd-networkd systemd-resolved dbus lightdm gdm sddm"
+    
+    echo -e "${cyan}These services are typically required:${reset}"
+    for svc in $required_services; do
+        local status=$(systemctl is-active "$svc" 2>/dev/null || echo "unknown")
+        local enabled=$(systemctl is-enabled "$svc" 2>/dev/null || echo "unknown")
+        
+        if [ "$status" = "active" ] || [ "$enabled" = "enabled" ]; then
+            echo -e "${green}  ✓ $svc ($status, $enabled)${reset}"
+        elif [ "$status" != "unknown" ]; then
+            echo -e "${red}  ⚠ $svc is NOT ACTIVE - may lose points if required!${reset}"
+            log_scoring_warning "SERVICE_REQUIRED" "$svc is not active" "Verify with README if this should be running"
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # Check for services that are enabled but masked (won't score)
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking for Masked-but-Enabled Services${reset}"
+    
+    local masked_services=$(systemctl list-unit-files --state=masked 2>/dev/null | awk 'NR>1 && NF>0 {print $1}' | grep -v "^$")
+    
+    for svc in $masked_services; do
+        # Check if there's also an enable attempt
+        if [ -L "/etc/systemd/system/multi-user.target.wants/$svc" ] 2>/dev/null; then
+            echo -e "${red}⚠ $svc is MASKED but has enable symlink - CONFUSING STATE${reset}"
+            log_scoring_warning "SERVICE_MASKED" "$svc is masked but has enable symlink" "Either unmask or remove symlink"
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # Check for required security services that should be running
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Security Services Status${reset}"
+    
+    local security_services="ufw iptables firewalld apparmor auditd"
+    
+    for svc in $security_services; do
+        local status=$(systemctl is-active "$svc" 2>/dev/null || echo "inactive")
+        local enabled=$(systemctl is-enabled "$svc" 2>/dev/null || echo "disabled")
+        
+        if [ "$status" = "active" ]; then
+            echo -e "${green}  ✓ $svc is active${reset}"
+        else
+            # Check if service exists but is not running
+            if systemctl list-unit-files "$svc.service" &>/dev/null 2>&1; then
+                echo -e "${yellow}  ⚠ $svc is installed but not active - may need to be running${reset}"
+            fi
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # Check for services that SHOULD be disabled (common scoring items)
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Commonly Scored Insecure Services${reset}"
+    
+    local insecure_services="telnet rsh rlogin rexec tftp vsftpd ftp nis avahi-daemon cups bluetooth samba smbd nmbd"
+    
+    for svc in $insecure_services; do
+        local status=$(systemctl is-active "$svc" 2>/dev/null || echo "inactive")
+        local enabled=$(systemctl is-enabled "$svc" 2>/dev/null || echo "disabled")
+        
+        if [ "$status" = "active" ] || [ "$enabled" = "enabled" ]; then
+            echo -e "${red}  ⚠ $svc is ACTIVE/ENABLED - usually needs disabling${reset}"
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # Check systemd unit file syntax before changes
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Validating Systemd Configuration${reset}"
+    
+    if systemctl daemon-reload 2>&1 | grep -qi "error\|warning"; then
+        echo -e "${red}⚠ systemd configuration has errors${reset}"
+        systemctl daemon-reload 2>&1 | head -5
+    else
+        echo -e "${green}✓ systemd configuration is valid${reset}"
+    fi
+    echo ""
+}
+
+# Run Phase IV scoring checks
+check_service_scoring_traps
+
 echo -e "${cyan}${bold}=== SERVICE HARDENING ===${reset}"
 echo ""
 

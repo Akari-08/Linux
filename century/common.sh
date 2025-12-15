@@ -1044,3 +1044,372 @@ check_mintreport_abuse() {
     fi
     return 1
 }
+
+################################################################################
+# PHASE IV: Scoring-Engine & Competition-Aware Detection Functions
+# These catch scoring traps, over-hardening penalties, and config conflicts
+################################################################################
+
+# Check if a config value appears in multiple files (last one wins trap)
+# Usage: check_config_conflict "setting_name" "file1" "file2" ...
+check_config_conflict() {
+    local setting="$1"
+    shift
+    local files=("$@")
+    local found_in=""
+    local count=0
+    
+    for file in "${files[@]}"; do
+        [ ! -f "$file" ] && continue
+        if grep -qE "^[^#]*${setting}" "$file" 2>/dev/null; then
+            found_in="${found_in}$file "
+            ((count++))
+        fi
+    done
+    
+    if [ "$count" -gt 1 ]; then
+        echo "CONFLICT: $setting defined in multiple files: $found_in"
+        return 0
+    fi
+    return 1
+}
+
+# Check if a setting is in the WRONG file (scoring won't count)
+# Usage: check_setting_wrong_file "setting" "expected_file" "wrong_file"
+check_setting_wrong_file() {
+    local setting="$1"
+    local expected_file="$2"
+    local wrong_file="$3"
+    
+    # Check if setting is in wrong file but not in expected file
+    if [ -f "$wrong_file" ] && grep -qE "^[^#]*${setting}" "$wrong_file" 2>/dev/null; then
+        if [ ! -f "$expected_file" ] || ! grep -qE "^[^#]*${setting}" "$expected_file" 2>/dev/null; then
+            echo "WRONG_FILE: $setting is in $wrong_file but should be in $expected_file"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+# Check if a setting is commented when it should be active (scoring trap)
+# Usage: check_setting_commented "file" "setting"
+check_setting_commented() {
+    local file="$1"
+    local setting="$2"
+    
+    [ ! -f "$file" ] && return 1
+    
+    # Check if setting is commented but not active
+    local commented=$(grep -E "^#.*${setting}" "$file" 2>/dev/null | head -1)
+    local active=$(grep -E "^[^#]*${setting}" "$file" 2>/dev/null | head -1)
+    
+    if [ -n "$commented" ] && [ -z "$active" ]; then
+        echo "COMMENTED: $setting appears commented in $file"
+        return 0
+    fi
+    return 1
+}
+
+# Check if a service is enabled but masked (appears enabled, won't start)
+# Usage: check_service_masked_enabled "service_name"
+check_service_masked_enabled() {
+    local service="$1"
+    
+    local is_masked=$(systemctl is-enabled "$service" 2>/dev/null | grep -q "masked" && echo "yes")
+    local is_linked=$(systemctl show "$service" -p LoadState 2>/dev/null | grep -q "masked" && echo "yes")
+    
+    if [ "$is_masked" = "yes" ] || [ "$is_linked" = "yes" ]; then
+        # Check if there's also an enable symlink
+        if [ -L "/etc/systemd/system/multi-user.target.wants/${service}.service" ]; then
+            echo "MASKED_BUT_LINKED: $service is masked but has enable symlink"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+# Check for required system users that should NOT be disabled/removed
+# Usage: check_required_user "username"
+check_required_user() {
+    local user="$1"
+    
+    # Known system users that should never be removed
+    local required_users="root daemon bin sys sync games man lp mail news uucp proxy www-data backup list irc gnats nobody systemd-network systemd-resolve messagebus syslog"
+    
+    if echo "$required_users" | grep -qw "$user"; then
+        return 0  # Is a required user
+    fi
+    return 1  # Not a required user
+}
+
+# Check if a user is required for scoring (competition admin)
+# Usage: is_scoring_admin "username"
+is_scoring_admin() {
+    local user="$1"
+    
+    # CyberPatriot scoring users (common patterns)
+    local scoring_patterns="cyberpatriot cp_ cpad admin sysadmin"
+    
+    for pattern in $scoring_patterns; do
+        if echo "$user" | grep -qi "$pattern"; then
+            return 0  # Likely a scoring admin
+        fi
+    done
+    
+    # Check if user is in sudo/admin group
+    if groups "$user" 2>/dev/null | grep -qE "sudo|admin|wheel"; then
+        # Could be required admin
+        echo "POTENTIAL_REQUIRED_ADMIN"
+        return 0
+    fi
+    
+    return 1
+}
+
+# Check if disabling a service would break required functionality
+# Usage: check_service_dependency "service_to_disable"
+check_service_dependency() {
+    local service="$1"
+    
+    # Services that are typically required for CyberPatriot
+    local required_services="ssh sshd networking NetworkManager systemd-resolved dbus lightdm gdm"
+    
+    for req in $required_services; do
+        if [ "$service" = "$req" ]; then
+            echo "REQUIRED_SERVICE: $service is typically required for competition"
+            return 0
+        fi
+    done
+    
+    # Check if other services depend on this one
+    local dependents=$(systemctl list-dependencies --reverse "$service" 2>/dev/null | grep -v "^$service")
+    if [ -n "$dependents" ]; then
+        echo "HAS_DEPENDENTS: $service has dependent services"
+        return 0
+    fi
+    
+    return 1
+}
+
+# Check for duplicate config entries (last one wins trap)
+# Usage: check_duplicate_config "file" "setting"
+check_duplicate_config() {
+    local file="$1"
+    local setting="$2"
+    
+    [ ! -f "$file" ] && return 1
+    
+    local count=$(grep -cE "^[^#]*${setting}" "$file" 2>/dev/null)
+    
+    if [ "$count" -gt 1 ]; then
+        local lines=$(grep -nE "^[^#]*${setting}" "$file" 2>/dev/null)
+        echo "DUPLICATE: $setting appears $count times in $file"
+        echo "Lines: $lines"
+        return 0
+    fi
+    return 1
+}
+
+# Check if GUI settings match system config
+# Usage: check_gui_config_mismatch "setting" "expected_value" "gui_source"
+check_gui_config_mismatch() {
+    local setting="$1"
+    local sys_value="$2"
+    local gui_cmd="$3"
+    
+    local gui_value=$(eval "$gui_cmd" 2>/dev/null)
+    
+    if [ -n "$gui_value" ] && [ "$gui_value" != "$sys_value" ]; then
+        echo "GUI_MISMATCH: $setting: GUI=$gui_value, System=$sys_value"
+        return 0
+    fi
+    return 1
+}
+
+# Warn before potentially dangerous operation
+# Usage: warn_before_action "action" "potential_issue"
+warn_before_action() {
+    local action="$1"
+    local issue="$2"
+    
+    echo -e "${yellow}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${yellow}⚠ WARNING: Potential Scoring Impact${reset}"
+    echo -e "${yellow}  Action: $action${reset}"
+    echo -e "${yellow}  Risk: $issue${reset}"
+    echo -e "${yellow}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+}
+
+# Check if over-hardening would break sudo access
+# Usage: check_sudo_access_risk "action"
+check_sudo_access_risk() {
+    local action="$1"
+    
+    # Get current sudo users
+    local sudo_users=$(getent group sudo 2>/dev/null | cut -d: -f4)
+    local admin_users=$(getent group admin 2>/dev/null | cut -d: -f4)
+    
+    if [ -z "$sudo_users" ] && [ -z "$admin_users" ]; then
+        echo "RISK: No users in sudo/admin groups - removing sudoers entries could lock out access"
+        return 0
+    fi
+    
+    return 1
+}
+
+# Check if package management would be broken
+# Usage: check_apt_functionality
+check_apt_functionality() {
+    # Quick apt check
+    if ! apt-get check &>/dev/null; then
+        echo "APT_BROKEN: apt-get check failed - package management may be broken"
+        return 0
+    fi
+    
+    # Check if dpkg is in a good state
+    if [ -f /var/lib/dpkg/lock-frontend ]; then
+        if fuser /var/lib/dpkg/lock-frontend &>/dev/null; then
+            echo "APT_LOCKED: dpkg is locked - another process may be using it"
+            return 0
+        fi
+    fi
+    
+    return 0
+}
+
+# Check for config override that would negate a fix (sshd_config.d, sudoers.d, etc)
+# Usage: check_dropin_override "config_dir" "setting" "expected_value"
+check_dropin_override() {
+    local config_dir="$1"
+    local setting="$2"
+    local expected_value="$3"
+    
+    [ ! -d "$config_dir" ] && return 1
+    
+    for conf in "$config_dir"/*; do
+        [ ! -f "$conf" ] && continue
+        
+        local override=$(grep -E "^[^#]*${setting}" "$conf" 2>/dev/null | tail -1)
+        if [ -n "$override" ]; then
+            # Check if it contradicts expected value
+            if ! echo "$override" | grep -qE "${expected_value}"; then
+                echo "OVERRIDE: $conf overrides $setting with different value"
+                echo "Override: $override"
+                return 0
+            fi
+        fi
+    done
+    
+    return 1
+}
+
+# Comprehensive pre-action safety check
+# Usage: pre_action_safety_check "action_type" "target"
+pre_action_safety_check() {
+    local action_type="$1"
+    local target="$2"
+    local warnings=""
+    
+    case "$action_type" in
+        "disable_user")
+            if check_required_user "$target"; then
+                warnings="${warnings}System user should not be disabled\n"
+            fi
+            if is_scoring_admin "$target"; then
+                warnings="${warnings}May be a required admin account\n"
+            fi
+            ;;
+        "disable_service")
+            local dep_check=$(check_service_dependency "$target")
+            if [ -n "$dep_check" ]; then
+                warnings="${warnings}${dep_check}\n"
+            fi
+            ;;
+        "modify_sudoers")
+            local sudo_check=$(check_sudo_access_risk "$target")
+            if [ -n "$sudo_check" ]; then
+                warnings="${warnings}${sudo_check}\n"
+            fi
+            ;;
+        "modify_pam")
+            warnings="${warnings}PAM changes can lock out all authentication - test first\n"
+            ;;
+        "modify_ssh")
+            local override=$(check_dropin_override "/etc/ssh/sshd_config.d" "$target" "")
+            if [ -n "$override" ]; then
+                warnings="${warnings}${override}\n"
+            fi
+            ;;
+    esac
+    
+    if [ -n "$warnings" ]; then
+        echo -e "$warnings"
+        return 0
+    fi
+    return 1
+}
+
+# Log scoring-related warning
+log_scoring_warning() {
+    local category="$1"
+    local description="$2"
+    local recommendation="$3"
+    
+    local log_file="${LOGGING_DIR}/scoring_warnings.txt"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    
+    echo "[$timestamp] [$category] $description" >> "$log_file"
+    [ -n "$recommendation" ] && echo "    Recommendation: $recommendation" >> "$log_file"
+}
+
+# Validate sshd_config syntax before restart
+validate_sshd_config() {
+    if command_exists sshd; then
+        if ! sshd -t &>/dev/null; then
+            echo "SSHD_CONFIG_INVALID: sshd_config has syntax errors"
+            sshd -t 2>&1
+            return 1
+        fi
+    fi
+    return 0
+}
+
+# Validate sudoers syntax before applying
+validate_sudoers_syntax() {
+    if command_exists visudo; then
+        if ! visudo -c &>/dev/null; then
+            echo "SUDOERS_INVALID: sudoers has syntax errors"
+            visudo -c 2>&1
+            return 1
+        fi
+    fi
+    return 0
+}
+
+# Check for settings that look secure but lose points
+check_false_security_settings() {
+    local findings=""
+    
+    # ASLR set to 1 instead of 2 (looks secure but weak)
+    local aslr=$(sysctl -n kernel.randomize_va_space 2>/dev/null)
+    if [ "$aslr" = "1" ]; then
+        findings="${findings}ASLR set to 1 (partial) - should be 2 (full)\n"
+    fi
+    
+    # Password max days set too high (looks like it's set, but too permissive)
+    local pass_max=$(grep "^PASS_MAX_DAYS" /etc/login.defs 2>/dev/null | awk '{print $2}')
+    if [ -n "$pass_max" ] && [ "$pass_max" -gt 90 ]; then
+        findings="${findings}PASS_MAX_DAYS=$pass_max (>90 may not get points)\n"
+    fi
+    
+    # PermitRootLogin set to 'prohibit-password' instead of 'no'
+    local root_login=$(grep -E "^PermitRootLogin" /etc/ssh/sshd_config 2>/dev/null | awk '{print $2}')
+    if [ "$root_login" = "prohibit-password" ] || [ "$root_login" = "without-password" ]; then
+        findings="${findings}PermitRootLogin=$root_login (may need 'no' for points)\n"
+    fi
+    
+    if [ -n "$findings" ]; then
+        echo -e "$findings"
+        return 0
+    fi
+    return 1
+}

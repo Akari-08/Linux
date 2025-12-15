@@ -809,6 +809,120 @@ check_match_block_scoped_backdoors
 check_authorized_keys_command_abuse
 check_sshd_include_backdoors
 
+################################################################################
+# PHASE IV: Scoring Engine Awareness & Config Conflict Detection
+# These catch scoring traps that cause teams to lose points
+################################################################################
+check_ssh_scoring_traps() {
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${bold}${cyan}        Phase IV: SSH Scoring Engine Awareness${reset}"
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo ""
+    
+    ############################################################################
+    # Check for duplicate settings (last one wins - may not get points)
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking for Duplicate SSH Settings${reset}"
+    
+    local critical_settings="PermitRootLogin PasswordAuthentication PermitEmptyPasswords UsePAM X11Forwarding"
+    
+    for setting in $critical_settings; do
+        local dup_check=$(check_duplicate_config "$SSHD_CONFIG" "$setting")
+        if [ -n "$dup_check" ]; then
+            echo -e "${red}⚠ $dup_check${reset}"
+            log_scoring_warning "SSH_DUPLICATE" "$setting appears multiple times" "Remove duplicates - only last occurrence is used"
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # Check for drop-in overrides that negate main config
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking for Drop-in Overrides${reset}"
+    
+    if [ -d /etc/ssh/sshd_config.d ]; then
+        for setting in PermitRootLogin PasswordAuthentication; do
+            local main_value=$(grep -E "^${setting}" "$SSHD_CONFIG" 2>/dev/null | tail -1 | awk '{print $2}')
+            
+            for conf in /etc/ssh/sshd_config.d/*.conf; do
+                [ ! -f "$conf" ] && continue
+                local override=$(grep -E "^${setting}" "$conf" 2>/dev/null | tail -1 | awk '{print $2}')
+                
+                if [ -n "$override" ] && [ "$override" != "$main_value" ]; then
+                    echo -e "${red}⚠ CONFLICT: $setting${reset}"
+                    echo -e "    Main config: $main_value"
+                    echo -e "    $(basename "$conf"): $override (THIS VALUE WINS)"
+                    log_scoring_warning "SSH_OVERRIDE" "$conf overrides $setting" "Fix drop-in or main config"
+                fi
+            done
+        done
+    fi
+    echo ""
+    
+    ############################################################################
+    # Check for commented-but-not-active settings (looks set but isn't)
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking for Commented Settings${reset}"
+    
+    for setting in PermitRootLogin PasswordAuthentication PermitEmptyPasswords; do
+        local commented=$(grep -E "^#\s*${setting}" "$SSHD_CONFIG" 2>/dev/null | head -1)
+        local active=$(grep -E "^${setting}" "$SSHD_CONFIG" 2>/dev/null | head -1)
+        
+        if [ -n "$commented" ] && [ -z "$active" ]; then
+            echo -e "${yellow}⚠ $setting is commented but not active - won't get points${reset}"
+            echo "    Found: $commented"
+            log_scoring_warning "SSH_COMMENTED" "$setting is commented out" "Uncomment and set value"
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # Check for "looks secure but loses points" settings
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking for False-Security Settings${reset}"
+    
+    # prohibit-password vs no
+    local root_login=$(grep -E "^PermitRootLogin" "$SSHD_CONFIG" 2>/dev/null | tail -1 | awk '{print $2}')
+    if [ "$root_login" = "prohibit-password" ] || [ "$root_login" = "without-password" ]; then
+        echo -e "${yellow}⚠ PermitRootLogin=$root_login - some scoring engines require 'no'${reset}"
+        log_scoring_warning "SSH_PARTIAL" "PermitRootLogin is partial, not fully disabled" "Consider changing to 'no'"
+    fi
+    
+    # Check if Protocol 2 only is set (Protocol directive deprecated in newer SSH)
+    local protocol=$(grep -E "^Protocol" "$SSHD_CONFIG" 2>/dev/null | tail -1)
+    if [ -z "$protocol" ]; then
+        # Check OpenSSH version - Protocol is deprecated in 7.4+
+        local ssh_version=$(ssh -V 2>&1 | grep -oP 'OpenSSH_\K[0-9]+\.[0-9]+')
+        if [ -n "$ssh_version" ]; then
+            local major=$(echo "$ssh_version" | cut -d. -f1)
+            local minor=$(echo "$ssh_version" | cut -d. -f2)
+            if [ "$major" -lt 7 ] || ([ "$major" -eq 7 ] && [ "$minor" -lt 4 ]); then
+                echo -e "${yellow}⚠ Protocol directive missing (older SSH version)${reset}"
+            fi
+        fi
+    fi
+    echo ""
+    
+    ############################################################################
+    # Pre-restart validation
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Validating SSHD Configuration${reset}"
+    
+    if command_exists sshd; then
+        if sshd -t 2>/dev/null; then
+            echo -e "${green}✓ sshd_config syntax is valid${reset}"
+        else
+            echo -e "${red}⚠ sshd_config has SYNTAX ERRORS - SSH may fail to restart!${reset}"
+            sshd -t 2>&1 | head -5
+            log_scoring_warning "SSH_SYNTAX" "sshd_config has syntax errors" "Fix errors before restarting SSH"
+        fi
+    fi
+    echo ""
+}
+
+# Run Phase IV scoring checks
+check_ssh_scoring_traps
+
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        SSH Security Findings: $SSH_FINDINGS${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"

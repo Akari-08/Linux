@@ -966,6 +966,132 @@ check_mint_user_persistence() {
 # Run Phase III Mint user checks
 check_mint_user_persistence
 
+################################################################################
+# PHASE IV: Scoring Engine Awareness for User Management
+# These catch over-hardening mistakes and scoring traps
+################################################################################
+check_user_scoring_traps() {
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${bold}${cyan}        Phase IV: User Scoring Engine Awareness${reset}"
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo ""
+    
+    ############################################################################
+    # Check for potential scoring admin accounts
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Identifying Potential Required Admin Accounts${reset}"
+    
+    local admin_users=$(getent group sudo 2>/dev/null | cut -d: -f4 | tr ',' '\n')
+    local wheel_users=$(getent group admin 2>/dev/null | cut -d: -f4 | tr ',' '\n')
+    
+    echo -e "${cyan}Users in sudo/admin groups (may be required):${reset}"
+    for user in $admin_users $wheel_users; do
+        [ -z "$user" ] && continue
+        
+        # Check if this looks like a scoring-related account
+        if echo "$user" | grep -qiE "cyberpatriot|cpad|admin|sysadmin|operator"; then
+            echo -e "${yellow}  ⚠ $user - LIKELY REQUIRED ADMIN${reset}"
+            log_scoring_warning "REQUIRED_USER" "$user appears to be a required admin" "Do NOT remove without checking README"
+        else
+            echo -e "  • $user"
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # Warn about users that should NOT be removed
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] System Users That Should Not Be Removed${reset}"
+    
+    local protected_users="root daemon bin sys sync games man lp mail news uucp proxy www-data backup list irc gnats nobody systemd-network systemd-resolve messagebus syslog _apt lightdm gdm"
+    
+    echo -e "${cyan}These users are required for system operation:${reset}"
+    echo -e "  ${protected_users}" | fold -s -w 60 | sed 's/^/  /'
+    echo ""
+    
+    ############################################################################
+    # Check for locked admin accounts (could lose points)
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking for Improperly Locked Admin Accounts${reset}"
+    
+    for user in $admin_users $wheel_users; do
+        [ -z "$user" ] && continue
+        
+        # Check if account is locked in shadow
+        local shadow_entry=$(getent shadow "$user" 2>/dev/null)
+        if echo "$shadow_entry" | grep -qE "^[^:]+:[\!\*]"; then
+            # Account is locked
+            echo -e "${yellow}⚠ Admin account '$user' is LOCKED${reset}"
+            echo -e "    This may cause point loss if they need to be usable"
+            log_scoring_warning "LOCKED_ADMIN" "Admin account $user is locked" "Verify with README if this should be unlocked"
+        fi
+    done
+    echo ""
+    
+    ############################################################################
+    # Check password policy values for scoring compliance
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking Password Policy Values${reset}"
+    
+    if [ -f /etc/login.defs ]; then
+        local pass_max=$(grep "^PASS_MAX_DAYS" /etc/login.defs 2>/dev/null | awk '{print $2}')
+        local pass_min=$(grep "^PASS_MIN_DAYS" /etc/login.defs 2>/dev/null | awk '{print $2}')
+        local pass_warn=$(grep "^PASS_WARN_AGE" /etc/login.defs 2>/dev/null | awk '{print $2}')
+        local pass_minlen=$(grep "^PASS_MIN_LEN" /etc/login.defs 2>/dev/null | awk '{print $2}')
+        
+        echo -e "${cyan}Current settings:${reset}"
+        echo "  PASS_MAX_DAYS: ${pass_max:-not set}"
+        echo "  PASS_MIN_DAYS: ${pass_min:-not set}"
+        echo "  PASS_WARN_AGE: ${pass_warn:-not set}"
+        echo "  PASS_MIN_LEN: ${pass_minlen:-not set}"
+        
+        # Common scoring requirements
+        if [ -n "$pass_max" ] && [ "$pass_max" -gt 90 ]; then
+            echo -e "${yellow}⚠ PASS_MAX_DAYS > 90 may not score (typical: 30-90)${reset}"
+        fi
+        if [ -n "$pass_min" ] && [ "$pass_min" -lt 1 ]; then
+            echo -e "${yellow}⚠ PASS_MIN_DAYS < 1 may not score (typical: 1-7)${reset}"
+        fi
+        if [ -n "$pass_warn" ] && [ "$pass_warn" -lt 7 ]; then
+            echo -e "${yellow}⚠ PASS_WARN_AGE < 7 may not score (typical: 7-14)${reset}"
+        fi
+    fi
+    echo ""
+    
+    ############################################################################
+    # Check for users in multiple privileged groups (may need some)
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking Privileged Group Memberships${reset}"
+    
+    local priv_groups="sudo wheel admin docker lxd"
+    
+    for user in $(awk -F: '$3 >= 1000 && $1 != "nobody" {print $1}' /etc/passwd); do
+        local user_groups=$(groups "$user" 2>/dev/null)
+        local priv_count=0
+        local found_groups=""
+        
+        for grp in $priv_groups; do
+            if echo "$user_groups" | grep -qw "$grp"; then
+                ((priv_count++))
+                found_groups="${found_groups}${grp} "
+            fi
+        done
+        
+        if [ "$priv_count" -gt 0 ]; then
+            echo -e "  $user is in: ${found_groups}"
+            
+            # Warn if removing from groups might lose points
+            if echo "$user" | grep -qiE "admin|sysadmin"; then
+                echo -e "${yellow}    ⚠ Removing from privileged groups may lose points${reset}"
+            fi
+        fi
+    done
+    echo ""
+}
+
+# Run Phase IV scoring checks
+check_user_scoring_traps
+
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        User List Management${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
