@@ -1,14 +1,15 @@
 #!/bin/bash
+################################################################################
+# Century Scripts - Bootloader Hardening & Boot Security Audit
+# Enhanced for CyberPatriot with comprehensive boot parameter detection
+# Covers: GRUB backdoors, insecure kernel params, init= override, single-user bypass
+################################################################################
 
 # bootloader_hardening.sh - CIS Benchmark 1.4 - Secure Boot Settings
 # Purpose: Configure GRUB bootloader for security
 # CIS Benchmarks: 1.4.1 through 1.4.4
 
-################################################################################
-# NOTE: Content/logic preserved. Only added colouring, helper logging wrappers
-#       and a prettier header for readability. Script behavior is unchanged.
-################################################################################
-
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common.sh"
 
 # Check if running as root
@@ -24,6 +25,235 @@ MAGENTA="\e[35m"
 RESET="\e[0m"
 BOLD="\e[1m"
 
+BOOT_FINDINGS=0
+
+################################################################################
+# FUNCTION: Log boot finding
+################################################################################
+log_boot_finding() {
+    local severity="$1"
+    local description="$2"
+    local details="$3"
+    
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$severity] $description" >> "${LOGGING_DIR}/boot_audit.txt"
+    [ -n "$details" ] && echo "    $details" >> "${LOGGING_DIR}/boot_audit.txt"
+}
+
+################################################################################
+# SECURITY CHECK: GRUB password protection
+################################################################################
+check_grub_password() {
+    echo -e "${RED}${BOLD}[CRITICAL] Checking GRUB Password Protection${RESET}"
+    
+    local grub_pass=false
+    
+    # Check 40_custom for password
+    if [ -f /etc/grub.d/40_custom ]; then
+        if grep -q "password_pbkdf2\|password " /etc/grub.d/40_custom 2>/dev/null; then
+            echo -e "${GREEN}✓ GRUB password configured in 40_custom${RESET}"
+            grub_pass=true
+        fi
+    fi
+    
+    # Check grub.cfg directly
+    if [ -f /boot/grub/grub.cfg ]; then
+        if grep -q "password_pbkdf2\|password " /boot/grub/grub.cfg 2>/dev/null; then
+            grub_pass=true
+        fi
+    fi
+    
+    if ! $grub_pass; then
+        echo -e "${RED}⚠ CRITICAL: GRUB has NO password protection!${RESET}"
+        echo -e "${RED}    Anyone can boot to single-user mode or modify boot params${RESET}"
+        log_boot_finding "CRITICAL" "No GRUB password configured" ""
+        ((BOOT_FINDINGS++))
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Dangerous kernel parameters
+################################################################################
+check_kernel_params() {
+    echo -e "${YELLOW}${BOLD}[HIGH] Checking Kernel Boot Parameters${RESET}"
+    
+    # Check current boot params
+    local cmdline=$(cat /proc/cmdline 2>/dev/null)
+    echo -e "${CYAN}Current boot params: $cmdline${RESET}"
+    
+    # Check for dangerous params
+    local dangerous_params="init=/bin/bash init=/bin/sh single S 1 debug nokaslr nopti nosmep nosmap"
+    
+    for param in $dangerous_params; do
+        if echo "$cmdline" | grep -qw "$param"; then
+            echo -e "${RED}⚠ Dangerous parameter in use: $param${RESET}"
+            log_boot_finding "HIGH" "Dangerous kernel parameter" "$param"
+            ((BOOT_FINDINGS++))
+        fi
+    done
+    
+    # Check GRUB default for dangerous params
+    if [ -f /etc/default/grub ]; then
+        local grub_params=$(grep "GRUB_CMDLINE_LINUX" /etc/default/grub 2>/dev/null)
+        
+        for param in $dangerous_params; do
+            if echo "$grub_params" | grep -qw "$param"; then
+                echo -e "${RED}⚠ Dangerous parameter in GRUB config: $param${RESET}"
+                log_boot_finding "HIGH" "Dangerous param in GRUB config" "$param"
+                ((BOOT_FINDINGS++))
+            fi
+        done
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: GRUB config permissions
+################################################################################
+check_grub_permissions() {
+    echo -e "${YELLOW}${BOLD}[HIGH] Checking GRUB Configuration Permissions${RESET}"
+    
+    local grub_cfg="/boot/grub/grub.cfg"
+    
+    if [ -f "$grub_cfg" ]; then
+        local perms=$(stat -c "%a" "$grub_cfg" 2>/dev/null)
+        local owner=$(stat -c "%U:%G" "$grub_cfg" 2>/dev/null)
+        
+        if [ "$owner" != "root:root" ]; then
+            echo -e "${RED}⚠ grub.cfg has wrong ownership: $owner${RESET}"
+            log_boot_finding "HIGH" "GRUB config wrong ownership" "$owner"
+            ((BOOT_FINDINGS++))
+        fi
+        
+        # Should be 400 or 600
+        if [ "$perms" != "400" ] && [ "$perms" != "600" ]; then
+            echo -e "${YELLOW}⚠ grub.cfg permissions: $perms (should be 400 or 600)${RESET}"
+        else
+            echo -e "${GREEN}✓ grub.cfg permissions OK: $perms${RESET}"
+        fi
+    fi
+    
+    # Check /etc/default/grub
+    if [ -f /etc/default/grub ]; then
+        local perms=$(stat -c "%a" /etc/default/grub 2>/dev/null)
+        if [ "$perms" = "666" ] || [ "$perms" = "777" ]; then
+            echo -e "${RED}⚠ /etc/default/grub is world-writable!${RESET}"
+            log_boot_finding "HIGH" "/etc/default/grub world-writable" "perms: $perms"
+            ((BOOT_FINDINGS++))
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Recovery mode
+################################################################################
+check_recovery_mode() {
+    echo -e "${CYAN}${BOLD}[MEDIUM] Checking Recovery Mode Configuration${RESET}"
+    
+    if [ -f /etc/default/grub ]; then
+        if grep -q 'GRUB_DISABLE_RECOVERY="true"' /etc/default/grub; then
+            echo -e "${GREEN}✓ GRUB recovery mode disabled${RESET}"
+        else
+            echo -e "${YELLOW}⚠ GRUB recovery mode is enabled (allows boot without authentication)${RESET}"
+        fi
+    fi
+    
+    # Check rescue.service and emergency.service
+    for service in rescue emergency; do
+        local unit_file=$(systemctl cat "${service}.service" 2>/dev/null)
+        if echo "$unit_file" | grep -q "ExecStart.*-sulogin"; then
+            echo -e "${GREEN}✓ ${service}.service requires authentication${RESET}"
+        else
+            echo -e "${YELLOW}⚠ ${service}.service may not require authentication${RESET}"
+        fi
+    done
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Root password
+################################################################################
+check_root_password() {
+    echo -e "${RED}${BOLD}[CRITICAL] Checking Root Account Security${RESET}"
+    
+    # Check if root password is set
+    local root_pass=$(getent shadow root | cut -d: -f2)
+    
+    if [ -z "$root_pass" ] || [ "$root_pass" = "*" ] || [ "$root_pass" = "!" ] || [ "$root_pass" = "!!" ]; then
+        echo -e "${RED}⚠ CRITICAL: Root has no password (can bypass boot security)!${RESET}"
+        log_boot_finding "CRITICAL" "Root account has no password" ""
+        ((BOOT_FINDINGS++))
+    else
+        echo -e "${GREEN}✓ Root password is set${RESET}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Init system manipulation
+################################################################################
+check_init_manipulation() {
+    echo -e "${CYAN}${BOLD}[MEDIUM] Checking Init System Configuration${RESET}"
+    
+    # Check default target
+    local default_target=$(systemctl get-default 2>/dev/null)
+    echo -e "${CYAN}Default target: $default_target${RESET}"
+    
+    if [ "$default_target" = "rescue.target" ] || [ "$default_target" = "emergency.target" ]; then
+        echo -e "${RED}⚠ System defaults to rescue/emergency mode!${RESET}"
+        log_boot_finding "HIGH" "System defaults to rescue mode" "$default_target"
+        ((BOOT_FINDINGS++))
+    fi
+    
+    # Check for custom init scripts
+    if [ -d /etc/rc.local.d ] || [ -f /etc/rc.local ]; then
+        if [ -f /etc/rc.local ] && [ -s /etc/rc.local ]; then
+            local content=$(grep -v "^#\|^$\|^exit 0" /etc/rc.local 2>/dev/null)
+            if [ -n "$content" ]; then
+                echo -e "${YELLOW}⚠ rc.local has content - verify it's legitimate${reset}"
+            fi
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# Run all boot security checks
+################################################################################
+
+echo ""
+echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo -e "${BOLD}${CYAN}        Century Boot Security Audit${RESET}"
+echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo ""
+
+check_grub_password
+check_kernel_params
+check_grub_permissions
+check_recovery_mode
+check_root_password
+check_init_manipulation
+
+echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo -e "${BOLD}${CYAN}        Boot Security Findings: $BOOT_FINDINGS${RESET}"
+echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo ""
+
+if [ "$BOOT_FINDINGS" -gt 0 ]; then
+    echo -e "${RED}⚠ Found $BOOT_FINDINGS boot security issues${RESET}"
+fi
+
+echo ""
+echo -e "${CYAN}${BOLD}=== BOOTLOADER HARDENING ===${RESET}"
+echo ""
+
 # Pretty header printer (non-destructive)
 print_pretty_header() {
     echo -e ""
@@ -36,7 +266,6 @@ print_pretty_header() {
 print_pretty_header
 
 # Logging setup
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_DIR="${SCRIPT_DIR}/logging"
 mkdir -p "${LOG_DIR}"
 
