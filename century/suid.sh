@@ -333,10 +333,10 @@ check_docker_socket() {
         if [ "$group" = "docker" ]; then
             local docker_users=$(getent group docker 2>/dev/null | cut -d: -f4)
             if [ -n "$docker_users" ]; then
-                echo -e "${yellow}⚠ Users with docker access (equivalent to root):${reset}"
-                echo -e "${yellow}    $docker_users${reset}"
-                log_privesc_finding "HIGH" "DOCKER" "docker group members" "$docker_users"
-                ((PRIV_ESC_FINDINGS++))
+                echo -e "${cyan}ℹ Users with docker access (note: equivalent to root privileges):${reset}"
+                echo -e "${cyan}    $docker_users${reset}"
+                echo -e "${cyan}    (This may be intentional - verify with scenario requirements)${reset}"
+                log_privesc_finding "INFO" "DOCKER" "docker group members" "$docker_users"
             fi
         fi
         

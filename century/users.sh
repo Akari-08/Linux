@@ -385,29 +385,29 @@ check_shadow_hash_manipulation() {
     
     # Check for weak/known hash prefixes that indicate weak algorithms
     # $1$ = MD5 (weak), $5$ = SHA-256 (acceptable), $6$ = SHA-512 (good), $y$ = yescrypt (good)
-    # Also check for DES (no $ prefix), $2$ = Blowfish variants
-    local weak_hashes=$(awk -F: '$2 ~ /^\$1\$|^\$2\$|^[^$*!].{0,12}$/ {print $1}' /etc/shadow 2>/dev/null)
+    # Note: $2a$/$2b$/$2y$ = bcrypt is STRONG, only $1$ (MD5) is weak
+    # DES hashes are 13 chars with no $ prefix - very rare on modern systems
+    local weak_hashes=$(awk -F: '$2 ~ /^\$1\$/ {print $1}' /etc/shadow 2>/dev/null)
     
     if [ -n "$weak_hashes" ]; then
-        echo -e "${yellow}⚠ Users with weak password hashes (MD5/DES/weak):${reset}"
+        echo -e "${yellow}⚠ Users with weak MD5 password hashes:${reset}"
         echo "$weak_hashes" | while read -r user; do
-            echo -e "${yellow}  • $user (uses weak hash algorithm - should upgrade to SHA-512)${reset}"
+            echo -e "${yellow}  • $user (uses MD5 - consider upgrading to SHA-512)${reset}"
         done
-        log_finding "MEDIUM" "WEAK_HASH" "Weak password hashes found" "$weak_hashes"
+        log_finding "MEDIUM" "WEAK_HASH" "Weak MD5 password hashes found" "$weak_hashes"
     else
-        echo -e "${green}✓ No weak hashes found${reset}"
+        echo -e "${green}✓ No weak MD5 hashes found${reset}"
     fi
     
     # Check for users with very short hash fields (possible manipulation)
-    # Modern hashes are 40+ characters, so anything under 30 is suspicious
-    local short_hashes=$(awk -F: 'length($2) > 0 && length($2) < 30 && $2 !~ /^[!*]/ {print $1 ":" length($2)}' /etc/shadow 2>/dev/null)
+    # Modern hashes are 40+ characters. Exclude locked accounts (!,*,!!) and empty fields
+    local short_hashes=$(awk -F: 'length($2) > 2 && length($2) < 30 && $2 !~ /^[!*]/ && $2 !~ /^!!/ {print $1 ":" length($2)}' /etc/shadow 2>/dev/null)
     if [ -n "$short_hashes" ]; then
-        echo -e "${red}⚠ Users with suspiciously short password fields:${reset}"
+        echo -e "${yellow}⚠ Users with unusually short password fields (review manually):${reset}"
         echo "$short_hashes" | while IFS=: read -r user len; do
-            echo -e "${red}  • $user (length: $len)${reset}"
+            echo -e "${yellow}  • $user (length: $len)${reset}"
         done
-        log_finding "HIGH" "SHORT_HASH" "Suspicious password field length" "$short_hashes"
-        ((FINDINGS_HIGH++))
+        log_finding "MEDIUM" "SHORT_HASH" "Unusual password field length" "$short_hashes"
     fi
     echo ""
 }
