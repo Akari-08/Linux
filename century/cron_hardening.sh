@@ -18,6 +18,9 @@ bold="\e[1m"
 
 CRON_FINDINGS=0
 
+# Define suspicious patterns for backdoor detection
+SUSPICIOUS_PATTERNS="nc |ncat |netcat |/dev/tcp|/dev/udp|curl.*\||wget.*\||python.*-c|perl.*-e|ruby.*-e|bash.*-i|mkfifo|mknod.*p|socat|telnet.*\||base64.*-d|openssl.*s_client"
+
 ################################################################################
 # FUNCTION: Log cron finding
 ################################################################################
@@ -275,8 +278,363 @@ check_anacron() {
 }
 
 ################################################################################
+# BACKDOOR CHECK: Cron scripts in /etc/cron.* directories
+################################################################################
+check_cron_directory_scripts() {
+    echo -e "${yellow}${bold}[HIGH] Checking Cron Directory Scripts${reset}"
+    
+    local cron_dirs="/etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly"
+    
+    for dir in $cron_dirs; do
+        [ ! -d "$dir" ] && continue
+        
+        for script in "$dir"/*; do
+            [ ! -f "$script" ] && continue
+            
+            local script_name=$(basename "$script")
+            
+            # Skip common/expected scripts using case statement
+            case "$script_name" in
+                .placeholder|0anacron|logrotate|man-db|apt|dpkg|passwd|shadow) continue ;;
+            esac
+            
+            # Check for suspicious content
+            local backdoor=$(grep -E "$SUSPICIOUS_PATTERNS" "$script" 2>/dev/null | grep -v "^#")
+            if [ -n "$backdoor" ]; then
+                echo -e "${red}⚠ Backdoor in $script:${reset}"
+                echo -e "${red}    $backdoor${reset}"
+                log_cron_finding "CRITICAL" "Backdoor in cron script" "$script"
+                ((CRON_FINDINGS++))
+            fi
+            
+            # Check permissions - should be 755 or 700, owned by root
+            local perms=$(stat -c "%a" "$script" 2>/dev/null)
+            local owner=$(stat -c "%U" "$script" 2>/dev/null)
+            
+            if [ "$owner" != "root" ]; then
+                echo -e "${yellow}⚠ $script not owned by root: $owner${reset}"
+                log_cron_finding "HIGH" "Cron script not owned by root" "$script"
+                ((CRON_FINDINGS++))
+            fi
+            
+            # Check if script is world-writable
+            if [ $((perms % 10 & 2)) -ne 0 ]; then
+                echo -e "${red}⚠ $script is world-writable!${reset}"
+                log_cron_finding "CRITICAL" "World-writable cron script" "$script"
+                ((CRON_FINDINGS++))
+            fi
+        done
+    done
+    
+    echo -e "${green}✓ Cron directory scripts check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Systemd path units (filesystem monitoring persistence)
+################################################################################
+check_systemd_path_units() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Systemd Path Units${reset}"
+    
+    # Path units trigger services when files/directories change
+    local path_units=$(systemctl list-units --type=path --all 2>/dev/null | grep -v "^$\|UNIT\|loaded units")
+    
+    if [ -n "$path_units" ]; then
+        echo -e "${cyan}Active path units:${reset}"
+        echo "$path_units" | head -10
+        
+        # Check custom path units
+        for path_file in /etc/systemd/system/*.path; do
+            [ ! -f "$path_file" ] && continue
+            
+            echo -e "${cyan}Custom path unit: $path_file${reset}"
+            
+            local watch_path=$(grep "^PathChanged\|^PathModified\|^PathExists" "$path_file" 2>/dev/null)
+            if [ -n "$watch_path" ]; then
+                echo -e "  Watching: $watch_path"
+            fi
+            
+            # Check associated service
+            local unit=$(grep "^Unit=" "$path_file" 2>/dev/null | cut -d= -f2)
+            [ -z "$unit" ] && unit=$(basename "$path_file" .path).service
+            
+            if [ -f "/etc/systemd/system/$unit" ]; then
+                local exec=$(grep "^ExecStart" "/etc/systemd/system/$unit" 2>/dev/null)
+                if echo "$exec" | grep -qE "$suspicious_patterns"; then
+                    echo -e "${red}⚠ Suspicious service triggered by path unit!${reset}"
+                    log_cron_finding "HIGH" "Suspicious path unit service" "$path_file"
+                    ((CRON_FINDINGS++))
+                fi
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Systemd socket activation
+################################################################################
+check_systemd_sockets() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Systemd Socket Activation${reset}"
+    
+    # Check for custom socket units
+    for socket_file in /etc/systemd/system/*.socket; do
+        [ ! -f "$socket_file" ] && continue
+        
+        echo -e "${cyan}Custom socket unit: $socket_file${reset}"
+        
+        local listen=$(grep "^Listen" "$socket_file" 2>/dev/null)
+        echo -e "  $listen"
+        
+        # Check for suspicious port bindings
+        if echo "$listen" | grep -qE "4444|5555|6666|1337|31337"; then
+            echo -e "${red}⚠ Socket listening on suspicious port!${reset}"
+            log_cron_finding "HIGH" "Suspicious socket port" "$socket_file"
+            ((CRON_FINDINGS++))
+        fi
+    done
+    
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Incron (inotify cron)
+################################################################################
+check_incron() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Incron Configuration${reset}"
+    
+    if command -v incrontab &>/dev/null; then
+        echo -e "${cyan}Incron is installed${reset}"
+        
+        # Check system incrontab
+        if [ -f /etc/incron.conf ]; then
+            echo -e "${cyan}Incron config found${reset}"
+        fi
+        
+        # Check incron.d directory
+        if [ -d /etc/incron.d ]; then
+            for inc in /etc/incron.d/*; do
+                [ ! -f "$inc" ] && continue
+                echo -e "${cyan}Incron tab: $inc${reset}"
+                cat "$inc" | while read -r line; do
+                    echo -e "  $line"
+                    
+                    if echo "$line" | grep -qE "$suspicious_patterns"; then
+                        echo -e "${red}⚠ Suspicious incron entry!${reset}"
+                        log_cron_finding "HIGH" "Suspicious incron entry" "$inc"
+                        ((CRON_FINDINGS++))
+                    fi
+                done
+            done
+        fi
+        
+        # Check user incrontabs
+        if [ -d /var/spool/incron ]; then
+            for tab in /var/spool/incron/*; do
+                [ ! -f "$tab" ] && continue
+                echo -e "${yellow}User incrontab: $(basename "$tab")${reset}"
+            done
+        fi
+    else
+        echo -e "${dim}Incron not installed${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Fcron
+################################################################################
+check_fcron() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Fcron Configuration${reset}"
+    
+    if command -v fcrontab &>/dev/null; then
+        echo -e "${cyan}Fcron is installed${reset}"
+        
+        if [ -d /var/spool/fcron ]; then
+            for tab in /var/spool/fcron/*; do
+                [ ! -f "$tab" ] && continue
+                echo -e "${yellow}Fcron tab: $(basename "$tab")${reset}"
+            done
+        fi
+    else
+        echo -e "${dim}Fcron not installed${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: XDG autostart (session-level persistence)
+################################################################################
+check_session_autostart() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Session Autostart${reset}"
+    
+    # System-wide autostart
+    if [ -d /etc/xdg/autostart ]; then
+        for desktop in /etc/xdg/autostart/*.desktop; do
+            [ ! -f "$desktop" ] && continue
+            
+            local exec=$(grep "^Exec=" "$desktop" 2>/dev/null | cut -d= -f2-)
+            local name=$(grep "^Name=" "$desktop" 2>/dev/null | cut -d= -f2-)
+            
+            if echo "$exec" | grep -qE "$suspicious_patterns"; then
+                echo -e "${red}⚠ Suspicious autostart: $name${reset}"
+                echo -e "${red}    Exec: $exec${reset}"
+                log_cron_finding "HIGH" "Suspicious XDG autostart" "$desktop"
+                ((CRON_FINDINGS++))
+            fi
+        done
+    fi
+    
+    echo ""
+}
+
+################################################################################
 # MAIN: Run all scheduled task security checks
 ################################################################################
+
+################################################################################
+# ADVERSARIAL: Backup/sync timers used for exfiltration
+# Why setters use it: Backup jobs are trusted, run as root, often have network access
+# Why teams miss it: Backups seem legitimate, network access expected
+################################################################################
+check_backup_timer_abuse() {
+    echo -e "${yellow}${bold}[HIGH] Checking Backup/Sync Timers for Data Exfiltration${reset}"
+    
+    # Look for backup-related timers
+    local backup_timers=$(systemctl list-timers --all 2>/dev/null | grep -iE "backup|sync|mirror|rsync|rclone|restic|borg|duplicity")
+    
+    if [ -n "$backup_timers" ]; then
+        echo -e "${cyan}Backup-related timers found:${reset}"
+        echo "$backup_timers" | while read -r line; do
+            local timer=$(echo "$line" | awk '{print $NF}')
+            [ -z "$timer" ] && continue
+            
+            echo -e "  • $timer"
+            
+            # Get the associated service
+            local service="${timer%.timer}.service"
+            local svc_file=$(systemctl show "$service" -p FragmentPath 2>/dev/null | cut -d= -f2)
+            
+            if [ -f "$svc_file" ]; then
+                local execstart=$(grep "^ExecStart" "$svc_file" 2>/dev/null)
+                
+                # Check for external destinations
+                if echo "$execstart" | grep -qE "@|://|s3:|sftp:|ftp:|http:|https:"; then
+                    echo -e "${yellow}    ⚠ Sends data to external destination${reset}"
+                    echo -e "      $execstart"
+                    log_cron_finding "HIGH" "Backup to external destination" "$svc_file"
+                    ((CRON_FINDINGS++))
+                fi
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Cron/timer environment manipulation
+# Why setters use it: Inject LD_PRELOAD/PATH via cron Environment= directive
+# Why teams miss it: Environment settings seem benign, check ExecStart not Environment
+################################################################################
+check_cron_environment_injection() {
+    echo -e "${red}${bold}[CRITICAL] Checking Cron/Timer Environment Injection${reset}"
+    
+    # Check systemd timer services for Environment variables
+    for svc_dir in /etc/systemd/system /lib/systemd/system; do
+        [ ! -d "$svc_dir" ] && continue
+        
+        for svc in "$svc_dir"/*.service; do
+            [ ! -f "$svc" ] && continue
+            
+            # Check for Environment= with dangerous variables
+            local env=$(grep -E "^Environment=.*LD_PRELOAD|^Environment=.*LD_LIBRARY_PATH|^Environment=.*PATH=" "$svc" 2>/dev/null)
+            
+            if [ -n "$env" ]; then
+                echo -e "${red}⚠ Service with environment injection: $(basename "$svc")${reset}"
+                echo "$env" | sed 's/^/    /'
+                log_cron_finding "CRITICAL" "Environment injection in service" "$svc"
+                ((CRON_FINDINGS++))
+            fi
+            
+            # Check EnvironmentFile
+            local env_file=$(grep "^EnvironmentFile=" "$svc" 2>/dev/null | cut -d= -f2)
+            if [ -n "$env_file" ]; then
+                env_file="${env_file#-}"  # Remove optional prefix
+                if [ -f "$env_file" ]; then
+                    local dangerous=$(grep -E "^LD_PRELOAD=|^LD_LIBRARY_PATH=|^PATH=" "$env_file" 2>/dev/null)
+                    if [ -n "$dangerous" ]; then
+                        echo -e "${red}⚠ Dangerous env in EnvironmentFile for $(basename "$svc"):${reset}"
+                        echo -e "    File: $env_file"
+                        echo "$dangerous" | sed 's/^/      /'
+                        log_cron_finding "CRITICAL" "EnvironmentFile with dangerous vars" "$env_file"
+                        ((CRON_FINDINGS++))
+                    fi
+                fi
+            fi
+        done
+    done
+    
+    # Check cron files for environment
+    for cron_file in /etc/crontab /etc/cron.d/*; do
+        [ ! -f "$cron_file" ] && continue
+        
+        local cron_env=$(grep -E "^LD_PRELOAD=|^LD_LIBRARY_PATH=|^PATH=" "$cron_file" 2>/dev/null | grep -v "^#")
+        if [ -n "$cron_env" ]; then
+            # Check if PATH includes suspicious directories
+            if echo "$cron_env" | grep -qE "/tmp|/var/tmp|/home/|^\.|:\."; then
+                echo -e "${red}⚠ Suspicious environment in $(basename "$cron_file"):${reset}"
+                echo "$cron_env" | sed 's/^/    /'
+                log_cron_finding "HIGH" "Suspicious cron environment" "$cron_file"
+                ((CRON_FINDINGS++))
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: logrotate.d script hooks
+# Why setters use it: logrotate runs daily as root, prerotate/postrotate execute
+# Why teams miss it: logrotate is system maintenance, scripts seem necessary
+################################################################################
+check_logrotate_hooks() {
+    echo -e "${yellow}${bold}[HIGH] Checking logrotate for Script Execution${reset}"
+    
+    if [ -d /etc/logrotate.d ]; then
+        for conf in /etc/logrotate.d/*; do
+            [ ! -f "$conf" ] && continue
+            
+            # Check for script hooks
+            local hooks=$(grep -E "^\s*(prerotate|postrotate|firstaction|lastaction)" "$conf" 2>/dev/null)
+            
+            if [ -n "$hooks" ]; then
+                echo -e "${cyan}Script hooks in $(basename "$conf"):${reset}"
+                
+                # Extract and check the script content
+                local in_script=0
+                while IFS= read -r line || [ -n "$line" ]; do
+                    if echo "$line" | grep -qE "^\s*(prerotate|postrotate|firstaction|lastaction)"; then
+                        in_script=1
+                        continue
+                    fi
+                    if echo "$line" | grep -qE "^\s*endscript"; then
+                        in_script=0
+                        continue
+                    fi
+                    if [ "$in_script" -eq 1 ]; then
+                        # Check for suspicious commands
+                        if echo "$line" | grep -qE "curl|wget|nc |python|perl|bash.*-c|sh.*-c|/tmp/|/var/tmp/"; then
+                            echo -e "${red}    ⚠ Suspicious command: $line${reset}"
+                            log_cron_finding "CRITICAL" "Suspicious logrotate hook" "$conf"
+                            ((CRON_FINDINGS++))
+                        fi
+                    fi
+                done < "$conf"
+            fi
+        done
+    fi
+    echo ""
+}
 
 echo ""
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
@@ -284,7 +642,7 @@ echo -e "${bold}${cyan}        Century Cron & Scheduled Task Security${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
 
-# Run all persistence checks
+# Run original persistence checks
 check_cron_backdoors
 check_user_crontabs
 check_at_jobs
@@ -292,6 +650,19 @@ check_systemd_timers
 check_systemd_dropins
 check_systemd_generators
 check_anacron
+
+# Run enhanced checks
+check_cron_directory_scripts
+check_systemd_path_units
+check_systemd_sockets
+check_incron
+check_fcron
+check_session_autostart
+
+# Run ADVERSARIAL checks (advanced setter tricks)
+check_backup_timer_abuse
+check_cron_environment_injection
+check_logrotate_hooks
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Scheduled Task Findings: $CRON_FINDINGS${reset}"

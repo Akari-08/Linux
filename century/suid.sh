@@ -207,6 +207,276 @@ check_world_writable() {
 }
 
 ################################################################################
+# CHECK: Sticky bit missing on world-writable directories
+################################################################################
+check_sticky_bit() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Missing Sticky Bit${reset}"
+    echo ""
+    
+    # Find world-writable directories without sticky bit
+    local missing_sticky=$(find / -xdev -type d -perm -0002 ! -perm -1000 2>/dev/null | head -20)
+    
+    if [ -n "$missing_sticky" ]; then
+        echo -e "${red}⚠ World-writable directories without sticky bit:${reset}"
+        echo "$missing_sticky" | while read -r dir; do
+            echo -e "${red}  • $dir${reset}"
+        done
+        log_privesc_finding "HIGH" "STICKY_BIT" "Missing sticky bit" ""
+        ((PRIV_ESC_FINDINGS++))
+        
+        if YN_prompt "Set sticky bit on these directories?" Y; then
+            echo "$missing_sticky" | while read -r dir; do
+                chmod +t "$dir" 2>/dev/null && echo -e "${green}✓ Fixed: $dir${reset}"
+            done
+        fi
+    else
+        echo -e "${green}✓ No world-writable directories missing sticky bit${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# CHECK: Writable scripts in root crontabs
+################################################################################
+check_writable_cron_scripts() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Writable Cron Scripts${reset}"
+    echo ""
+    
+    # Check crontab and cron.d for scripts that are writable
+    local cron_files="/etc/crontab"
+    
+    # Add cron.d files
+    if [ -d /etc/cron.d ]; then
+        cron_files="$cron_files $(ls /etc/cron.d/* 2>/dev/null)"
+    fi
+    
+    for cron_file in $cron_files; do
+        [ ! -f "$cron_file" ] && continue
+        
+        # Extract commands from crontab
+        local cmds=$(grep -v "^#" "$cron_file" 2>/dev/null | awk '{for(i=6;i<=NF;i++) printf $i" "; print ""}' | grep -v "^$")
+        
+        echo "$cmds" | while read -r cmd; do
+            [ -z "$cmd" ] && continue
+            
+            # Extract the first word (script/command)
+            local script=$(echo "$cmd" | awk '{print $1}')
+            
+            # Skip shell builtins and common commands using case statement
+            case "$script" in
+                test|\[|if|then|else|fi|cd|echo) continue ;;
+            esac
+            
+            # Check if it's a file and if it's writable by others
+            if [ -f "$script" ]; then
+                local perms=$(stat -c "%a" "$script" 2>/dev/null)
+                local world_write=$((perms % 10))
+                local group_write=$((perms / 10 % 10))
+                
+                if [ $((world_write & 2)) -ne 0 ]; then
+                    echo -e "${red}⚠ World-writable script in cron: $script${reset}"
+                    log_privesc_finding "CRITICAL" "WRITABLE_CRON" "$script" "world-writable"
+                    ((PRIV_ESC_FINDINGS++))
+                elif [ $((group_write & 2)) -ne 0 ]; then
+                    local group=$(stat -c "%G" "$script" 2>/dev/null)
+                    echo -e "${yellow}⚠ Group-writable script in cron: $script (group: $group)${reset}"
+                fi
+            fi
+        done
+    done
+    
+    echo -e "${green}✓ Cron script writability check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# CHECK: NFS shares with no_root_squash
+################################################################################
+check_nfs_root_squash() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking NFS Exports${reset}"
+    echo ""
+    
+    if [ -f /etc/exports ]; then
+        local no_root=$(grep -v "^#" /etc/exports 2>/dev/null | grep "no_root_squash")
+        
+        if [ -n "$no_root" ]; then
+            echo -e "${red}⚠ NFS exports with no_root_squash (privilege escalation risk):${reset}"
+            echo "$no_root"
+            log_privesc_finding "HIGH" "NFS" "no_root_squash" "$no_root"
+            ((PRIV_ESC_FINDINGS++))
+        else
+            echo -e "${green}✓ No dangerous NFS exports found${reset}"
+        fi
+    else
+        echo -e "${dim}NFS exports not configured${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# CHECK: Docker socket access
+################################################################################
+check_docker_socket() {
+    echo -e "${red}${bold}[CRITICAL] Checking Docker Socket Access${reset}"
+    echo ""
+    
+    local docker_sock="/var/run/docker.sock"
+    
+    if [ -S "$docker_sock" ]; then
+        local perms=$(stat -c "%a" "$docker_sock" 2>/dev/null)
+        local group=$(stat -c "%G" "$docker_sock" 2>/dev/null)
+        
+        echo -e "${cyan}Docker socket exists: $docker_sock${reset}"
+        echo -e "${cyan}Permissions: $perms, Group: $group${reset}"
+        
+        # Check who can access docker
+        if [ "$group" = "docker" ]; then
+            local docker_users=$(getent group docker 2>/dev/null | cut -d: -f4)
+            if [ -n "$docker_users" ]; then
+                echo -e "${cyan}ℹ Users with docker access (note: equivalent to root privileges):${reset}"
+                echo -e "${cyan}    $docker_users${reset}"
+                echo -e "${cyan}    (This may be intentional - verify with scenario requirements)${reset}"
+                log_privesc_finding "INFO" "DOCKER" "docker group members" "$docker_users"
+            fi
+        fi
+        
+        # Check if world-readable/writable
+        if [ $((perms % 10 & 6)) -ne 0 ]; then
+            echo -e "${red}⚠ CRITICAL: Docker socket is world-accessible!${reset}"
+            log_privesc_finding "CRITICAL" "DOCKER" "world-accessible docker socket" ""
+            ((PRIV_ESC_FINDINGS++))
+        fi
+    else
+        echo -e "${dim}Docker socket not found${reset}"
+    fi
+    
+    # Check for LXC/LXD
+    if [ -S "/var/lib/lxd/unix.socket" ]; then
+        echo -e "${yellow}⚠ LXD socket found - users in lxd group can escalate${reset}"
+        local lxd_users=$(getent group lxd 2>/dev/null | cut -d: -f4)
+        if [ -n "$lxd_users" ]; then
+            echo -e "${yellow}    LXD users: $lxd_users${reset}"
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# CHECK: Setuid/setgid on scripts
+################################################################################
+check_suid_scripts() {
+    echo -e "${red}${bold}[CRITICAL] Checking for SUID/SGID Scripts${reset}"
+    echo ""
+    
+    # SUID on scripts is extremely dangerous
+    local suid_scripts=$(find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec file {} \; 2>/dev/null | grep -iE "script|text" | cut -d: -f1)
+    
+    if [ -n "$suid_scripts" ]; then
+        echo -e "${red}⚠ CRITICAL: SUID/SGID scripts found!${reset}"
+        echo "$suid_scripts" | while read -r script; do
+            echo -e "${red}  • $script${reset}"
+        done
+        log_privesc_finding "CRITICAL" "SUID_SCRIPT" "SUID/SGID on scripts" "$suid_scripts"
+        ((PRIV_ESC_FINDINGS++))
+        
+        if YN_prompt "Remove SUID/SGID from scripts?" Y; then
+            echo "$suid_scripts" | while read -r script; do
+                chmod u-s,g-s "$script" 2>/dev/null && echo -e "${green}✓ Fixed: $script${reset}"
+            done
+        fi
+    else
+        echo -e "${green}✓ No SUID/SGID scripts found${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# CHECK: Shared library injection paths
+################################################################################
+check_library_injection() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Library Injection Vectors${reset}"
+    echo ""
+    
+    # Check /etc/ld.so.preload
+    if [ -f /etc/ld.so.preload ]; then
+        local content=$(cat /etc/ld.so.preload 2>/dev/null | grep -v "^#" | grep -v "^$")
+        if [ -n "$content" ]; then
+            echo -e "${red}⚠ CRITICAL: /etc/ld.so.preload has entries:${reset}"
+            echo "$content"
+            log_privesc_finding "CRITICAL" "LD_PRELOAD" "/etc/ld.so.preload" "$content"
+            ((PRIV_ESC_FINDINGS++))
+        fi
+    fi
+    
+    # Check /etc/ld.so.conf.d for suspicious entries
+    if [ -d /etc/ld.so.conf.d ]; then
+        for conf in /etc/ld.so.conf.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            
+            local paths=$(cat "$conf" 2>/dev/null | grep -v "^#")
+            
+            # Check for non-standard paths
+            echo "$paths" | while read -r path; do
+                [ -z "$path" ] && continue
+                
+                if ! echo "$path" | grep -qE "^/usr/|^/lib"; then
+                    echo -e "${yellow}⚠ Non-standard library path in $conf: $path${reset}"
+                    
+                    # Check if path is writable
+                    if [ -d "$path" ]; then
+                        local perms=$(stat -c "%a" "$path" 2>/dev/null)
+                        if [ $((perms % 10 & 2)) -ne 0 ]; then
+                            echo -e "${red}    ⚠ Path is world-writable!${reset}"
+                            log_privesc_finding "CRITICAL" "LIB_PATH" "Writable library path" "$path"
+                            ((PRIV_ESC_FINDINGS++))
+                        fi
+                    fi
+                fi
+            done
+        done
+    fi
+    
+    # Check LD_LIBRARY_PATH in environment files
+    local ld_env=$(grep -rn "LD_LIBRARY_PATH\|LD_PRELOAD" /etc/environment /etc/profile /etc/profile.d/* /etc/bash.bashrc 2>/dev/null | grep -v "^#")
+    if [ -n "$ld_env" ]; then
+        echo -e "${red}⚠ LD_* variables in system environment:${reset}"
+        echo "$ld_env"
+        log_privesc_finding "HIGH" "LD_ENV" "LD_* in environment" "$ld_env"
+        ((PRIV_ESC_FINDINGS++))
+    fi
+    
+    echo -e "${green}✓ Library injection check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# CHECK: Kernel module loading permissions
+################################################################################
+check_module_loading() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Kernel Module Loading${reset}"
+    echo ""
+    
+    # Check if modules can be loaded
+    local modules_disabled=$(sysctl -n kernel.modules_disabled 2>/dev/null)
+    if [ "$modules_disabled" = "1" ]; then
+        echo -e "${green}✓ Kernel module loading is disabled${reset}"
+    else
+        echo -e "${cyan}Kernel module loading is enabled (normal for most systems)${reset}"
+        
+        # Check who can load modules
+        # Typically only root, but check for unusual configurations
+        
+        # Check for modprobe.d blacklist bypasses
+        local install_cmds=$(grep -rn "install.*modprobe" /etc/modprobe.d/ 2>/dev/null | grep -v "install.*\/bin\/true\|install.*\/bin\/false")
+        if [ -n "$install_cmds" ]; then
+            echo -e "${yellow}⚠ Unusual module install directives:${reset}"
+            echo "$install_cmds"
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
 # Run all privilege escalation checks first
 ################################################################################
 
@@ -217,6 +487,15 @@ check_capabilities
 check_path_hijacking
 check_world_writable
 check_unowned_files
+
+# Enhanced checks
+check_sticky_bit
+check_writable_cron_scripts
+check_nfs_root_squash
+check_docker_socket
+check_suid_scripts
+check_library_injection
+check_module_loading
 
 separator
 

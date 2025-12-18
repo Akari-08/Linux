@@ -249,17 +249,481 @@ check_module_restrictions() {
 }
 
 ################################################################################
+# SECURITY CHECK: Kernel live patching status
+################################################################################
+check_kernel_livepatch() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Kernel Live Patching${reset}"
+    echo ""
+    
+    # Check if livepatch is enabled
+    if [ -d /sys/kernel/livepatch ]; then
+        local patches=$(ls /sys/kernel/livepatch/ 2>/dev/null)
+        if [ -n "$patches" ]; then
+            echo -e "${cyan}Active kernel patches:${reset}"
+            echo "$patches"
+        fi
+    fi
+    
+    # Check kpatch
+    if command -v kpatch &>/dev/null; then
+        local kpatch_list=$(kpatch list 2>/dev/null)
+        if [ -n "$kpatch_list" ]; then
+            echo -e "${cyan}kpatch patches:${reset}"
+            echo "$kpatch_list"
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Kernel exploit mitigations
+################################################################################
+check_kernel_mitigations() {
+    echo -e "${yellow}${bold}[HIGH] Checking Kernel Exploit Mitigations${reset}"
+    echo ""
+    
+    # Check /sys/devices/system/cpu/vulnerabilities
+    if [ -d /sys/devices/system/cpu/vulnerabilities ]; then
+        echo -e "${cyan}CPU vulnerability mitigations:${reset}"
+        for vuln in /sys/devices/system/cpu/vulnerabilities/*; do
+            [ ! -f "$vuln" ] && continue
+            local name=$(basename "$vuln")
+            local status=$(cat "$vuln" 2>/dev/null)
+            
+            # Only flag as issue if explicitly "Vulnerable" (not "Not affected" which is fine)
+            if echo "$status" | grep -qi "^Vulnerable"; then
+                echo -e "${yellow}  $name: $status${reset}"
+                echo -e "${cyan}    (Note: May be expected on VMs - verify with scenario)${reset}"
+            else
+                echo -e "${green}  $name: $status${reset}"
+            fi
+        done
+    fi
+    
+    # Check for SMEP/SMAP/KASLR in boot params - these are intentional disabling
+    local cmdline=$(cat /proc/cmdline 2>/dev/null)
+    
+    if echo "$cmdline" | grep -qi "nosmep"; then
+        echo -e "${red}⚠ SMEP disabled via boot parameter!${reset}"
+        log_kernel_finding "HIGH" "SMEP disabled" "nosmep" "enabled"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    if echo "$cmdline" | grep -qi "nosmap"; then
+        echo -e "${red}⚠ SMAP disabled via boot parameter!${reset}"
+        log_kernel_finding "HIGH" "SMAP disabled" "nosmap" "enabled"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    if echo "$cmdline" | grep -qi "nokaslr"; then
+        echo -e "${red}⚠ KASLR disabled via boot parameter!${reset}"
+        log_kernel_finding "HIGH" "KASLR disabled" "nokaslr" "enabled"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    if echo "$cmdline" | grep -qi "nopti"; then
+        echo -e "${red}⚠ PTI (Meltdown mitigation) disabled!${reset}"
+        log_kernel_finding "HIGH" "PTI disabled" "nopti" "enabled"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Kernel module blacklist
+################################################################################
+check_module_blacklist() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Kernel Module Blacklist${reset}"
+    echo ""
+    
+    # Recommended modules to blacklist
+    local should_blacklist="cramfs freevxfs jffs2 hfs hfsplus squashfs udf usb-storage dccp sctp rds tipc"
+    
+    echo -e "${cyan}Checking recommended module blacklist:${reset}"
+    
+    for mod in $should_blacklist; do
+        local blacklisted=false
+        
+        # Check modprobe.d
+        if grep -rq "^blacklist\s*$mod" /etc/modprobe.d/ 2>/dev/null; then
+            blacklisted=true
+        fi
+        if grep -rq "install\s*$mod\s*/bin/true" /etc/modprobe.d/ 2>/dev/null; then
+            blacklisted=true
+        fi
+        
+        if $blacklisted; then
+            echo -e "${green}  ✓ $mod: blacklisted${reset}"
+        else
+            # Check if module is even available
+            if modinfo "$mod" &>/dev/null 2>&1; then
+                echo -e "${yellow}  ⚠ $mod: not blacklisted (consider adding)${reset}"
+            else
+                echo -e "${dim}  - $mod: not available${reset}"
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Kernel debugging and profiling
+################################################################################
+check_kernel_debug() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Kernel Debug Settings${reset}"
+    echo ""
+    
+    # Check if debugfs is mounted
+    if mount | grep -q "debugfs"; then
+        echo -e "${yellow}⚠ debugfs is mounted (potential information leak)${reset}"
+        mount | grep debugfs
+    else
+        echo -e "${green}✓ debugfs not mounted${reset}"
+    fi
+    
+    # Check if kernel debug symbols are available
+    if [ -f /boot/System.map-$(uname -r) ]; then
+        local perms=$(stat -c "%a" /boot/System.map-$(uname -r) 2>/dev/null)
+        if [ "$perms" != "600" ] && [ "$perms" != "400" ]; then
+            echo -e "${yellow}⚠ System.map has permissive access: $perms${reset}"
+        fi
+    fi
+    
+    # Check kprobes availability
+    if [ -d /sys/kernel/debug/kprobes ]; then
+        echo -e "${cyan}kprobes available (kernel function tracing)${reset}"
+    fi
+    
+    # Check eBPF restrictions
+    local bpf_disabled=$(sysctl -n kernel.unprivileged_bpf_disabled 2>/dev/null)
+    if [ "$bpf_disabled" = "0" ]; then
+        echo -e "${yellow}⚠ Unprivileged BPF is enabled${reset}"
+    elif [ "$bpf_disabled" = "1" ]; then
+        echo -e "${green}✓ Unprivileged BPF disabled${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Namespaces and containers
+################################################################################
+check_namespace_security() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Namespace Security${reset}"
+    echo ""
+    
+    # Check unprivileged user namespaces
+    local userns=$(sysctl -n kernel.unprivileged_userns_clone 2>/dev/null)
+    if [ "$userns" = "1" ]; then
+        echo -e "${yellow}⚠ Unprivileged user namespaces enabled${reset}"
+        echo -e "${cyan}  This allows container escapes in some scenarios${reset}"
+    elif [ "$userns" = "0" ]; then
+        echo -e "${green}✓ Unprivileged user namespaces disabled${reset}"
+    else
+        echo -e "${cyan}kernel.unprivileged_userns_clone not available${reset}"
+    fi
+    
+    # Check max_user_namespaces
+    local max_userns=$(sysctl -n user.max_user_namespaces 2>/dev/null)
+    if [ -n "$max_userns" ]; then
+        echo -e "${cyan}Max user namespaces: $max_userns${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Network filtering and conntrack
+################################################################################
+check_network_filtering() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Network Filtering Configuration${reset}"
+    echo ""
+    
+    # Check conntrack table
+    if [ -f /proc/sys/net/netfilter/nf_conntrack_max ]; then
+        local conntrack_max=$(sysctl -n net.netfilter.nf_conntrack_max 2>/dev/null)
+        local conntrack_count=$(cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null)
+        echo -e "${cyan}Connection tracking: $conntrack_count / $conntrack_max${reset}"
+        
+        if [ "$conntrack_count" -gt $((conntrack_max * 90 / 100)) ]; then
+            echo -e "${yellow}⚠ Connection tracking table nearly full!${reset}"
+        fi
+    fi
+    
+    # Check IP fragmentation limits
+    local frag_high=$(sysctl -n net.ipv4.ipfrag_high_thresh 2>/dev/null)
+    local frag_low=$(sysctl -n net.ipv4.ipfrag_low_thresh 2>/dev/null)
+    
+    if [ -n "$frag_high" ]; then
+        echo -e "${cyan}IP fragmentation thresholds: low=$frag_low high=$frag_high${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Runtime kernel parameters that could be backdoors
+################################################################################
+check_runtime_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Runtime Kernel Backdoors${reset}"
+    echo ""
+    
+    # Check for unusual sysctl settings that could indicate compromise
+    
+    # Check if IP forwarding was enabled at runtime
+    local ipfwd=$(sysctl -n net.ipv4.ip_forward 2>/dev/null)
+    if [ "$ipfwd" = "1" ]; then
+        # Check if it's configured in sysctl.conf
+        local configured=$(grep -r "net.ipv4.ip_forward.*=.*1" /etc/sysctl.conf /etc/sysctl.d/ 2>/dev/null)
+        if [ -z "$configured" ]; then
+            echo -e "${yellow}⚠ IP forwarding enabled at runtime (not in config)${reset}"
+            log_kernel_finding "MEDIUM" "Runtime IP forward" "$ipfwd" "configured"
+        fi
+    fi
+    
+    # Check ASLR wasn't disabled at runtime
+    local aslr=$(sysctl -n kernel.randomize_va_space 2>/dev/null)
+    if [ "$aslr" = "0" ]; then
+        echo -e "${red}⚠ ASLR disabled at runtime!${reset}"
+        log_kernel_finding "CRITICAL" "ASLR disabled" "$aslr" "2"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    # Check exec-shield (older systems)
+    local execshield=$(sysctl -n kernel.exec-shield 2>/dev/null)
+    if [ "$execshield" = "0" ]; then
+        echo -e "${red}⚠ exec-shield disabled!${reset}"
+    fi
+    
+    echo -e "${green}✓ Runtime kernel backdoor check complete${reset}"
+    echo ""
+}
+
+################################################################################
 # Run all kernel security checks
 ################################################################################
 
 echo -e "${cyan}${bold}=== KERNEL SECURITY AUDIT ===${reset}"
 echo ""
 
+# Original checks
 check_kernel_security
 check_network_security
 check_ipv6_security
 check_sysctl_d_backdoors
 check_module_restrictions
+
+# Enhanced checks
+check_kernel_livepatch
+check_kernel_mitigations
+check_module_blacklist
+check_kernel_debug
+check_namespace_security
+check_network_filtering
+check_runtime_backdoors
+
+################################################################################
+# PHASE II ADVERSARIAL: Fake "Security Hardening" sysctl Values
+# Why setters use it: Values look secure but actually weaken security
+# Why teams miss it: Trust anything labeled "hardening" or with security comments
+################################################################################
+check_deceptive_sysctl_values() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Deceptive Security Parameters${reset}"
+    echo ""
+    
+    # Check for values that SEEM secure but aren't
+    # e.g., kernel.randomize_va_space=1 looks like ASLR but is weak (should be 2)
+    
+    local aslr=$(sysctl -n kernel.randomize_va_space 2>/dev/null)
+    if [ "$aslr" = "1" ]; then
+        echo -e "${red}⚠ ASLR partially enabled (1 instead of 2)${reset}"
+        echo -e "${cyan}    This looks secure but provides weak protection${reset}"
+        log_kernel_finding "HIGH" "Weak ASLR" "$aslr" "2"
+        ((KERNEL_FINDINGS++))
+    fi
+    
+    # Check for deceptive "hardening" files with weak values
+    if [ -d /etc/sysctl.d ]; then
+        for conf in /etc/sysctl.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            local filename=$(basename "$conf")
+            
+            # Files named "security" or "hardening" that contain weak values
+            if echo "$filename" | grep -qiE "security|harden|secure"; then
+                # Check if any value in this "security" file actually weakens security
+                local weakeners=$(grep -E "^kernel.randomize_va_space\s*=\s*[01]|^kernel.kptr_restrict\s*=\s*0|^kernel.dmesg_restrict\s*=\s*0|^net.ipv4.tcp_syncookies\s*=\s*0" "$conf" 2>/dev/null | grep -v "^#")
+                
+                if [ -n "$weakeners" ]; then
+                    echo -e "${red}⚠ Deceptive 'security' file $filename:${reset}"
+                    echo "$weakeners" | sed 's/^/    /'
+                    log_kernel_finding "CRITICAL" "Deceptive security file" "$conf" ""
+                    ((KERNEL_FINDINGS++))
+                fi
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: sysctl Runtime vs Config Mismatch (Stealth Changes)
+# Why setters use it: Change runtime values, keep config clean for inspection
+# Why teams miss it: Check config files only, not actual running values
+################################################################################
+check_sysctl_config_mismatch() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Runtime/Config Mismatches${reset}"
+    echo ""
+    
+    # Critical parameters to check
+    local params="kernel.randomize_va_space kernel.kptr_restrict kernel.dmesg_restrict kernel.yama.ptrace_scope net.ipv4.ip_forward"
+    
+    for param in $params; do
+        local runtime=$(sysctl -n "$param" 2>/dev/null)
+        [ -z "$runtime" ] && continue
+        
+        # Check if configured in any sysctl file
+        local configured=""
+        for conf in /etc/sysctl.conf /etc/sysctl.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            local val=$(grep "^${param}\s*=" "$conf" 2>/dev/null | tail -1 | cut -d= -f2 | tr -d ' ')
+            if [ -n "$val" ]; then
+                configured="$val"
+            fi
+        done
+        
+        if [ -n "$configured" ] && [ "$runtime" != "$configured" ]; then
+            echo -e "${yellow}⚠ Mismatch: $param${reset}"
+            echo -e "    Config: $configured"
+            echo -e "    Runtime: $runtime"
+            echo -e "${cyan}    (Runtime was changed after boot - possible stealth modification)${reset}"
+            log_kernel_finding "HIGH" "Runtime/config mismatch" "$param" "config=$configured runtime=$runtime"
+            ((KERNEL_FINDINGS++))
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Kernel Module Autoload Abuse
+# Why setters use it: /etc/modules-load.d loads modules at boot, can load rootkits
+# Why teams miss it: Focus on blacklist, forget autoload
+################################################################################
+check_module_autoload_abuse() {
+    echo -e "${yellow}${bold}[HIGH] Checking Module Auto-Load Configuration${reset}"
+    echo ""
+    
+    # Check /etc/modules-load.d/
+    if [ -d /etc/modules-load.d ]; then
+        for conf in /etc/modules-load.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            
+            local modules=$(cat "$conf" 2>/dev/null | grep -v "^#" | grep -v "^$")
+            if [ -n "$modules" ]; then
+                echo -e "${cyan}Modules auto-loaded from $(basename "$conf"):${reset}"
+                echo "$modules" | while read -r mod; do
+                    [ -z "$mod" ] && continue
+                    
+                    # Check if this module is suspicious
+                    case "$mod" in
+                        *rootkit*|*backdoor*|*hide*|*stealth*)
+                            echo -e "${red}    ⚠ SUSPICIOUS module name: $mod${reset}"
+                            ((KERNEL_FINDINGS++))
+                            ;;
+                        *)
+                            # Check if it's a standard module
+                            if ! modinfo "$mod" &>/dev/null 2>&1; then
+                                echo -e "${yellow}    ⚠ Unknown module (not in modinfo): $mod${reset}"
+                            else
+                                echo -e "    • $mod"
+                            fi
+                            ;;
+                    esac
+                done
+            fi
+        done
+    fi
+    
+    # Check /etc/modules (older systems)
+    if [ -f /etc/modules ]; then
+        local modules=$(cat /etc/modules 2>/dev/null | grep -v "^#" | grep -v "^$")
+        if [ -n "$modules" ]; then
+            echo -e "${cyan}Modules from /etc/modules:${reset}"
+            echo "$modules" | sed 's/^/    /'
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Hidden initramfs Persistence
+# Why setters use it: Loads VERY early in boot, before security tools
+# Why teams miss it: initramfs is binary blob, rarely inspected
+################################################################################
+check_initramfs_persistence() {
+    echo -e "${red}${bold}[CRITICAL] Checking initramfs for Hidden Persistence${reset}"
+    echo ""
+    
+    # Check initramfs modification time vs kernel
+    local kernel_time=""
+    local initrd_time=""
+    
+    if [ -f /boot/vmlinuz-$(uname -r) ]; then
+        kernel_time=$(stat -c %Y /boot/vmlinuz-$(uname -r) 2>/dev/null)
+    fi
+    
+    for initrd in /boot/initrd.img-$(uname -r) /boot/initramfs-$(uname -r).img; do
+        if [ -f "$initrd" ]; then
+            initrd_time=$(stat -c %Y "$initrd" 2>/dev/null)
+            
+            if [ -n "$kernel_time" ] && [ -n "$initrd_time" ]; then
+                # If initrd is significantly newer than kernel, may have been modified
+                local diff=$((initrd_time - kernel_time))
+                if [ $diff -gt 604800 ]; then  # More than 7 days newer
+                    echo -e "${yellow}⚠ initramfs modified significantly after kernel installation${reset}"
+                    echo -e "    Kernel: $(date -d @$kernel_time)"
+                    echo -e "    initramfs: $(date -d @$initrd_time)"
+                    echo -e "${cyan}    (Could indicate post-install modification)${reset}"
+                fi
+            fi
+            
+            # Check for unusual hooks in /etc/initramfs-tools/hooks/
+            if [ -d /etc/initramfs-tools/hooks ]; then
+                for hook in /etc/initramfs-tools/hooks/*; do
+                    [ ! -f "$hook" ] && continue
+                    # Check for suspicious content
+                    if grep -qE "curl|wget|nc |netcat|/dev/tcp|base64" "$hook" 2>/dev/null; then
+                        echo -e "${red}⚠ Suspicious initramfs hook: $(basename "$hook")${reset}"
+                        log_kernel_finding "CRITICAL" "Suspicious initramfs hook" "$hook" ""
+                        ((KERNEL_FINDINGS++))
+                    fi
+                done
+            fi
+            
+            # Check scripts
+            if [ -d /etc/initramfs-tools/scripts ]; then
+                for script_dir in /etc/initramfs-tools/scripts/*; do
+                    [ ! -d "$script_dir" ] && continue
+                    for script in "$script_dir"/*; do
+                        [ ! -f "$script" ] && continue
+                        if grep -qE "curl|wget|nc |netcat|/dev/tcp|base64" "$script" 2>/dev/null; then
+                            echo -e "${red}⚠ Suspicious initramfs script: $script${reset}"
+                            ((KERNEL_FINDINGS++))
+                        fi
+                    done
+                done
+            fi
+        fi
+    done
+    echo ""
+}
+
+# Run PHASE II adversarial checks
+check_deceptive_sysctl_values
+check_sysctl_config_mismatch
+check_module_autoload_abuse
+check_initramfs_persistence
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Kernel Security Findings: $KERNEL_FINDINGS${reset}"

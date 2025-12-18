@@ -313,6 +313,525 @@ check_polkit_rules() {
 }
 
 ################################################################################
+# FUNCTION: Check for sudo via group membership abuse
+################################################################################
+check_sudo_group_abuse() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Sudo Group Membership Abuse${reset}"
+    
+    # Get all users in sudo/wheel/admin groups
+    local sudo_users=""
+    for grp in sudo wheel admin; do
+        local members=$(getent group "$grp" 2>/dev/null | cut -d: -f4)
+        [ -n "$members" ] && sudo_users="$sudo_users $members"
+    done
+    
+    # Check each sudo user for anomalies
+    for user in $(echo "$sudo_users" | tr ',' ' ' | tr ' ' '\n' | sort -u); do
+        [ -z "$user" ] && continue
+        
+        # Check if user exists
+        if ! id "$user" &>/dev/null; then
+            echo -e "${red}⚠ Non-existent user in sudo group: $user${reset}"
+            log_sudo_finding "HIGH" "Ghost user in sudo group" "" "$user"
+            ((SUDO_FINDINGS_HIGH++))
+            continue
+        fi
+        
+        # Check for unusual UID
+        local uid=$(id -u "$user" 2>/dev/null)
+        if [ "$uid" -lt 1000 ] && [ "$user" != "root" ]; then
+            echo -e "${yellow}⚠ System user in sudo group: $user (UID: $uid)${reset}"
+            log_sudo_finding "MEDIUM" "System user in sudo group" "" "$user"
+        fi
+    done
+    
+    echo -e "${green}✓ Sudo group membership check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for doas configuration (sudo alternative)
+################################################################################
+check_doas_config() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking for doas Configuration${reset}"
+    
+    local doas_conf="/etc/doas.conf"
+    if [ -f "$doas_conf" ]; then
+        echo -e "${cyan}Found doas configuration:${reset}"
+        
+        # Check for nopass
+        local nopass=$(grep -n "nopass" "$doas_conf" 2>/dev/null | grep -v "^#")
+        if [ -n "$nopass" ]; then
+            echo -e "${yellow}⚠ nopass entries in doas.conf:${reset}"
+            echo "$nopass"
+            log_sudo_finding "HIGH" "doas nopass entry" "$doas_conf" "$nopass"
+            ((SUDO_FINDINGS_HIGH++))
+        fi
+        
+        # Check for keepenv (can allow env injection)
+        local keepenv=$(grep -n "keepenv" "$doas_conf" 2>/dev/null | grep -v "^#")
+        if [ -n "$keepenv" ]; then
+            echo -e "${yellow}⚠ keepenv entries in doas.conf:${reset}"
+            echo "$keepenv"
+        fi
+        
+        # Check permissions
+        local perms=$(stat -c "%a" "$doas_conf" 2>/dev/null)
+        if [ "$perms" != "600" ] && [ "$perms" != "644" ]; then
+            echo -e "${yellow}⚠ doas.conf has unusual permissions: $perms${reset}"
+        fi
+    else
+        echo -e "${dim}doas not configured${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for pkexec/polkit privilege escalation
+################################################################################
+check_pkexec_abuse() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking for pkexec/Polkit Abuse${reset}"
+    
+    # Check if pkexec is SUID
+    local pkexec_path=$(which pkexec 2>/dev/null)
+    if [ -n "$pkexec_path" ] && [ -u "$pkexec_path" ]; then
+        echo -e "${cyan}pkexec is SUID (normal for desktop systems)${reset}"
+        
+        # Check for CVE-2021-4034 mitigation
+        local pkexec_version=$(pkexec --version 2>/dev/null | head -1)
+        echo -e "${cyan}Version: $pkexec_version${reset}"
+    fi
+    
+    # Check polkit rules for overly permissive policies
+    if [ -d /etc/polkit-1/rules.d ]; then
+        for rule in /etc/polkit-1/rules.d/*.rules; do
+            [ ! -f "$rule" ] && continue
+            
+            # Check for "return polkit.Result.YES" without proper checks
+            if grep -q "return polkit.Result.YES" "$rule" 2>/dev/null; then
+                local yes_count=$(grep -c "return polkit.Result.YES" "$rule")
+                echo -e "${yellow}⚠ $rule has $yes_count auto-approval rule(s)${reset}"
+                
+                # Check if rule applies to all users
+                if ! grep -q "subject.isInGroup\|subject.user" "$rule"; then
+                    echo -e "${red}    ⚠ Rule may apply to ALL users!${reset}"
+                    log_sudo_finding "HIGH" "Overly permissive polkit rule" "$rule" ""
+                    ((SUDO_FINDINGS_HIGH++))
+                fi
+            fi
+        done
+    fi
+    
+    # Check for .pkla files (legacy)
+    if [ -d /etc/polkit-1/localauthority ]; then
+        local pkla_files=$(find /etc/polkit-1/localauthority -name "*.pkla" 2>/dev/null)
+        if [ -n "$pkla_files" ]; then
+            echo -e "${cyan}Found .pkla files (legacy polkit):${reset}"
+            echo "$pkla_files" | while read -r pkla; do
+                echo -e "  • $pkla"
+                if grep -q "ResultAny=yes\|ResultActive=yes" "$pkla" 2>/dev/null; then
+                    echo -e "${yellow}    ⚠ Contains permissive settings${reset}"
+                fi
+            done
+        fi
+    fi
+    
+    echo -e "${green}✓ pkexec/Polkit check complete${reset}"
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for sudoedit/visudo vulnerabilities
+################################################################################
+check_sudoedit_abuse() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking for sudoedit Abuse${reset}"
+    
+    # Check for sudoedit entries that could allow arbitrary file editing
+    local sudoedit_entries=$(grep -rn "sudoedit\|EDITOR\|VISUAL" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#")
+    
+    if [ -n "$sudoedit_entries" ]; then
+        echo -e "${cyan}sudoedit entries found:${reset}"
+        echo "$sudoedit_entries"
+        
+        # Check for entries that edit files in sensitive locations
+        if echo "$sudoedit_entries" | grep -qE "/etc/|/root/|/var/"; then
+            echo -e "${yellow}⚠ sudoedit can modify sensitive system files${reset}"
+        fi
+    else
+        echo -e "${green}✓ No sudoedit entries found${reset}"
+    fi
+    
+    # Check for env_keep with EDITOR/VISUAL
+    local editor_env=$(grep -rn "env_keep.*EDITOR\|env_keep.*VISUAL" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#")
+    if [ -n "$editor_env" ]; then
+        echo -e "${yellow}⚠ EDITOR/VISUAL preserved in sudo environment:${reset}"
+        echo "$editor_env"
+        echo -e "${yellow}    This could allow shell escape via editor${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for sudo binary tampering
+################################################################################
+check_sudo_binary_integrity() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Sudo Binary Integrity${reset}"
+    
+    local sudo_path=$(which sudo 2>/dev/null)
+    if [ -n "$sudo_path" ]; then
+        # Check if sudo is where it should be
+        if [ "$sudo_path" != "/usr/bin/sudo" ]; then
+            echo -e "${red}⚠ sudo is not in expected location: $sudo_path${reset}"
+            log_sudo_finding "HIGH" "sudo in unexpected location" "$sudo_path" ""
+            ((SUDO_FINDINGS_HIGH++))
+        fi
+        
+        # Verify sudo is SUID root
+        local sudo_perms=$(stat -c "%a" "$sudo_path" 2>/dev/null)
+        local sudo_owner=$(stat -c "%U" "$sudo_path" 2>/dev/null)
+        
+        if [ "$sudo_owner" != "root" ]; then
+            echo -e "${red}⚠ sudo is not owned by root: $sudo_owner${reset}"
+            log_sudo_finding "CRITICAL" "sudo not owned by root" "$sudo_path" ""
+            ((SUDO_FINDINGS_CRITICAL++))
+        fi
+        
+        if ! echo "$sudo_perms" | grep -q "^4"; then
+            echo -e "${red}⚠ sudo is not SUID: $sudo_perms${reset}"
+            log_sudo_finding "HIGH" "sudo not SUID" "$sudo_path" ""
+            ((SUDO_FINDINGS_HIGH++))
+        fi
+        
+        # Check if sudo is a script (possible trojan)
+        if file "$sudo_path" 2>/dev/null | grep -qi "script\|text"; then
+            echo -e "${red}⚠ CRITICAL: sudo appears to be a script!${reset}"
+            log_sudo_finding "CRITICAL" "sudo is a script (possible trojan)" "$sudo_path" ""
+            ((SUDO_FINDINGS_CRITICAL++))
+        else
+            echo -e "${green}✓ sudo binary appears legitimate${reset}"
+        fi
+        
+        # Check with debsums if available
+        if command -v debsums &>/dev/null; then
+            if ! debsums -c 2>/dev/null | grep -q "^/usr/bin/sudo"; then
+                echo -e "${green}✓ sudo binary matches package checksum${reset}"
+            else
+                echo -e "${red}⚠ sudo binary has been modified!${reset}"
+                log_sudo_finding "CRITICAL" "sudo binary modified" "$sudo_path" ""
+                ((SUDO_FINDINGS_CRITICAL++))
+            fi
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for sudo logging bypass
+################################################################################
+check_sudo_logging() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Sudo Logging Configuration${reset}"
+    
+    # Check for log_input/log_output
+    local logging=$(grep -rn "log_input\|log_output\|logfile\|syslog" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#")
+    
+    if [ -n "$logging" ]; then
+        echo -e "${cyan}Sudo logging configuration found:${reset}"
+        echo "$logging"
+    else
+        echo -e "${yellow}⚠ No explicit sudo logging configuration${reset}"
+        echo -e "${cyan}  Consider adding: Defaults logfile=\"/var/log/sudo.log\"${reset}"
+    fi
+    
+    # Check if /var/log/sudo.log exists and has appropriate permissions
+    if [ -f /var/log/sudo.log ]; then
+        local log_perms=$(stat -c "%a" /var/log/sudo.log 2>/dev/null)
+        if [ "$log_perms" != "600" ] && [ "$log_perms" != "640" ]; then
+            echo -e "${yellow}⚠ sudo.log has permissions: $log_perms (should be 600 or 640)${reset}"
+        fi
+    fi
+    
+    # Check for !syslog (disables syslog)
+    local no_syslog=$(grep -rn "!syslog" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#")
+    if [ -n "$no_syslog" ]; then
+        echo -e "${red}⚠ Sudo syslog logging disabled:${reset}"
+        echo "$no_syslog"
+        log_sudo_finding "HIGH" "sudo syslog disabled" "" "$no_syslog"
+        ((SUDO_FINDINGS_HIGH++))
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Environment injection without NOPASSWD
+# Why setters use it: SETENV allows injecting LD_PRELOAD even with password
+# Why teams miss it: Focus on NOPASSWD, ignore SETENV which is equally dangerous
+################################################################################
+check_setenv_injection() {
+    echo -e "${red}${bold}[CRITICAL] Checking for SETENV-based Privilege Escalation${reset}"
+    
+    # SETENV allows passing environment variables, enabling LD_PRELOAD injection
+    local setenv=$(grep -rn "SETENV" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" | grep -v "!SETENV")
+    
+    if [ -n "$setenv" ]; then
+        echo -e "${red}⚠ SETENV allows environment injection (LD_PRELOAD escalation):${reset}"
+        echo "$setenv" | while read -r line; do
+            echo -e "  $line"
+        done
+        log_sudo_finding "CRITICAL" "SETENV enables environment injection" "" "$setenv"
+        ((SUDO_FINDINGS_CRITICAL++))
+    fi
+    
+    # Check for env_reset being disabled
+    local no_reset=$(grep -rn "!env_reset\|env_reset=false" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#")
+    if [ -n "$no_reset" ]; then
+        echo -e "${red}⚠ env_reset disabled (inherits dangerous environment):${reset}"
+        echo "$no_reset"
+        log_sudo_finding "CRITICAL" "env_reset disabled" "" "$no_reset"
+        ((SUDO_FINDINGS_CRITICAL++))
+    fi
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Polkit JavaScript rules for privilege escalation
+# Why setters use it: Complex JS rules can hide backdoors, evaluated at runtime
+# Why teams miss it: polkit rules are JavaScript, rarely audited properly
+################################################################################
+check_polkit_js_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking Polkit JavaScript Rules for Backdoors${reset}"
+    
+    local polkit_dirs="/etc/polkit-1/rules.d /usr/share/polkit-1/rules.d"
+    
+    for dir in $polkit_dirs; do
+        [ ! -d "$dir" ] && continue
+        
+        for rule in "$dir"/*.rules; do
+            [ ! -f "$rule" ] && continue
+            
+            # Check for overly permissive rules
+            local content=$(cat "$rule" 2>/dev/null)
+            
+            # Check for "return polkit.Result.YES" without proper checks
+            if echo "$content" | grep -q "return polkit.Result.YES"; then
+                # Check if it's conditional or blanket
+                local yes_count=$(echo "$content" | grep -c "return polkit.Result.YES")
+                local if_count=$(echo "$content" | grep -c "if.*subject")
+                
+                if [ "$yes_count" -gt "$if_count" ]; then
+                    echo -e "${red}⚠ Potentially overpermissive polkit rule: $(basename "$rule")${reset}"
+                    echo -e "    (More YES returns than conditional checks)"
+                    log_sudo_finding "HIGH" "Overpermissive polkit rule" "$rule" ""
+                    ((SUDO_FINDINGS_HIGH++))
+                fi
+            fi
+            
+            # Check for rules that match all users (corrected precedence)
+            if echo "$content" | grep -qE 'subject.user\s*[!=]=\s*"[^"]*"'; then
+                : # Has user check, OK
+            elif echo "$content" | grep -q "return polkit.Result.YES"; then
+                if ! echo "$content" | grep -qE "subject.isInGroup|subject.user"; then
+                    echo -e "${yellow}⚠ polkit rule may apply to all users: $(basename "$rule")${reset}"
+                fi
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: update-alternatives binary redirection
+# Why setters use it: Redirects standard commands to malicious versions
+# Why teams miss it: update-alternatives is trusted system tool, rarely checked
+################################################################################
+check_alternatives_hijacking() {
+    echo -e "${yellow}${bold}[HIGH] Checking update-alternatives for Binary Hijacking${reset}"
+    
+    if ! command -v update-alternatives &>/dev/null; then
+        echo -e "${dim}update-alternatives not available${reset}"
+        return
+    fi
+    
+    # List all alternatives
+    local alternatives=$(update-alternatives --get-selections 2>/dev/null)
+    
+    # Check critical commands
+    local critical_cmds="editor vi vim python python3 awk pager"
+    
+    for cmd in $critical_cmds; do
+        local current=$(update-alternatives --query "$cmd" 2>/dev/null | grep "^Value:" | cut -d: -f2 | tr -d ' ')
+        [ -z "$current" ] && continue
+        
+        # Check if pointing to unusual location (anchored pattern)
+        if echo "$current" | grep -qE "^/(tmp|var/tmp|dev/shm)/|^/home/"; then
+            echo -e "${red}⚠ CRITICAL: $cmd alternative points to suspicious location:${reset}"
+            echo -e "    $current"
+            log_sudo_finding "CRITICAL" "Alternative hijacking" "$cmd" "$current"
+            ((SUDO_FINDINGS_CRITICAL++))
+        fi
+        
+        # Check if it's a script when binary expected
+        if [ -f "$current" ] && file "$current" 2>/dev/null | grep -qi "script\|text"; then
+            local expected_type=$(file "/usr/bin/$cmd" 2>/dev/null)
+            if echo "$expected_type" | grep -qi "ELF"; then
+                echo -e "${yellow}⚠ $cmd alternative is a script (expected binary):${reset}"
+                echo -e "    $current"
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# ADVERSARIAL: Capability-based privilege escalation (instead of SUID)
+# Why setters use it: Capabilities are subtle, don't show in find -perm searches
+# Why teams miss it: Teams search for SUID, forget about capabilities
+################################################################################
+check_capability_escalation() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Capability-based Privilege Escalation${reset}"
+    
+    if ! command -v getcap &>/dev/null; then
+        echo -e "${yellow}getcap not available - install libcap2-bin${reset}"
+        return
+    fi
+    
+    # Dangerous capabilities that allow escalation
+    local dangerous_caps="cap_setuid cap_setgid cap_dac_override cap_dac_read_search cap_sys_admin cap_sys_ptrace cap_net_bind_service cap_net_raw"
+    
+    # Find all files with capabilities
+    local caps=$(getcap -r / 2>/dev/null | grep -v "^$")
+    
+    if [ -n "$caps" ]; then
+        echo -e "${cyan}Files with capabilities:${reset}"
+        echo "$caps" | while read -r line; do
+            local file=$(echo "$line" | awk '{print $1}')
+            local cap=$(echo "$line" | awk '{print $2}')
+            
+            # Check for dangerous capabilities
+            for dcap in $dangerous_caps; do
+                if echo "$cap" | grep -qi "$dcap"; then
+                    echo -e "${red}  ⚠ $file has dangerous capability: $cap${reset}"
+                    
+                    # Extra check for interpreters
+                    local fname=$(basename "$file")
+                    case "$fname" in
+                        python*|perl*|ruby*|php*|node*)
+                            echo -e "${red}    CRITICAL: Interpreter with $dcap = root shell!${reset}"
+                            log_sudo_finding "CRITICAL" "Interpreter with dangerous capability" "$file" "$cap"
+                            ((SUDO_FINDINGS_CRITICAL++))
+                            ;;
+                    esac
+                    break
+                fi
+            done
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE IV: Scoring Engine Awareness for Sudo/Privilege Management
+# These catch over-hardening mistakes and sudoers scoring traps
+################################################################################
+check_sudo_scoring_traps() {
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo -e "${bold}${cyan}        Phase IV: Sudo Scoring Engine Awareness${reset}"
+    echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    echo ""
+    
+    ############################################################################
+    # Validate sudoers syntax BEFORE any changes
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Validating Sudoers Syntax${reset}"
+    
+    if command -v visudo &>/dev/null; then
+        if visudo -c &>/dev/null; then
+            echo -e "${green}✓ Sudoers syntax is valid${reset}"
+        else
+            echo -e "${red}⚠ SUDOERS HAS SYNTAX ERRORS - sudo may be broken!${reset}"
+            visudo -c 2>&1 | head -5
+            log_scoring_warning "SUDOERS_SYNTAX" "sudoers has syntax errors" "Run 'visudo' to fix"
+        fi
+    fi
+    echo ""
+    
+    ############################################################################
+    # Check for users/groups that MUST have sudo access
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking Required Sudo Access${reset}"
+    
+    local sudo_users=$(getent group sudo 2>/dev/null | cut -d: -f4)
+    local admin_users=$(getent group admin 2>/dev/null | cut -d: -f4)
+    
+    echo -e "${cyan}Users with sudo access:${reset}"
+    echo "  sudo group: ${sudo_users:-none}"
+    echo "  admin group: ${admin_users:-none}"
+    
+    # Check if primary user has sudo access
+    if [ -n "$SUDO_USER" ]; then
+        if ! echo "$sudo_users,$admin_users" | grep -q "$SUDO_USER"; then
+            echo -e "${red}⚠ Current user '$SUDO_USER' may lose sudo access!${reset}"
+            log_scoring_warning "SUDO_ACCESS" "Running user may lose sudo access" "Ensure required admin has sudo"
+        fi
+    fi
+    
+    # Warn about removing ALL sudoers entries
+    local sudoers_entries=$(grep -E "^\s*[^#%].*ALL=" /etc/sudoers /etc/sudoers.d/* 2>/dev/null | wc -l)
+    if [ "$sudoers_entries" -lt 2 ]; then
+        echo -e "${yellow}⚠ Very few sudoers entries - verify required admins have access${reset}"
+    fi
+    echo ""
+    
+    ############################################################################
+    # Check for duplicate entries in sudoers.d that might conflict
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking for Sudoers Conflicts${reset}"
+    
+    if [ -d /etc/sudoers.d ]; then
+        # Check for same user in multiple files
+        for user in $(grep -hE "^[a-zA-Z]" /etc/sudoers.d/* 2>/dev/null | awk '{print $1}' | sort -u); do
+            local files=$(grep -l "^$user " /etc/sudoers.d/* 2>/dev/null | wc -l)
+            if [ "$files" -gt 1 ]; then
+                echo -e "${yellow}⚠ User '$user' appears in multiple sudoers.d files${reset}"
+                grep -l "^$user " /etc/sudoers.d/* 2>/dev/null | sed 's/^/    /'
+            fi
+        done
+    fi
+    echo ""
+    
+    ############################################################################
+    # Check for common scoring requirements
+    ############################################################################
+    echo -e "${yellow}${bold}[SCORING] Checking Common Sudo Scoring Items${reset}"
+    
+    # Check if root has direct sudo entry (usually should)
+    if grep -qE "^root\s+ALL" /etc/sudoers 2>/dev/null; then
+        echo -e "${green}✓ root has sudo entry${reset}"
+    else
+        echo -e "${yellow}⚠ root may be missing from sudoers${reset}"
+    fi
+    
+    # Check if %sudo or %admin group is configured
+    if grep -qE "^%sudo|^%admin" /etc/sudoers 2>/dev/null; then
+        echo -e "${green}✓ sudo/admin group is configured${reset}"
+    else
+        echo -e "${yellow}⚠ No sudo/admin group in sudoers - group members can't sudo${reset}"
+    fi
+    
+    # Check for secure_path (common scoring item)
+    if grep -qE "^Defaults\s+secure_path" /etc/sudoers 2>/dev/null; then
+        echo -e "${green}✓ secure_path is set${reset}"
+    else
+        echo -e "${yellow}⚠ secure_path not set - may be a scoring item${reset}"
+    fi
+    echo ""
+}
+
+# Run Phase IV scoring checks
+check_sudo_scoring_traps
+
+################################################################################
 # MAIN: Run all sudo security checks
 ################################################################################
 
@@ -322,7 +841,7 @@ echo -e "${bold}${cyan}        Century Sudo Security Audit${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
 
-# Run all checks
+# Run original checks
 check_nopasswd_entries
 check_noauth_entries
 check_shell_escape_commands
@@ -334,6 +853,20 @@ check_sudoers_permissions
 check_timestamp_timeout
 check_runas_abuse
 check_polkit_rules
+
+# Run enhanced checks
+check_sudo_group_abuse
+check_doas_config
+check_pkexec_abuse
+check_sudoedit_abuse
+check_sudo_binary_integrity
+check_sudo_logging
+
+# Run ADVERSARIAL checks (advanced setter tricks)
+check_setenv_injection
+check_polkit_js_backdoors
+check_alternatives_hijacking
+check_capability_escalation
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Sudoers Group Management${reset}"

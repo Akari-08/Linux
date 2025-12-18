@@ -254,12 +254,246 @@ check_dns_resolver() {
 }
 
 ################################################################################
+# SECURITY CHECK: iptables rules analysis
+################################################################################
+check_iptables_rules() {
+    echo -e "${yellow}${bold}[HIGH] Analyzing iptables Rules${reset}"
+    echo ""
+    
+    # Check for ACCEPT rules that might be too permissive
+    local accept_any=$(iptables -L INPUT -n 2>/dev/null | grep "ACCEPT" | grep "0.0.0.0/0.*0.0.0.0/0")
+    if [ -n "$accept_any" ]; then
+        echo -e "${yellow}⚠ Overly permissive INPUT rules:${reset}"
+        echo "$accept_any"
+        log_fw_finding "MEDIUM" "Permissive iptables rule" "$accept_any"
+    fi
+    
+    # Check for insecure NAT rules
+    local nat_masq=$(iptables -t nat -L -n 2>/dev/null | grep "MASQUERADE")
+    if [ -n "$nat_masq" ]; then
+        echo -e "${cyan}NAT masquerading configured:${reset}"
+        echo "$nat_masq"
+        log_fw_finding "INFO" "NAT masquerading active" ""
+    fi
+    
+    # Check for port forwarding
+    local port_fwd=$(iptables -t nat -L PREROUTING -n 2>/dev/null | grep -v "^Chain\|^target")
+    if [ -n "$port_fwd" ]; then
+        echo -e "${yellow}⚠ Port forwarding rules detected:${reset}"
+        echo "$port_fwd"
+        log_fw_finding "MEDIUM" "Port forwarding configured" ""
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: nftables rules (newer systems)
+################################################################################
+check_nftables_rules() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking nftables Configuration${reset}"
+    echo ""
+    
+    if command -v nft &>/dev/null; then
+        local nft_rules=$(nft list ruleset 2>/dev/null)
+        local rule_count=$(echo "$nft_rules" | wc -l)
+        
+        if [ "$rule_count" -gt 5 ]; then
+            echo -e "${cyan}nftables has $rule_count lines of configuration${reset}"
+            
+            # Check for permissive rules
+            if echo "$nft_rules" | grep -q "accept.*ip saddr 0.0.0.0/0"; then
+                echo -e "${yellow}⚠ nftables has permissive accept rules${reset}"
+            fi
+        else
+            echo -e "${yellow}⚠ nftables has minimal/no rules${reset}"
+        fi
+    else
+        echo -e "${dim}nftables not installed${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: IPv6 bypass vectors
+################################################################################
+check_ipv6_bypass() {
+    echo -e "${red}${bold}[CRITICAL] Checking IPv6 Bypass Vectors${reset}"
+    echo ""
+    
+    # Check if IPv6 is enabled but not firewalled
+    local ipv6_enabled=$(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null)
+    
+    if [ "$ipv6_enabled" = "0" ]; then
+        echo -e "${cyan}IPv6 is enabled${reset}"
+        
+        # Check UFW IPv6
+        local ufw_ipv6=$(grep "IPV6=" /etc/default/ufw 2>/dev/null)
+        echo -e "${cyan}UFW IPv6 setting: $ufw_ipv6${reset}"
+        
+        if echo "$ufw_ipv6" | grep -qi "no"; then
+            echo -e "${red}⚠ CRITICAL: UFW IPv6 is disabled while IPv6 is enabled!${reset}"
+            echo -e "${red}    Attackers can bypass firewall via IPv6!${reset}"
+            log_fw_finding "CRITICAL" "IPv6 firewall bypass" "UFW IPv6 disabled"
+            ((FW_FINDINGS++))
+        fi
+        
+        # Check ip6tables rules
+        local ip6_rules=$(ip6tables -L INPUT -n 2>/dev/null | grep -c "^[A-Z]")
+        if [ "$ip6_rules" -le 3 ]; then
+            echo -e "${red}⚠ ip6tables has no significant rules!${reset}"
+            log_fw_finding "HIGH" "No IPv6 firewall rules" ""
+            ((FW_FINDINGS++))
+        fi
+        
+        # Check for IPv6 listeners
+        local ipv6_listen=$(ss -6tlnp 2>/dev/null | grep LISTEN)
+        if [ -n "$ipv6_listen" ]; then
+            echo -e "${yellow}IPv6 listening services:${reset}"
+            echo "$ipv6_listen" | head -10
+        fi
+    else
+        echo -e "${green}✓ IPv6 is disabled system-wide${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: TCP wrapper configuration
+################################################################################
+check_tcp_wrappers() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking TCP Wrappers Configuration${reset}"
+    echo ""
+    
+    # Check hosts.allow
+    if [ -f /etc/hosts.allow ]; then
+        local allow_all=$(grep -v "^#" /etc/hosts.allow 2>/dev/null | grep -i "all")
+        if [ -n "$allow_all" ]; then
+            echo -e "${yellow}⚠ Permissive hosts.allow entries:${reset}"
+            echo "$allow_all"
+        fi
+    fi
+    
+    # Check hosts.deny
+    if [ -f /etc/hosts.deny ]; then
+        local deny_all=$(grep -v "^#" /etc/hosts.deny 2>/dev/null | grep "ALL: ALL")
+        if [ -z "$deny_all" ]; then
+            echo -e "${yellow}⚠ hosts.deny does not have 'ALL: ALL' default deny${reset}"
+            echo -e "${cyan}  Consider adding 'ALL: ALL' to /etc/hosts.deny${reset}"
+        else
+            echo -e "${green}✓ hosts.deny has default deny rule${reset}"
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Network interface configuration
+################################################################################
+check_network_interfaces() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Network Interface Configuration${reset}"
+    echo ""
+    
+    # Check for promiscuous mode (sniffing)
+    local promisc=$(ip link 2>/dev/null | grep -i promisc)
+    if [ -n "$promisc" ]; then
+        echo -e "${red}⚠ Interfaces in promiscuous mode (possible sniffing):${reset}"
+        echo "$promisc"
+        log_fw_finding "HIGH" "Promiscuous mode interface" "$promisc"
+        ((FW_FINDINGS++))
+    else
+        echo -e "${green}✓ No interfaces in promiscuous mode${reset}"
+    fi
+    
+    # Check for multiple default gateways
+    local gateways=$(ip route 2>/dev/null | grep "^default" | wc -l)
+    if [ "$gateways" -gt 1 ]; then
+        echo -e "${yellow}⚠ Multiple default gateways configured:${reset}"
+        ip route | grep "^default"
+    fi
+    
+    # List all interfaces with IPs
+    echo -e "${cyan}Network interfaces with IP addresses:${reset}"
+    ip -4 addr 2>/dev/null | grep -E "inet |^[0-9]:" | head -20
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Outbound connections
+################################################################################
+check_outbound_connections() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Outbound Connections${reset}"
+    echo ""
+    
+    # Check for unusual outbound connections
+    local outbound=$(ss -tnp state established 2>/dev/null | grep -v "Local\|127.0.0.1")
+    
+    if [ -n "$outbound" ]; then
+        echo -e "${cyan}Established outbound connections:${reset}"
+        echo "$outbound" | head -20
+        
+        # Check for connections to suspicious ports - use centralized list
+        local suspicious_ports="4444 5555 6666 7777 8888 9999 1337 31337 12345 54321 6667 6697"
+        local suspicious=$(echo "$outbound" | grep -E ":($(echo "$suspicious_ports" | tr ' ' '|'))")
+        if [ -n "$suspicious" ]; then
+            echo -e "${red}⚠ Connections to suspicious ports:${reset}"
+            echo "$suspicious"
+            log_fw_finding "HIGH" "Suspicious outbound connection" "$suspicious"
+            ((FW_FINDINGS++))
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Proxy/VPN configuration
+################################################################################
+check_proxy_vpn() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Proxy/VPN Configuration${reset}"
+    echo ""
+    
+    # Check for proxy environment variables
+    local proxy_vars=$(env 2>/dev/null | grep -iE "proxy|socks")
+    if [ -n "$proxy_vars" ]; then
+        echo -e "${cyan}Proxy environment variables:${reset}"
+        echo "$proxy_vars"
+    fi
+    
+    # Check for VPN interfaces
+    local vpn_iface=$(ip link 2>/dev/null | grep -iE "tun|tap|wg|vpn")
+    if [ -n "$vpn_iface" ]; then
+        echo -e "${cyan}VPN interfaces detected:${reset}"
+        echo "$vpn_iface"
+    fi
+    
+    # Check for OpenVPN configuration
+    if [ -d /etc/openvpn ]; then
+        local ovpn_conf=$(find /etc/openvpn -name "*.conf" -o -name "*.ovpn" 2>/dev/null)
+        if [ -n "$ovpn_conf" ]; then
+            echo -e "${cyan}OpenVPN configurations found:${reset}"
+            echo "$ovpn_conf"
+        fi
+    fi
+    
+    # Check for WireGuard
+    if [ -d /etc/wireguard ]; then
+        local wg_conf=$(ls /etc/wireguard/*.conf 2>/dev/null)
+        if [ -n "$wg_conf" ]; then
+            echo -e "${cyan}WireGuard configurations found:${reset}"
+            echo "$wg_conf"
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
 # Run all firewall security checks
 ################################################################################
 
 echo -e "${cyan}${bold}=== FIREWALL SECURITY AUDIT ===${reset}"
 echo ""
 
+# Original checks
 check_firewall_status
 check_ipv6_firewall
 check_default_policies
@@ -267,6 +501,15 @@ check_backdoor_ports
 check_firewall_rules
 check_hosts_file
 check_dns_resolver
+
+# Enhanced checks
+check_iptables_rules
+check_nftables_rules
+check_ipv6_bypass
+check_tcp_wrappers
+check_network_interfaces
+check_outbound_connections
+check_proxy_vpn
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Firewall Security Findings: $FW_FINDINGS${reset}"

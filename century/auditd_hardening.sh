@@ -263,6 +263,270 @@ check_audit_logs() {
 }
 
 ################################################################################
+# SECURITY CHECK: Timestomp detection
+################################################################################
+check_timestomp() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Timestomp Evidence${reset}"
+    
+    # Look for files with birth time after modification time
+    # This is a sign of timestamp manipulation
+    
+    # Check critical files for suspicious timestamps
+    local critical_files="/etc/passwd /etc/shadow /etc/sudoers /etc/ssh/sshd_config"
+    
+    for file in $critical_files; do
+        [ ! -f "$file" ] && continue
+        
+        local mtime=$(stat -c "%Y" "$file" 2>/dev/null)
+        local ctime=$(stat -c "%Z" "$file" 2>/dev/null)
+        
+        # If ctime is newer than mtime, file metadata was changed after content
+        if [ "$ctime" -gt "$mtime" ]; then
+            echo -e "${yellow}⚠ $file: ctime > mtime (metadata changed after content)${reset}"
+        fi
+    done
+    
+    # Look for recently modified files in /etc that have old timestamps
+    local suspicious_etc=$(find /etc -type f -mtime +365 -ctime -1 2>/dev/null | head -5)
+    if [ -n "$suspicious_etc" ]; then
+        echo -e "${red}⚠ Files with suspicious timestamps in /etc:${reset}"
+        echo "$suspicious_etc"
+        log_audit_finding "HIGH" "Possible timestomp" "$suspicious_etc"
+        ((AUDIT_FINDINGS++))
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Log deletion detection
+################################################################################
+check_log_deletion() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Log Deletion Evidence${reset}"
+    
+    # Check if key log files exist
+    local log_files="/var/log/auth.log /var/log/syslog /var/log/messages /var/log/secure"
+    
+    for log in $log_files; do
+        if [ ! -f "$log" ] && [ -f "${log}.1" ]; then
+            echo -e "${red}⚠ $log missing but rotated version exists!${reset}"
+            log_audit_finding "CRITICAL" "Log file missing" "$log"
+            ((AUDIT_FINDINGS++))
+        fi
+    done
+    
+    # Check for gaps in auth.log (missing entries)
+    if [ -f /var/log/auth.log ]; then
+        local first_entry=$(head -1 /var/log/auth.log 2>/dev/null | grep -oP "^\w+ \d+ \d+:\d+:\d+")
+        local last_entry=$(tail -1 /var/log/auth.log 2>/dev/null | grep -oP "^\w+ \d+ \d+:\d+:\d+")
+        echo -e "${cyan}auth.log range: $first_entry - $last_entry${reset}"
+    fi
+    
+    # Check wtmp/btmp for deletion
+    if [ ! -f /var/log/wtmp ]; then
+        echo -e "${red}⚠ wtmp missing (login history deleted)!${reset}"
+        ((AUDIT_FINDINGS++))
+    else
+        local wtmp_size=$(stat -c %s /var/log/wtmp 2>/dev/null)
+        if [ "$wtmp_size" -eq 0 ]; then
+            echo -e "${red}⚠ wtmp is empty (login history cleared)!${reset}"
+            ((AUDIT_FINDINGS++))
+        fi
+    fi
+    
+    if [ ! -f /var/log/btmp ]; then
+        echo -e "${red}⚠ btmp missing (failed login history deleted)!${reset}"
+        ((AUDIT_FINDINGS++))
+    fi
+    
+    # Check lastlog
+    if [ -f /var/log/lastlog ]; then
+        local lastlog_size=$(stat -c %s /var/log/lastlog 2>/dev/null)
+        if [ "$lastlog_size" -eq 0 ]; then
+            echo -e "${red}⚠ lastlog is empty!${reset}"
+            ((AUDIT_FINDINGS++))
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Audit daemon bypass
+################################################################################
+check_audit_bypass() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Audit Bypass Techniques${reset}"
+    
+    # Check if auditd rules can be modified
+    local audit_rules="/etc/audit/rules.d/"
+    if [ -d "$audit_rules" ]; then
+        local perms=$(stat -c "%a" "$audit_rules" 2>/dev/null)
+        if [ "$perms" != "750" ] && [ "$perms" != "700" ]; then
+            echo -e "${yellow}⚠ Audit rules directory has permissive access: $perms${reset}"
+        fi
+    fi
+    
+    # Check if audit rules include -e 2 (immutable)
+    if [ -d /etc/audit/rules.d ]; then
+        local immutable=$(grep -r "^-e 2" /etc/audit/rules.d/ 2>/dev/null)
+        if [ -z "$immutable" ]; then
+            echo -e "${yellow}⚠ Audit rules are not immutable (can be modified at runtime)${reset}"
+        else
+            echo -e "${green}✓ Audit rules configured as immutable${reset}"
+        fi
+    fi
+    
+    # Check for exclude rules that might hide activity
+    local excludes=$(auditctl -l 2>/dev/null | grep "^-a.*exclude\|^-a.*never")
+    if [ -n "$excludes" ]; then
+        echo -e "${yellow}⚠ Audit exclude rules configured:${reset}"
+        echo "$excludes"
+    fi
+    
+    # Check if auditd is configured to halt on failure
+    if [ -f /etc/audit/auditd.conf ]; then
+        local space_left=$(grep "^space_left_action" /etc/audit/auditd.conf | head -1)
+        local admin_space=$(grep "^admin_space_left_action" /etc/audit/auditd.conf | head -1)
+        echo -e "${cyan}Audit space actions: $space_left, $admin_space${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Journal manipulation
+################################################################################
+check_journal_manipulation() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Systemd Journal${reset}"
+    
+    if command -v journalctl &>/dev/null; then
+        # Check journal storage
+        local journal_storage=$(journalctl --disk-usage 2>/dev/null)
+        echo -e "${cyan}Journal disk usage: $journal_storage${reset}"
+        
+        # Check for gaps in journal
+        local oldest=$(journalctl --quiet --output=short-iso | head -1 | awk '{print $1}')
+        local newest=$(journalctl --quiet --output=short-iso | tail -1 | awk '{print $1}')
+        echo -e "${cyan}Journal range: $oldest - $newest${reset}"
+        
+        # Check journal configuration
+        if [ -f /etc/systemd/journald.conf ]; then
+            local storage=$(grep "^Storage=" /etc/systemd/journald.conf 2>/dev/null)
+            local compress=$(grep "^Compress=" /etc/systemd/journald.conf 2>/dev/null)
+            
+            if [ -n "$storage" ]; then
+                echo -e "${cyan}Journal storage: $storage${reset}"
+                if echo "$storage" | grep -qi "none"; then
+                    echo -e "${red}⚠ Journal storage disabled!${reset}"
+                    ((AUDIT_FINDINGS++))
+                fi
+            fi
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Log forwarding configuration
+################################################################################
+check_log_forwarding() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Log Forwarding${reset}"
+    
+    # Check rsyslog remote logging
+    if [ -f /etc/rsyslog.conf ]; then
+        local remote=$(grep -E "^@@|^@[^@]" /etc/rsyslog.conf 2>/dev/null | head -5)
+        if [ -n "$remote" ]; then
+            echo -e "${green}✓ Remote logging configured:${reset}"
+            echo "$remote"
+        else
+            echo -e "${yellow}⚠ No remote logging configured${reset}"
+            echo -e "${cyan}  Consider forwarding logs to a central server${reset}"
+        fi
+    fi
+    
+    # Check for log suppression in rsyslog
+    local suppression=$(grep -rn "stop\|~" /etc/rsyslog.d/ /etc/rsyslog.conf 2>/dev/null | grep -v "^#")
+    if [ -n "$suppression" ]; then
+        echo -e "${yellow}⚠ Log suppression rules found:${reset}"
+        echo "$suppression"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Login records integrity
+################################################################################
+check_login_records() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking Login Records${reset}"
+    
+    # Check last/lastb output
+    if command -v last &>/dev/null; then
+        local login_count=$(last -n 100 2>/dev/null | grep -v "^$\|wtmp begins" | wc -l)
+        echo -e "${cyan}Recent login records: $login_count${reset}"
+        
+        # Check for 'crash' entries (possible log tampering indicator)
+        local crashes=$(last 2>/dev/null | grep -i "crash\|shutdown.*crash")
+        if [ -n "$crashes" ]; then
+            echo -e "${yellow}⚠ System crash entries (may indicate log manipulation):${reset}"
+            echo "$crashes" | head -5
+        fi
+    fi
+    
+    # Check faillog
+    if command -v faillog &>/dev/null; then
+        local failed=$(faillog -a 2>/dev/null | grep -v "^$\|Never logged")
+        if [ -n "$failed" ]; then
+            echo -e "${cyan}Failed login records:${reset}"
+            echo "$failed" | head -10
+        fi
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Bash history per user
+################################################################################
+check_bash_history_per_user() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking User Bash History${reset}"
+    
+    for home in /home/* /root; do
+        [ ! -d "$home" ] && continue
+        local user=$(basename "$home")
+        local hist="$home/.bash_history"
+        
+        if [ -f "$hist" ]; then
+            local lines=$(wc -l < "$hist" 2>/dev/null)
+            local size=$(stat -c %s "$hist" 2>/dev/null)
+            echo -e "${cyan}  $user: $lines lines, $size bytes${reset}"
+            
+            # Check if history is suspiciously empty
+            if [ "$lines" -lt 10 ] && [ "$(id -u "$user" 2>/dev/null)" -ge 1000 ]; then
+                echo -e "${yellow}    ⚠ Suspiciously short history${reset}"
+            fi
+            
+            # Check for evidence of history clearing
+            local clear_cmds=$(grep -c "history -c\|rm.*\.bash_history" "$hist" 2>/dev/null || echo 0)
+            if [ "$clear_cmds" -gt 0 ]; then
+                echo -e "${yellow}    ⚠ History clearing commands found: $clear_cmds${reset}"
+            fi
+        elif [ -L "$hist" ]; then
+            local target=$(readlink "$hist")
+            echo -e "${red}  $user: symlink to $target${reset}"
+            ((AUDIT_FINDINGS++))
+        else
+            # Check if user has logged in recently
+            local last_login=$(last -n1 "$user" 2>/dev/null | head -1)
+            if [ -n "$last_login" ] && ! echo "$last_login" | grep -q "Never"; then
+                echo -e "${yellow}  $user: no history file but has logins${reset}"
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
 # Run all audit security checks
 ################################################################################
 
@@ -275,12 +539,202 @@ echo -e "${bold}${cyan}        Century Logging & Audit Security Audit${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
 
+# Original checks
 check_audit_status
 check_log_tampering
 check_history_manipulation
 check_syslog_config
 check_logrotate
 check_audit_logs
+
+# Enhanced checks
+check_timestomp
+check_log_deletion
+check_audit_bypass
+check_journal_manipulation
+check_log_forwarding
+check_login_records
+check_bash_history_per_user
+
+################################################################################
+# PHASE II ADVERSARIAL: Subtle Log Neutering (Not Deletion)
+# Why setters use it: Doesn't delete logs, just makes them useless
+# Why teams miss it: Logs exist, so assume they're intact
+################################################################################
+check_log_neutering() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Log Neutering Attacks${reset}"
+    
+    # Check if rsyslog is filtering out security events
+    if [ -f /etc/rsyslog.conf ]; then
+        # Look for discarding auth/security messages
+        local discard=$(grep -E "^\*\.\*.*~|auth.*~|authpriv.*~|:msg.*discard" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | grep -v "^#")
+        if [ -n "$discard" ]; then
+            echo -e "${red}⚠ rsyslog configured to discard messages:${reset}"
+            echo "$discard" | sed 's/^/    /'
+            log_audit_finding "CRITICAL" "rsyslog discarding messages" "$discard"
+            ((AUDIT_FINDINGS++))
+        fi
+        
+        # Check for suspiciously narrow facility filters
+        local narrow=$(grep -E "^\*\.=emerg|auth\.=crit" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | grep -v "^#")
+        if [ -n "$narrow" ]; then
+            echo -e "${yellow}⚠ rsyslog only logging highest severity:${reset}"
+            echo "$narrow" | sed 's/^/    /'
+        fi
+    fi
+    
+    # Check if auditd is configured with tiny buffers (overflow = lost events)
+    if [ -f /etc/audit/auditd.conf ]; then
+        local num_logs=$(grep "^num_logs" /etc/audit/auditd.conf 2>/dev/null | awk '{print $3}')
+        local max_log_file=$(grep "^max_log_file\s*=" /etc/audit/auditd.conf 2>/dev/null | awk '{print $3}')
+        
+        if [ -n "$num_logs" ] && [ "$num_logs" -lt 2 ]; then
+            echo -e "${yellow}⚠ Audit configured with only $num_logs log file(s)${reset}"
+        fi
+        
+        if [ -n "$max_log_file" ] && [ "$max_log_file" -lt 6 ]; then
+            echo -e "${yellow}⚠ Audit max log file size very small: ${max_log_file}MB${reset}"
+        fi
+        
+        # Check overflow action
+        local overflow=$(grep "^space_left_action\|^admin_space_left_action" /etc/audit/auditd.conf 2>/dev/null)
+        if echo "$overflow" | grep -qi "ignore"; then
+            echo -e "${red}⚠ Audit configured to ignore space issues (events lost):${reset}"
+            echo "$overflow" | sed 's/^/    /'
+            ((AUDIT_FINDINGS++))
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Audit Rule Ordering Tricks
+# Why setters use it: First matching rule wins, hide excludes before includes
+# Why teams miss it: Don't understand audit rule processing order
+################################################################################
+check_audit_rule_ordering() {
+    echo -e "${yellow}${bold}[HIGH] Checking Audit Rule Ordering${reset}"
+    
+    if [ -d /etc/audit/rules.d ]; then
+        # Get all rule files in order
+        local rule_files=$(ls /etc/audit/rules.d/*.rules 2>/dev/null | sort)
+        
+        for rules_file in $rule_files; do
+            [ ! -f "$rules_file" ] && continue
+            
+            # Check if exclude rules come before watch rules
+            local first_exclude=$(grep -n "^-a.*exclude\|^-a.*never" "$rules_file" 2>/dev/null | head -1 | cut -d: -f1)
+            local first_watch=$(grep -n "^-w\|^-a.*always" "$rules_file" 2>/dev/null | head -1 | cut -d: -f1)
+            
+            if [ -n "$first_exclude" ] && [ -n "$first_watch" ]; then
+                if [ "$first_exclude" -lt "$first_watch" ]; then
+                    echo -e "${yellow}⚠ $(basename "$rules_file"): exclude rules come before watch rules${reset}"
+                    echo -e "    (Excludes at line $first_exclude, watches at line $first_watch)"
+                    echo -e "${cyan}    First exclude may hide later watches${reset}"
+                fi
+            fi
+        done
+        
+        # Check for rules that effectively disable auditing
+        local disable_all=$(grep -rE "^-a (exit|always),never -S all" /etc/audit/rules.d/ 2>/dev/null | grep -v "^#")
+        if [ -n "$disable_all" ]; then
+            echo -e "${red}⚠ Rule disables all syscall auditing:${reset}"
+            echo "$disable_all" | sed 's/^/    /'
+            ((AUDIT_FINDINGS++))
+        fi
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Journal Forward to Null/Void
+# Why setters use it: Journal appears configured but sends to nowhere
+# Why teams miss it: Forwarding looks like proper log management
+################################################################################
+check_journal_forwarding_void() {
+    echo -e "${yellow}${bold}[HIGH] Checking Journal Forwarding Configuration${reset}"
+    
+    if [ -f /etc/systemd/journald.conf ]; then
+        # Check ForwardToSyslog
+        local forward=$(grep -E "^ForwardTo" /etc/systemd/journald.conf 2>/dev/null)
+        if [ -n "$forward" ]; then
+            echo -e "${cyan}Journal forwarding:${reset}"
+            echo "$forward" | sed 's/^/    /'
+            
+            # If forwarding to syslog but syslog doesn't exist
+            if echo "$forward" | grep -qi "ForwardToSyslog=yes"; then
+                if ! systemctl is-active rsyslog &>/dev/null && ! systemctl is-active syslog-ng &>/dev/null; then
+                    echo -e "${red}⚠ Forwarding to syslog but no syslog daemon running!${reset}"
+                    ((AUDIT_FINDINGS++))
+                fi
+            fi
+        fi
+        
+        # Check if storage is volatile only
+        local storage=$(grep "^Storage=" /etc/systemd/journald.conf 2>/dev/null)
+        if echo "$storage" | grep -qi "volatile"; then
+            echo -e "${yellow}⚠ Journal uses volatile storage (lost on reboot)${reset}"
+        fi
+    fi
+    
+    # Check for journal output plugins that go to /dev/null
+    if [ -d /etc/systemd/system/systemd-journald.service.d ]; then
+        for override in /etc/systemd/system/systemd-journald.service.d/*.conf; do
+            [ ! -f "$override" ] && continue
+            if grep -qE "StandardOutput=/dev/null|StandardError=/dev/null" "$override" 2>/dev/null; then
+                echo -e "${red}⚠ journald output redirected to /dev/null:${reset}"
+                echo "    $(basename "$override")"
+                ((AUDIT_FINDINGS++))
+            fi
+        done
+    fi
+    echo ""
+}
+
+################################################################################
+# PHASE II ADVERSARIAL: Covert Log Channels
+# Why setters use it: Exfiltrate logs or inject false events
+# Why teams miss it: Remote logging seems like proper enterprise setup
+################################################################################
+check_covert_log_channels() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Covert Log Channels${reset}"
+    
+    # Check rsyslog for remote targets
+    if [ -d /etc/rsyslog.d ] || [ -f /etc/rsyslog.conf ]; then
+        local remote=$(grep -rE "^[^#]*@@?[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|^[^#]*@@?[a-zA-Z]" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | grep -v "^#")
+        if [ -n "$remote" ]; then
+            echo -e "${yellow}⚠ rsyslog remote targets (verify authorized):${reset}"
+            echo "$remote" | sed 's/^/    /'
+        fi
+    fi
+    
+    # Check for log exfiltration via named pipes
+    for log_dir in /var/log /var/log/audit; do
+        [ ! -d "$log_dir" ] && continue
+        local named_pipes=$(find "$log_dir" -maxdepth 2 -type p 2>/dev/null)
+        if [ -n "$named_pipes" ]; then
+            echo -e "${red}⚠ Named pipes in $log_dir (possible exfiltration):${reset}"
+            echo "$named_pipes" | sed 's/^/    /'
+            ((AUDIT_FINDINGS++))
+        fi
+    done
+    
+    # Check for unusual log file ownership
+    local unusual_owner=$(find /var/log -maxdepth 1 -type f -not -user root -not -user syslog 2>/dev/null | head -5)
+    if [ -n "$unusual_owner" ]; then
+        echo -e "${yellow}⚠ Log files with unusual ownership:${reset}"
+        echo "$unusual_owner" | while read -r f; do
+            echo "    $(ls -l "$f" | awk '{print $3, $4, $NF}')"
+        done
+    fi
+    echo ""
+}
+
+# Run PHASE II adversarial checks
+check_log_neutering
+check_audit_rule_ordering
+check_journal_forwarding_void
+check_covert_log_channels
 
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo -e "${bold}${cyan}        Logging Security Findings: $AUDIT_FINDINGS${reset}"
