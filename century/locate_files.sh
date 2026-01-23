@@ -95,6 +95,8 @@ if [[ "$search_media" =~ ^[Yy]$ ]]; then
     echo -e "${green}Found $(wc -l < "$image_files") image files${reset}"
 fi
 
+############################################################################################################
+
 # Search for potentially dangerous files
 echo -e "${blue}Searching for potentially dangerous executable and script files...${reset}"
 read -p "Search for dangerous file types? [y/n]: " search_dangerous
@@ -116,6 +118,42 @@ if [[ "$search_dangerous" =~ ^[Yy]$ ]]; then
     echo -e "${red}Found $(wc -l < "$suid_files") SUID/SGID files${reset}"
     echo -e "${blue}Review these files carefully - saved to files/suid_files.txt${reset}"
 fi
+
+############################################################################################################
+
+echo -e "\n${blue}Scanning for privilege escalation scripts...${reset}"
+
+dirs=(/home /opt /usr/local/bin /usr/bin /root)
+
+mapfile -t pe_files < <(sudo find "${dirs[@]}" -maxdepth 3 -type f -iname "*pe*" 2>/dev/null)
+mapfile -t priv_files < <(sudo find "${dirs[@]}" -maxdepth 3 -type f -iname "*priv*" 2>/dev/null)
+mapfile -t enum_files < <(sudo find "${dirs[@]}" -maxdepth 3 -type f -iname "*enum*" 2>/dev/null)
+mapfile -t esc_files  < <(sudo find "${dirs[@]}" -maxdepth 3 -type f -iname "*esc*" 2>/dev/null)
+
+combined_hits=($(printf "%s\n" \
+    "${pe_files[@]}" \
+    "${priv_files[@]}" \
+    "${enum_files[@]}" \
+    "${esc_files[@]}" | sort -u))
+
+if [ ${#combined_hits[@]} -eq 0 ]; then
+    echo -e "${green}No potential privilege escalation files found.${reset}"
+else
+    echo -e "${red}Potential privilege escalation files found:${reset}"
+    printf " - %s\n" "${combined_hits[@]}"
+
+    echo -e "\n${yellow}Delete all these files? (y/n): ${reset}\c"
+    read -r del_choice
+    if [[ "$del_choice" =~ ^[Yy]$ ]]; then
+        for f in "${combined_hits[@]}"; do sudo rm -f "$f"; done
+        echo -e "${green}All files removed.${reset}"
+    else
+        echo -e "${blue}Skipped deletion.${reset}"
+    fi
+fi
+
+
+############################################################################################################
 
 # Search for configuration files
 echo -e "${blue}Searching for configuration files...${reset}"

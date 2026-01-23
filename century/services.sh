@@ -114,8 +114,147 @@ remove_service_package() {
 
 separator
 
+CRITICAL_SERVICES=(
+    # Plaintext / insecure remote access
+    telnet
+    telnetd
+    rsh
+    rsh-client
+    rsh-server
+    rlogin
+    rexec
+
+    # Anonymous or insecure file transfer
+    ftp
+    ftpd
+    vsftpd
+    tftpd
+    tftp
+
+    # Old remote shells
+    talk
+    ntalk
+
+    # Historically exploited daemons
+    chargen
+    echo
+    discard
+    daytime
+)
+
+HIGH_RISK_SERVICES=(
+    # RPC / NFS infrastructure
+    rpcbind
+    rpcbind.socket
+    portmap
+    nfs-common
+    nfs-client
+
+    # NIS is outdated & dangerous
+    nis
+    ypbind
+    yppasswdd
+    ypserv
+
+    # Remote sync
+    rsync
+
+    # inetd / xinetd spawn a ton of legacy services
+    inetd
+    xinetd
+
+    # Finger protocol gives away user info
+    finger
+    fingerd
+)
+
+MEDIUM_RISK_SERVICES=(
+    # mDNS & discovery
+    avahi-daemon
+    avahi-daemon.service
+    avahi-daemon.socket
+
+    # Printer services (rarely needed)
+    cups
+    cups-browsed
+
+    # File sharing
+    smbd
+    nmbd
+    samba
+
+    # NFS servers
+    nfs
+    nfs-kernel-server
+    rpc-statd
+
+    # Mail servers
+    dovecot
+    dovecot-imapd
+    dovecot-pop3d
+
+    # Enterprise directory service
+    slapd
+
+    # SNMP is extremely risky if misconfigured
+    snmp
+    snmpd
+    snmptrapd
+
+    # Bluetooth stack—unneeded on servers
+    bluetooth
+
+    # Misc network daemons
+    apache-htcacheclean
+)
+
+LOW_RISK_SERVICES=(
+    # Web servers
+    apache
+    apache2
+    nginx
+
+    # Mail transport (safe but unnecessary)
+    postfix
+    exim4
+
+    # DNS servers
+    bind9
+    named
+
+    # Database servers
+    mysql
+    mysqld
+    mariadb
+    postgresql
+    mongodb
+    redis
+    memcached
+
+    # SSH variants (only disable if asked)
+    ssh
+    sshd
+
+    # Containers / virtualization
+    containerd
+    docker
+    docker.socket
+    podman
+    libvirtd
+
+    # Gaming / not CP-relevant
+    openarena
+    pvpgn
+    PVPGN
+    steam
+
+    # Misc network daemons
+    isc-dhcp-server
+    dhcpd
+)
+
+
 # CRITICAL services (auto-disable)
-CRITICAL_SERVICES=(telnet rsh-server rsh rlogin rexec tftp ftp vsftpd)
 for service in "${CRITICAL_SERVICES[@]}"; do
     disable_service_safe "$service" "CRITICAL" "true"
     echo ""
@@ -124,7 +263,6 @@ done
 separator
 
 # HIGH risk services (prompt)
-HIGH_RISK_SERVICES=(nis rpcbind portmap inetd xinetd chargen daytime discard echo time finger talk ntalk)
 for service in "${HIGH_RISK_SERVICES[@]}"; do
     disable_service_safe "$service" "HIGH"
     echo ""
@@ -133,7 +271,6 @@ done
 separator
 
 # MEDIUM optional services
-MEDIUM_RISK_SERVICES=(avahi-daemon cups cups-browsed bluetooth smbd nmbd samba nfs-server nfs-kernel-server rpc-statd snmpd snmptrapd)
 for service in "${MEDIUM_RISK_SERVICES[@]}"; do
     disable_service_safe "$service" "MEDIUM"
     echo ""
@@ -142,7 +279,6 @@ done
 separator
 
 # LOW risk database/app services
-LOW_RISK_SERVICES=(mysql mysqld mariadb postgresql mongodb redis memcached apache2 nginx dovecot postfix bind9 named)
 for service in "${LOW_RISK_SERVICES[@]}"; do
     status=$(get_service_status "$service")
     if [ "$status" != "not_installed" ]; then
