@@ -12,6 +12,7 @@ blue="\e[34m"
 yellow="\e[93m"
 cyan="\e[96m"
 white="\e[37m"
+dim="\e[2m"
 reset="\e[0m"
 
 # Ensure running as root
