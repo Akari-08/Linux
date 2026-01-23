@@ -56,14 +56,14 @@ remove_user_safe() {
     if userdel -r "$username" 2>/dev/null; then
         echo -e "  ${green}✓ User ${username} removed successfully${reset}"
         echo "$(date '+%Y-%m-%d %H:%M:%S') - Removed: $username - $reason" >> "${LOGGING_DIR}/users_removed.txt"
-        ((ACTIONS_TAKEN++))
+        ACTIONS_TAKEN=$((ACTIONS_TAKEN+ 1))
         return 0
     else
         # Try force removal
         if userdel -f "$username" 2>/dev/null; then
             echo -e "  ${green}✓ User ${username} forcibly removed${reset}"
             echo "$(date '+%Y-%m-%d %H:%M:%S') - Force removed: $username - $reason" >> "${LOGGING_DIR}/users_removed.txt"
-            ((ACTIONS_TAKEN++))
+            ACTIONS_TAKEN=$((ACTIONS_TAKEN+ 1))
             return 0
         else
             echo -e "  ${red}✗ Failed to remove ${username}${reset}"
@@ -83,7 +83,7 @@ lock_user_account() {
     if passwd -l "$username" &>/dev/null; then
         echo -e "  ${green}✓ Account locked${reset}"
         echo "$(date '+%Y-%m-%d %H:%M:%S') - Locked: $username - $reason" >> "${LOGGING_DIR}/users_locked.txt"
-        ((ACTIONS_TAKEN++))
+        ACTIONS_TAKEN=$((ACTIONS_TAKEN+ 1))
         return 0
     else
         echo -e "  ${red}✗ Failed to lock account${reset}"
@@ -192,7 +192,7 @@ if [ -n "$duplicate_uids" ]; then
     echo -e "${red}⚠ Found duplicate UIDs:${reset}"
     echo "$duplicate_uids" | while read -r uid; do
         [ -z "$uid" ] && continue
-        ((FINDINGS_HIGH++))
+        FINDINGS_HIGH=$((FINDINGS_HIGH+ 1))
         echo -e "${red}  UID ${uid} used by:${reset}"
         awk -F: -v uid="$uid" '$3 == uid {print "    • " $1}' /etc/passwd
     done
@@ -247,10 +247,10 @@ echo ""
 standard_shells="/bin/bash /bin/sh /usr/bin/bash /bin/dash /usr/sbin/nologin /bin/false"
 
 unusual_shells=$(awk -F: '{print $7}' /etc/passwd | sort -u | while read -r shell; do
-    [ -z "$shell" ] && continue
-    if ! echo "$standard_shells" | grep -wq "$shell"; then
-        echo "$shell"
-    fi
+        [ -z "$shell" ] && continue
+        if ! echo "$standard_shells" | grep -wq "$shell"; then
+            echo "$shell"
+        fi
 done)
 
 if [ -n "$unusual_shells" ]; then
@@ -388,7 +388,7 @@ echo ""
 
 if [ $FINDINGS_CRITICAL -gt 0 ]; then
     echo -e "${red}⚠ CRITICAL issues found! Address immediately!${reset}"
-elif [ $FINDINGS_HIGH -gt 0 ]; then
+    elif [ $FINDINGS_HIGH -gt 0 ]; then
     echo -e "${yellow}⚠ HIGH risk issues found! Review and remediate.${reset}"
 else
     echo -e "${green}✓ No critical or high-risk issues found${reset}"
@@ -405,7 +405,7 @@ echo ""
 # Exit with appropriate code
 if [ $FINDINGS_CRITICAL -gt 0 ]; then
     exit 1
-elif [ $FINDINGS_HIGH -gt 0 ]; then
+    elif [ $FINDINGS_HIGH -gt 0 ]; then
     exit 2
 else
     exit 0

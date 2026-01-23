@@ -96,9 +96,9 @@ get_service_status() {
     
     if $is_active && $is_enabled; then
         echo "active_enabled"
-    elif $is_active; then
+        elif $is_active; then
         echo "active_disabled"
-    elif $is_enabled; then
+        elif $is_enabled; then
         echo "inactive_enabled"
     else
         echo "inactive_disabled"
@@ -191,11 +191,11 @@ check_insecure_services() {
         if [ "$status" != "not_installed" ] && [ "$status" != "inactive_disabled" ]; then
             echo -e "  ${COLOR_BRIGHT_RED}→${FORMAT_RESET} ${FORMAT_BOLD}$service${FORMAT_RESET} is $status"
             log_finding "HIGH" "INSECURE_SERVICE" "Insecure service $service is $status" "service=$service,status=$status"
-            ((found_count++))
+            found_count=$((found_count+ 1))
             
             # Attempt to disable
             if disable_and_stop_service "$service" "insecure service" false; then
-                ((disabled_count++))
+                disabled_count=$((disabled_count+ 1))
             fi
         fi
     done
@@ -224,11 +224,11 @@ check_obsolete_services() {
         if [ "$status" != "not_installed" ] && [ "$status" != "inactive_disabled" ]; then
             echo -e "  ${COLOR_YELLOW}→${FORMAT_RESET} $service is $status"
             log_finding "MEDIUM" "OBSOLETE_SERVICE" "Obsolete service $service is $status" "service=$service,status=$status"
-            ((found_count++))
+            found_count=$((found_count+ 1))
             
             # Attempt to disable
             if disable_and_stop_service "$service" "obsolete service" false; then
-                ((disabled_count++))
+                disabled_count=$((disabled_count+ 1))
             fi
         fi
     done
@@ -260,7 +260,7 @@ check_optional_services() {
         if [ "$status" != "not_installed" ] && [ "$status" != "inactive_disabled" ]; then
             echo -e "  ${COLOR_BLUE}→${FORMAT_RESET} $service is $status"
             log_finding "LOW" "OPTIONAL_SERVICE" "Optional service $service is $status" "service=$service,status=$status"
-            ((found_count++))
+            found_count=$((found_count+ 1))
             
             # Ask individually for optional services
             if confirm_action "Disable optional service '$service'?" n; then
@@ -338,11 +338,11 @@ list_running_services() {
     
     # Get list of running services
     systemctl list-units --type=service --state=running --no-pager --no-legend | \
-        awk '{print $1}' | \
-        sed 's/.service$//' | \
-        while read -r service; do
-            echo -e "  ${COLOR_GREEN}●${FORMAT_RESET} $service"
-        done
+    awk '{print $1}' | \
+    sed 's/.service$//' | \
+    while read -r service; do
+        echo -e "  ${COLOR_GREEN}●${FORMAT_RESET} $service"
+    done
     
     echo ""
     log_info "Service listing complete"
@@ -363,7 +363,7 @@ check_suspicious_ports() {
             local service=$(netstat -tulnp 2>/dev/null | grep ":$port " | awk '{print $7}' | cut -d'/' -f2)
             echo -e "  ${COLOR_BRIGHT_RED}→${FORMAT_RESET} Port $port is open (service: $service)"
             log_finding "HIGH" "SUSPICIOUS_PORT" "Service listening on suspicious port $port" "port=$port,service=$service"
-            ((found_count++))
+            found_count=$((found_count+ 1))
         fi
     done
     
@@ -409,38 +409,38 @@ main() {
     local issues_found=0
     
     # Check 1: Insecure services
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_insecure_services; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Check 2: Obsolete services
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_obsolete_services; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Check 3: Suspicious ports
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_suspicious_ports; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Check 4: Optional services (informational)
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     check_optional_services
-    ((checks_passed++))
+    checks_passed=$((checks_passed+ 1))
     
     # Check 5: Custom list (if available)
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     check_custom_services_list
-    ((checks_passed++))
+    checks_passed=$((checks_passed+ 1))
     
     # Optional: List all running services
     if confirm_action "Show all currently running services?" n; then

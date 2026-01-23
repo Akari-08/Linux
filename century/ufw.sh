@@ -50,7 +50,7 @@ check_firewall_status() {
         else
             echo -e "${red}⚠ CRITICAL: UFW is INACTIVE!${reset}"
             log_fw_finding "CRITICAL" "UFW firewall is inactive" ""
-            ((FW_FINDINGS++))
+            FW_FINDINGS=$((FW_FINDINGS+ 1))
         fi
     fi
     
@@ -80,7 +80,7 @@ check_firewall_status() {
     
     if ! $fw_active; then
         echo -e "${red}⚠ CRITICAL: No firewall appears to be active!${reset}"
-        ((FW_FINDINGS++))
+        FW_FINDINGS=$((FW_FINDINGS+ 1))
     fi
     
     echo ""
@@ -104,7 +104,7 @@ check_ipv6_firewall() {
         if [ "$ip6_rules" -le 3 ]; then
             echo -e "${red}⚠ CRITICAL: IPv6 firewall has no rules (bypass possible)!${reset}"
             log_fw_finding "CRITICAL" "IPv6 firewall not configured" "ip6tables has minimal/no rules"
-            ((FW_FINDINGS++))
+            FW_FINDINGS=$((FW_FINDINGS+ 1))
         else
             echo -e "${green}✓ IPv6 firewall has rules${reset}"
         fi
@@ -113,7 +113,7 @@ check_ipv6_firewall() {
         if grep -q "IPV6=no" /etc/default/ufw 2>/dev/null; then
             echo -e "${red}⚠ UFW IPv6 support is disabled - IPv6 bypass possible!${reset}"
             log_fw_finding "HIGH" "UFW IPv6 disabled" "Traffic can bypass firewall via IPv6"
-            ((FW_FINDINGS++))
+            FW_FINDINGS=$((FW_FINDINGS+ 1))
         fi
     else
         echo -e "${cyan}IPv6 is disabled system-wide${reset}"
@@ -135,8 +135,8 @@ check_default_policies() {
         if echo "$ufw_default" | grep -qi "allow.*incoming"; then
             echo -e "${red}⚠ UFW default incoming policy is ALLOW!${reset}"
             log_fw_finding "HIGH" "UFW allows incoming by default" "$ufw_default"
-            ((FW_FINDINGS++))
-        elif echo "$ufw_default" | grep -qi "deny.*incoming"; then
+            FW_FINDINGS=$((FW_FINDINGS+ 1))
+            elif echo "$ufw_default" | grep -qi "deny.*incoming"; then
             echo -e "${green}✓ UFW denies incoming by default${reset}"
         fi
     fi
@@ -166,7 +166,7 @@ check_backdoor_ports() {
             echo -e "${red}⚠ SUSPICIOUS: Port $port is listening!${reset}"
             echo "    $listener"
             log_fw_finding "CRITICAL" "Backdoor port listening" "Port $port"
-            ((FW_FINDINGS++))
+            FW_FINDINGS=$((FW_FINDINGS+ 1))
         fi
     done
     
@@ -349,7 +349,7 @@ if [ -d "/etc/ufw" ]; then
     rules_backup="${backup_dir}/ufw_rules_${timestamp}.txt"
     
     ufw status numbered > "$rules_backup" 2>/dev/null && \
-        echo -e "${green}✓ Current rules backed up to: ${rules_backup}${reset}"
+    echo -e "${green}✓ Current rules backed up to: ${rules_backup}${reset}"
 fi
 
 echo ""
@@ -438,13 +438,13 @@ echo ""
 # Limit SSH connections (max 6 attempts in 30 seconds)
 if YN_prompt "Enable SSH rate limiting (recommended)?" Y; then
     logging_command "ufw limit 22/tcp comment 'SSH rate limit'" \
-        "SSH rate limiting enabled" "Failed to enable SSH rate limiting" "ufw"
+    "SSH rate limiting enabled" "Failed to enable SSH rate limiting" "ufw"
     
     echo -e "${green}✓ SSH rate limiting configured${reset}"
     echo -e "${cyan}  Max 6 connection attempts per 30 seconds${reset}"
 else
     logging_command "ufw allow 22/tcp comment 'SSH allowed'" \
-        "SSH allowed without rate limiting" "Failed to allow SSH" "ufw"
+    "SSH allowed without rate limiting" "Failed to allow SSH" "ufw"
     
     echo -e "${yellow}⚠ SSH allowed without rate limiting (less secure)${reset}"
 fi
@@ -514,21 +514,21 @@ if YN_prompt "Configure custom allowed ports?" N; then
             read -r proto_choice
             
             case "$proto_choice" in
-                1) 
+                1)
                     logging_command "ufw allow ${port_input}/tcp" \
-                        "Allowed port ${port_input}/tcp" "Failed to allow port" "ufw"
-                    ;;
-                2) 
+                    "Allowed port ${port_input}/tcp" "Failed to allow port" "ufw"
+                ;;
+                2)
                     logging_command "ufw allow ${port_input}/udp" \
-                        "Allowed port ${port_input}/udp" "Failed to allow port" "ufw"
-                    ;;
-                3) 
+                    "Allowed port ${port_input}/udp" "Failed to allow port" "ufw"
+                ;;
+                3)
                     logging_command "ufw allow ${port_input}" \
-                        "Allowed port ${port_input} (both TCP/UDP)" "Failed to allow port" "ufw"
-                    ;;
-                *) 
+                    "Allowed port ${port_input} (both TCP/UDP)" "Failed to allow port" "ufw"
+                ;;
+                *)
                     echo -e "${red}Invalid choice${reset}"
-                    ;;
+                ;;
             esac
         else
             echo -e "${red}Invalid port number (must be 1-65535)${reset}"
@@ -546,7 +546,7 @@ if YN_prompt "Configure custom blocked ports?" N; then
         
         if [[ "$port_input" =~ ^[0-9]+$ ]] && [ "$port_input" -ge 1 ] && [ "$port_input" -le 65535 ]; then
             logging_command "ufw deny ${port_input}" \
-                "Denied port ${port_input}" "Failed to deny port" "ufw"
+            "Denied port ${port_input}" "Failed to deny port" "ufw"
         else
             echo -e "${red}Invalid port number${reset}"
         fi

@@ -167,7 +167,7 @@ for category in "${!SERVICE_CATEGORIES[@]}"; do
             
             if [ "$is_active" = "active" ] || [ "$is_enabled" = "enabled" ]; then
                 echo -e "  ${severity_color}⚠ ${service}${reset} [Active: $is_active, Enabled: $is_enabled]"
-                ((local_count++))
+                local_count=$((local_count+ 1))
                 
                 # Auto-disable CRITICAL services, prompt for others
                 if [ "$severity" = "CRITICAL" ]; then

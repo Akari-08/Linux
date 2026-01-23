@@ -18,7 +18,7 @@ YN_prompt() {
     local prompt_msg="$1"
     local default="$2"
     local answer
-
+    
     while true; do
         if [ -n "$default" ]; then
             read -rp "$prompt_msg [Y/n]: " answer
@@ -26,17 +26,17 @@ YN_prompt() {
         else
             read -rp "$prompt_msg [y/n]: " answer
         fi
-
+        
         case "$answer" in
             [Yy]|[Yy][Ee][Ss])
                 return 0  # yes
-                ;;
+            ;;
             [Nn]|[Nn][Oo])
                 return 1  # no
-                ;;
+            ;;
             *)
                 echo "Please enter y or n."
-                ;;
+            ;;
         esac
     done
 }
@@ -74,7 +74,7 @@ check_audit_status() {
     if ! command_exists auditd; then
         echo -e "${red}⚠ CRITICAL: auditd is NOT installed!${reset}"
         log_audit_finding "CRITICAL" "auditd not installed" ""
-        ((AUDIT_FINDINGS++))
+        AUDIT_FINDINGS=$((AUDIT_FINDINGS + 1))
         return
     fi
     
@@ -82,7 +82,7 @@ check_audit_status() {
     if ! systemctl is-active --quiet auditd 2>/dev/null; then
         echo -e "${red}⚠ CRITICAL: auditd is NOT running!${reset}"
         log_audit_finding "CRITICAL" "auditd service not running" ""
-        ((AUDIT_FINDINGS++))
+        AUDIT_FINDINGS=$((AUDIT_FINDINGS + 1))
     else
         echo -e "${green}✓ auditd is running${reset}"
     fi
@@ -91,7 +91,7 @@ check_audit_status() {
     if ! systemctl is-enabled --quiet auditd 2>/dev/null; then
         echo -e "${yellow}⚠ auditd is not enabled at boot${reset}"
         log_audit_finding "HIGH" "auditd not enabled at boot" ""
-        ((AUDIT_FINDINGS++))
+        AUDIT_FINDINGS=$((AUDIT_FINDINGS + 1))
     fi
     
     echo ""
@@ -112,7 +112,7 @@ check_log_tampering() {
             if [ "$size" -eq 0 ]; then
                 echo -e "${red}⚠ $log is EMPTY (may have been cleared)!${reset}"
                 log_audit_finding "HIGH" "Log file empty" "$log"
-                ((AUDIT_FINDINGS++))
+                AUDIT_FINDINGS=$((AUDIT_FINDINGS + 1))
             fi
             
             # Check if log is a symlink (could be redirected to /dev/null)
@@ -121,7 +121,7 @@ check_log_tampering() {
                 echo -e "${red}⚠ $log is a symlink to: $target${reset}"
                 if [ "$target" = "/dev/null" ]; then
                     log_audit_finding "CRITICAL" "Log symlinked to /dev/null" "$log"
-                    ((AUDIT_FINDINGS++))
+                    AUDIT_FINDINGS=$((AUDIT_FINDINGS + 1))
                 fi
             fi
         fi
@@ -149,7 +149,7 @@ check_history_manipulation() {
         echo -e "${red}⚠ History file manipulation in system profiles:${reset}"
         echo "$hist_disable"
         log_audit_finding "HIGH" "System-wide history manipulation" "$hist_disable"
-        ((AUDIT_FINDINGS++))
+        AUDIT_FINDINGS=$((AUDIT_FINDINGS + 1))
     fi
     
     # Check user-specific history manipulation
@@ -170,7 +170,7 @@ check_history_manipulation() {
         local hist="$home/.bash_history"
         if [ -L "$hist" ]; then
             echo -e "${red}⚠ $hist is symlink to: $(readlink "$hist")${reset}"
-            ((AUDIT_FINDINGS++))
+            AUDIT_FINDINGS=$((AUDIT_FINDINGS + 1))
         fi
     done
     
@@ -186,12 +186,12 @@ check_syslog_config() {
     # Check if rsyslog is running
     if systemctl is-active --quiet rsyslog 2>/dev/null; then
         echo -e "${green}✓ rsyslog is running${reset}"
-    elif systemctl is-active --quiet syslog-ng 2>/dev/null; then
+        elif systemctl is-active --quiet syslog-ng 2>/dev/null; then
         echo -e "${green}✓ syslog-ng is running${reset}"
     else
         echo -e "${red}⚠ No syslog daemon is running!${reset}"
         log_audit_finding "HIGH" "No syslog daemon running" ""
-        ((AUDIT_FINDINGS++))
+        AUDIT_FINDINGS=$((AUDIT_FINDINGS + 1))
     fi
     
     # Check for remote logging (good security practice)
@@ -246,7 +246,7 @@ check_audit_logs() {
             
             if [ "$size" -eq 0 ]; then
                 echo -e "${red}⚠ Audit log is empty!${reset}"
-                ((AUDIT_FINDINGS++))
+                AUDIT_FINDINGS=$((AUDIT_FINDINGS + 1))
             fi
         else
             echo -e "${yellow}⚠ Audit log not found${reset}"
@@ -437,13 +437,13 @@ add_audit_rules() {
 # CIS 4.1.12 - Ensure use of privileged commands is collected
 # This is dynamically generated - finding all SUID/SGID files
 EOF
-
+    
     # Find and add SUID/SGID binaries
     log_message "Adding SUID/SGID binaries to audit rules..."
     find / -xdev \( -perm -4000 -o -perm -2000 \) -type f 2>/dev/null | while read -r file; do
         echo "-a always,exit -F path=$file -F perm=x -F auid>=1000 -F auid!=4294967295 -k privileged" >> "$RULES_FILE"
     done
-
+    
     cat >> "$RULES_FILE" << 'EOF'
 
 # CIS 4.1.13 - Ensure successful file system mounts are collected
@@ -467,7 +467,7 @@ EOF
 # This should be the last rule
 -e 2
 EOF
-
+    
     log_message "${GREEN}Audit rules added successfully to $RULES_FILE${RESET}"
 }
 

@@ -36,7 +36,7 @@ check_uid_zero_users() {
     while IFS=: read -r username _ uid _; do
         if [ "$uid" = "0" ] && [ "$username" != "root" ]; then
             found_users+=("$username")
-            ((found_count++))
+            found_count=$((found_count+ 1))
             log_finding "CRITICAL" "HIDDEN_ROOT_USER" "User '$username' has UID 0 (root privileges)" "username=$username,uid=0"
         fi
     done < /etc/passwd
@@ -78,7 +78,7 @@ check_empty_passwords() {
     while IFS=: read -r username password _; do
         if [ -z "$password" ] || [ "$password" = "" ]; then
             empty_pass_users+=("$username")
-            ((found_count++))
+            found_count=$((found_count+ 1))
             log_finding "CRITICAL" "EMPTY_PASSWORD" "User '$username' has an empty password" "username=$username"
         fi
     done < /etc/shadow
@@ -200,7 +200,7 @@ check_unusual_shells() {
         if ! echo "$shell" | grep -qE "/(${standard_shells})$"; then
             echo -e "  ${COLOR_YELLOW}→${FORMAT_RESET} User: $username, Shell: $shell"
             log_finding "MEDIUM" "UNUSUAL_SHELL" "User '$username' has unusual shell: $shell" "username=$username,shell=$shell"
-            ((unusual_found++))
+            unusual_found=$((unusual_found+ 1))
         fi
     done < /etc/passwd
     
@@ -232,7 +232,7 @@ check_missing_home_dirs() {
         if [ ! -d "$homedir" ]; then
             echo -e "  ${COLOR_YELLOW}→${FORMAT_RESET} User: $username, Missing: $homedir"
             log_finding "MEDIUM" "MISSING_HOME_DIR" "User '$username' home directory missing: $homedir" "username=$username,homedir=$homedir"
-            ((missing_count++))
+            missing_count=$((missing_count+ 1))
         fi
     done < /etc/passwd
     
@@ -263,7 +263,7 @@ check_unusual_home_dirs() {
         if [ "$homedir" != "/home/$username" ] && [ "$homedir" != "/root" ]; then
             echo -e "  ${COLOR_YELLOW}→${FORMAT_RESET} User: $username, Home: $homedir"
             log_finding "MEDIUM" "UNUSUAL_HOME_DIR" "User '$username' has unusual home directory: $homedir" "username=$username,homedir=$homedir"
-            ((unusual_count++))
+            unusual_count=$((unusual_count+ 1))
         fi
     done < /etc/passwd
     
@@ -333,59 +333,59 @@ main() {
     local issues_found=0
     
     # Check 1: UID 0 users
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_uid_zero_users; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Check 2: Empty passwords
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_empty_passwords; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Check 3: Duplicate UIDs
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_duplicate_uids; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Check 4: Duplicate usernames
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_duplicate_usernames; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Check 5: Unusual shells
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_unusual_shells; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Check 6: Missing home directories
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_missing_home_dirs; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Check 7: Unusual home directories
-    ((checks_run++))
+    checks_run=$((checks_run+ 1))
     if check_unusual_home_dirs; then
-        ((checks_passed++))
+        checks_passed=$((checks_passed+ 1))
     else
-        ((issues_found++))
+        issues_found=$((issues_found+ 1))
     fi
     
     # Generate module summary

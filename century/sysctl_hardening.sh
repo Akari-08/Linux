@@ -49,7 +49,7 @@ check_kernel_security() {
         echo -e "${red}⚠ CRITICAL: ASLR is weak or disabled!${reset}"
         echo -e "${red}    kernel.randomize_va_space = $aslr (should be 2)${reset}"
         log_kernel_finding "CRITICAL" "kernel.randomize_va_space" "$aslr" "2"
-        ((KERNEL_FINDINGS++))
+        KERNEL_FINDINGS=$((KERNEL_FINDINGS+ 1))
     else
         echo -e "${green}✓ ASLR fully enabled${reset}"
     fi
@@ -60,7 +60,7 @@ check_kernel_security() {
         echo -e "${yellow}⚠ Kernel pointers exposed!${reset}"
         echo -e "${yellow}    kernel.kptr_restrict = $kptr (should be 1 or 2)${reset}"
         log_kernel_finding "HIGH" "kernel.kptr_restrict" "$kptr" "1 or 2"
-        ((KERNEL_FINDINGS++))
+        KERNEL_FINDINGS=$((KERNEL_FINDINGS+ 1))
     else
         echo -e "${green}✓ Kernel pointers restricted${reset}"
     fi
@@ -78,7 +78,7 @@ check_kernel_security() {
         echo -e "${yellow}⚠ Unrestricted ptrace (credential theft risk)${reset}"
         echo -e "${yellow}    kernel.yama.ptrace_scope = $ptrace (should be 1+)${reset}"
         log_kernel_finding "HIGH" "kernel.yama.ptrace_scope" "$ptrace" "1"
-        ((KERNEL_FINDINGS++))
+        KERNEL_FINDINGS=$((KERNEL_FINDINGS+ 1))
     fi
     
     # Magic SysRq key
@@ -118,7 +118,7 @@ check_network_security() {
     if [ "$ipfwd" = "1" ]; then
         echo -e "${red}⚠ IP forwarding enabled (system can route traffic)!${reset}"
         log_kernel_finding "HIGH" "net.ipv4.ip_forward" "$ipfwd" "0"
-        ((KERNEL_FINDINGS++))
+        KERNEL_FINDINGS=$((KERNEL_FINDINGS+ 1))
     else
         echo -e "${green}✓ IP forwarding disabled${reset}"
     fi
@@ -128,7 +128,7 @@ check_network_security() {
     if [ "$srcroute" = "1" ]; then
         echo -e "${red}⚠ Source routing accepted (MITM risk)!${reset}"
         log_kernel_finding "HIGH" "net.ipv4.conf.all.accept_source_route" "$srcroute" "0"
-        ((KERNEL_FINDINGS++))
+        KERNEL_FINDINGS=$((KERNEL_FINDINGS+ 1))
     fi
     
     # ICMP redirects
@@ -143,7 +143,7 @@ check_network_security() {
     if [ "$rpfilter" = "0" ]; then
         echo -e "${yellow}⚠ Reverse path filtering disabled (IP spoofing possible)${reset}"
         log_kernel_finding "HIGH" "net.ipv4.conf.all.rp_filter" "$rpfilter" "1"
-        ((KERNEL_FINDINGS++))
+        KERNEL_FINDINGS=$((KERNEL_FINDINGS+ 1))
     fi
     
     # TCP SYN cookies
@@ -588,7 +588,7 @@ for param in "${!CRITICAL_PARAMS[@]}"; do
     
     if [ "$actual" = "$expected" ]; then
         echo -e "${dim}  ✓ ${param} = ${actual}${reset}"
-    elif [ "$actual" = "ERROR" ]; then
+        elif [ "$actual" = "ERROR" ]; then
         echo -e "${yellow}  ⚠ ${param}: Parameter not found${reset}"
         all_good=false
     else

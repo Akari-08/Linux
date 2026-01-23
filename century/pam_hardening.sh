@@ -46,7 +46,7 @@ check_pam_permit() {
             echo -e "${red}  $line${reset}"
         done
         log_pam_finding "CRITICAL" "pam_permit.so allows login without password" ""
-        ((PAM_FINDINGS++))
+        PAM_FINDINGS=$((PAM_FINDINGS+ 1))
     else
         echo -e "${green}✓ No pam_permit.so bypass found${reset}"
     fi
@@ -67,7 +67,7 @@ check_nullok() {
             echo -e "${yellow}  $line${reset}"
         done
         log_pam_finding "HIGH" "nullok allows empty password authentication" ""
-        ((PAM_FINDINGS++))
+        PAM_FINDINGS=$((PAM_FINDINGS+ 1))
     else
         echo -e "${green}✓ No nullok option found${reset}"
     fi
@@ -93,7 +93,7 @@ check_pam_modules() {
             if ! dpkg -S "$mod" &>/dev/null && ! rpm -qf "$mod" &>/dev/null 2>/dev/null; then
                 echo -e "${red}⚠ Non-package PAM module: $mod${reset}"
                 log_pam_finding "HIGH" "Non-package PAM module found" "$mod"
-                ((PAM_FINDINGS++))
+                PAM_FINDINGS=$((PAM_FINDINGS+ 1))
             fi
         done
     done
@@ -146,7 +146,7 @@ check_pam_permissions() {
         if [ $((world_write & 2)) -ne 0 ]; then
             echo -e "${red}⚠ $file is world-writable!${reset}"
             log_pam_finding "HIGH" "PAM file is world-writable" "$file"
-            ((PAM_FINDINGS++))
+            PAM_FINDINGS=$((PAM_FINDINGS+ 1))
         fi
     done
     
@@ -166,7 +166,7 @@ check_pam_stack() {
         if ! grep -q "pam_unix.so" /etc/pam.d/common-auth; then
             echo -e "${red}⚠ pam_unix.so missing from common-auth!${reset}"
             log_pam_finding "HIGH" "pam_unix.so missing from authentication" "/etc/pam.d/common-auth"
-            ((PAM_FINDINGS++))
+            PAM_FINDINGS=$((PAM_FINDINGS+ 1))
         fi
         
         # Check for sufficient auth modules before required (bypass risk)
@@ -399,7 +399,7 @@ if [ "$apply_advanced" == "y" ]; then
         fi
         
         echo -e "${green}Advanced password policies applied successfully${reset}"
-    elif dpkg -l | grep -q libpam-cracklib; then
+        elif dpkg -l | grep -q libpam-cracklib; then
         echo -e "${blue}Using pam_cracklib for password policies...${reset}"
         
         if ! grep -q "pam_cracklib.so" /etc/pam.d/common-password; then

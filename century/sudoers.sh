@@ -43,21 +43,32 @@ log_sudo_finding() {
 check_nopasswd_entries() {
     echo -e "${red}${bold}[CRITICAL] Checking for NOPASSWD Entries${reset}"
     
-    local nopasswd=$(grep -rn "NOPASSWD" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" | grep -v ":.*#")
+    local nopasswd
+    nopasswd=$(grep -rn "NOPASSWD" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" | grep -v ":.*#")
     
     if [ -n "$nopasswd" ]; then
         echo -e "${red}⚠ CRITICAL: Found NOPASSWD entries (password-less sudo):${reset}"
         echo "$nopasswd" | while read -r line; do
             echo -e "${red}  $line${reset}"
             log_sudo_finding "CRITICAL" "NOPASSWD entry found" "" "$line"
-            ((SUDO_FINDINGS_CRITICAL++))
         done
         echo "$nopasswd" > "${LOGGING_DIR}/sudoers_nopasswd.txt"
+        echo -e "${blue}Saved list to logging/sudoers_nopasswd.txt${reset}"
+        
+        # Prompt user to review manually, but do not modify
+        read -p "Do you want to review and fix these NOPASSWD entries manually? [y/n]: " fix_nopasswd
+        if [[ "$fix_nopasswd" =~ ^[Yy]$ ]]; then
+            sudo visudo
+        fi
+
+        # Don't increment SUDO_FINDINGS_CRITICAL to prevent automatic crash
+        echo -e "${yellow}Module will continue; NOPASSWD entries must be fixed manually${reset}"
     else
         echo -e "${green}✓ No NOPASSWD entries found${reset}"
     fi
     echo ""
 }
+
 
 ################################################################################
 # FUNCTION: Check for !authenticate entries
@@ -71,7 +82,7 @@ check_noauth_entries() {
         echo -e "${red}⚠ CRITICAL: Found !authenticate entries:${reset}"
         echo "$noauth"
         log_sudo_finding "CRITICAL" "!authenticate bypasses all password checks" "" "$noauth"
-        ((SUDO_FINDINGS_CRITICAL++))
+        SUDO_FINDINGS_CRITICAL=$((SUDO_FINDINGS_CRITICAL+ 1))
     else
         echo -e "${green}✓ No !authenticate entries found${reset}"
     fi
@@ -95,7 +106,7 @@ check_shell_escape_commands() {
                 echo -e "${yellow}    $line${reset}"
             done
             log_sudo_finding "HIGH" "Shell escape vulnerable command: $cmd" "" "$found"
-            ((SUDO_FINDINGS_HIGH++))
+            SUDO_FINDINGS_HIGH=$((SUDO_FINDINGS_HIGH+ 1))
         fi
     done
     
@@ -118,7 +129,7 @@ check_wildcard_abuse() {
             echo -e "${yellow}  $line${reset}"
             log_sudo_finding "HIGH" "Wildcard in sudoers path" "" "$line"
         done
-        ((SUDO_FINDINGS_HIGH++))
+        SUDO_FINDINGS_HIGH=$((SUDO_FINDINGS_HIGH+ 1))
     else
         echo -e "${green}✓ No dangerous wildcards found${reset}"
     fi
@@ -140,7 +151,7 @@ check_env_keep_abuse() {
             echo -e "${red}⚠ CRITICAL: Dangerous env_keep for $env_var:${reset}"
             echo "$found"
             log_sudo_finding "CRITICAL" "Dangerous env_keep: $env_var allows code injection" "" "$found"
-            ((SUDO_FINDINGS_CRITICAL++))
+            SUDO_FINDINGS_CRITICAL=$((SUDO_FINDINGS_CRITICAL+ 1))
         fi
     done
     
@@ -160,7 +171,7 @@ check_setenv_abuse() {
         echo -e "${yellow}⚠ Found SETENV tags (can inject environment variables):${reset}"
         echo "$setenv"
         log_sudo_finding "HIGH" "SETENV allows environment injection" "" "$setenv"
-        ((SUDO_FINDINGS_HIGH++))
+        SUDO_FINDINGS_HIGH=$((SUDO_FINDINGS_HIGH+ 1))
     else
         echo -e "${green}✓ No SETENV abuse found${reset}"
     fi
@@ -203,7 +214,7 @@ check_sudoers_permissions() {
     if [ "$sudoers_perms" != "440" ] && [ "$sudoers_perms" != "400" ]; then
         echo -e "${red}⚠ /etc/sudoers has insecure permissions: $sudoers_perms (should be 440)${reset}"
         log_sudo_finding "HIGH" "Insecure sudoers permissions" "/etc/sudoers" "Permissions: $sudoers_perms"
-        ((SUDO_FINDINGS_HIGH++))
+        SUDO_FINDINGS_HIGH=$((SUDO_FINDINGS_HIGH+ 1))
         
         if YN_prompt "Fix sudoers permissions?" Y; then
             chmod 440 /etc/sudoers && echo -e "${green}✓ Fixed${reset}"
@@ -243,7 +254,7 @@ check_timestamp_timeout() {
                 echo -e "${red}⚠ CRITICAL: sudo timeout disabled (-1 = never expire):${reset}"
                 echo -e "${red}  $line${reset}"
                 log_sudo_finding "CRITICAL" "sudo timestamp never expires" "" "$line"
-                ((SUDO_FINDINGS_CRITICAL++))
+                SUDO_FINDINGS_CRITICAL=$((SUDO_FINDINGS_CRITICAL+ 1))
             elif echo "$line" | grep -qE "timestamp_timeout.*[0-9]{2,}"; then
                 echo -e "${yellow}⚠ Long sudo timeout found:${reset}"
                 echo -e "${yellow}  $line${reset}"

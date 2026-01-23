@@ -76,8 +76,8 @@ check_capabilities() {
                 echo -e "${red}⚠ DANGEROUS: $file${reset}"
                 echo -e "${red}    Capabilities: $caps${reset}"
                 log_privesc_finding "CRITICAL" "CAPABILITY" "$file" "Has dangerous capability: $caps"
-                ((PRIV_ESC_FINDINGS++))
-                ((CAP_COUNT++))
+                PRIV_ESC_FINDINGS=$((PRIV_ESC_FINDINGS+ 1))
+                CAP_COUNT=$((CAP_COUNT+ 1))
                 
                 # Check specific dangerous binaries with caps
                 local basename=$(basename "$file")
@@ -88,7 +88,7 @@ check_capabilities() {
                 esac
             else
                 echo -e "${yellow}  $file: $caps${reset}"
-                ((CAP_COUNT++))
+                CAP_COUNT=$((CAP_COUNT+ 1))
             fi
         done
     else
@@ -117,7 +117,7 @@ check_path_hijacking() {
             if [ $((world_write & 2)) -ne 0 ]; then
                 echo -e "${red}⚠ CRITICAL: World-writable PATH directory: $dir${reset}"
                 log_privesc_finding "CRITICAL" "PATH_HIJACK" "$dir" "World-writable directory in PATH"
-                ((PRIV_ESC_FINDINGS++))
+                PRIV_ESC_FINDINGS=$((PRIV_ESC_FINDINGS+ 1))
             fi
         fi
         
@@ -184,7 +184,7 @@ check_world_writable() {
         if [ $((world & 2)) -ne 0 ]; then
             echo -e "${red}⚠ CRITICAL: $file is WORLD-WRITABLE!${reset}"
             log_privesc_finding "CRITICAL" "WORLD_WRITABLE" "$file" "Critical file is world-writable"
-            ((PRIV_ESC_FINDINGS++))
+            PRIV_ESC_FINDINGS=$((PRIV_ESC_FINDINGS+ 1))
             
             if YN_prompt "  Fix permissions for $file?" Y; then
                 chmod o-w "$file"

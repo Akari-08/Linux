@@ -73,12 +73,12 @@ check_authorized_keys_backdoors() {
                         if echo "$cmd" | grep -qiE "bash|sh|shell|nc|ncat"; then
                             echo -e "${red}      ⚠ SUSPICIOUS: Command may grant shell access!${reset}"
                             log_ssh_finding "HIGH" "Suspicious command= in authorized_keys" "$keyfile: $cmd"
-                            ((SSH_FINDINGS++))
+                            SSH_FINDINGS=$((SSH_FINDINGS+ 1))
                         fi
                     fi
                 done < "$keyfile"
                 
-                ((found_keys++))
+                found_keys=$((found_keys+ 1))
             fi
         done
         
@@ -113,7 +113,7 @@ check_multiple_sshd() {
         echo -e "${red}⚠ CRITICAL: Multiple SSH listeners detected!${reset}"
         echo "$ssh_listeners"
         log_ssh_finding "CRITICAL" "Multiple SSH daemons listening" "$ssh_listeners"
-        ((SSH_FINDINGS++))
+        SSH_FINDINGS=$((SSH_FINDINGS+ 1))
     fi
     
     # Check for SSH on non-standard ports
@@ -154,7 +154,7 @@ check_sshd_includes() {
                 if grep -qiE "PermitRootLogin.*yes|PasswordAuthentication.*yes|PermitEmptyPasswords.*yes" "$inc_file" 2>/dev/null; then
                     echo -e "${red}    ⚠ $inc_file contains dangerous settings!${reset}"
                     log_ssh_finding "HIGH" "Dangerous settings in included SSH config" "$inc_file"
-                    ((SSH_FINDINGS++))
+                    SSH_FINDINGS=$((SSH_FINDINGS+ 1))
                 fi
             done
         done
@@ -172,7 +172,7 @@ check_sshd_includes() {
             # Flag any with dangerous settings
             if grep -qiE "PermitRootLogin.*yes|PermitEmptyPasswords.*yes" "$conf" 2>/dev/null; then
                 echo -e "${red}    ⚠ Contains dangerous settings!${reset}"
-                ((SSH_FINDINGS++))
+                SSH_FINDINGS=$((SSH_FINDINGS+ 1))
             fi
         done
     fi
@@ -197,7 +197,7 @@ check_match_blocks() {
         if grep -A5 "^Match" "$SSHD_CONFIG" | grep -qiE "PermitRootLogin.*yes|PasswordAuthentication.*yes"; then
             echo -e "${red}⚠ Match blocks may override security settings!${reset}"
             log_ssh_finding "HIGH" "Match block overrides security settings" ""
-            ((SSH_FINDINGS++))
+            SSH_FINDINGS=$((SSH_FINDINGS+ 1))
         fi
         
         echo -e "${cyan}Review Match blocks carefully - they override global settings${reset}"
@@ -265,8 +265,8 @@ check_rhosts_shosts() {
                 echo -e "${red}⚠ CRITICAL: Found $rfile${reset}"
                 cat "$rfile"
                 log_ssh_finding "CRITICAL" "Dangerous rhost/shost file found" "$rfile"
-                ((SSH_FINDINGS++))
-                ((found++))
+                SSH_FINDINGS=$((SSH_FINDINGS+ 1))
+                found=$((found+ 1))
             fi
         done
     done
@@ -301,21 +301,21 @@ check_weak_host_keys() {
                 if [ -n "$keysize" ] && [ "$keysize" -lt 2048 ]; then
                     echo -e "${red}⚠ RSA key too short: $keysize bits (should be >= 2048)${reset}"
                     log_ssh_finding "HIGH" "Weak RSA host key" "$key: $keysize bits"
-                    ((SSH_FINDINGS++))
+                    SSH_FINDINGS=$((SSH_FINDINGS+ 1))
                 else
                     echo -e "${green}✓ RSA key: $keysize bits${reset}"
                 fi
-                ;;
+            ;;
             dsa)
                 echo -e "${yellow}⚠ DSA key found (deprecated, should be removed)${reset}"
                 log_ssh_finding "MEDIUM" "Deprecated DSA host key" "$key"
-                ;;
+            ;;
             ecdsa)
                 echo -e "${dim}✓ ECDSA key found${reset}"
-                ;;
+            ;;
             ed25519)
                 echo -e "${green}✓ ED25519 key found (recommended)${reset}"
-                ;;
+            ;;
         esac
     done
     echo ""
@@ -333,8 +333,8 @@ check_dangerous_settings() {
     local root_login=$(grep -i "^PermitRootLogin" "$SSHD_CONFIG" | awk '{print $2}')
     if [ "$root_login" = "yes" ]; then
         echo -e "${red}⚠ PermitRootLogin is YES - direct root access allowed!${reset}"
-        ((dangerous++))
-    elif [ "$root_login" = "prohibit-password" ] || [ "$root_login" = "without-password" ]; then
+        dangerous=$((dangerous+ 1))
+        elif [ "$root_login" = "prohibit-password" ] || [ "$root_login" = "without-password" ]; then
         echo -e "${yellow}⚠ PermitRootLogin is $root_login - root can login with keys${reset}"
     else
         echo -e "${green}✓ PermitRootLogin: ${root_login:-not set (default varies)}${reset}"
@@ -344,7 +344,7 @@ check_dangerous_settings() {
     local empty_pass=$(grep -i "^PermitEmptyPasswords" "$SSHD_CONFIG" | awk '{print $2}')
     if [ "$empty_pass" = "yes" ]; then
         echo -e "${red}⚠ CRITICAL: PermitEmptyPasswords is YES!${reset}"
-        ((dangerous++))
+        dangerous=$((dangerous+ 1))
     else
         echo -e "${green}✓ PermitEmptyPasswords: ${empty_pass:-no (default)}${reset}"
     fi
@@ -635,13 +635,13 @@ echo ""
 # SSH config file permissions
 echo -e "${blue}Setting SSH configuration file permissions...${reset}"
 chmod 644 "$SSHD_CONFIG" 2>/dev/null && \
-    echo -e "${green}  ✓ ${SSHD_CONFIG}: 644${reset}"
+echo -e "${green}  ✓ ${SSHD_CONFIG}: 644${reset}"
 
 chmod 644 /etc/ssh/ssh_config 2>/dev/null && \
-    echo -e "${green}  ✓ /etc/ssh/ssh_config: 644${reset}"
+echo -e "${green}  ✓ /etc/ssh/ssh_config: 644${reset}"
 
 chmod 644 /etc/ssh/moduli 2>/dev/null && \
-    echo -e "${green}  ✓ /etc/ssh/moduli: 644${reset}"
+echo -e "${green}  ✓ /etc/ssh/moduli: 644${reset}"
 
 # SSH host private keys - must be 600
 echo ""
@@ -663,7 +663,7 @@ done
 for key_file in /etc/ssh/ssh_host_*_key.pub; do
     if [ -f "$key_file" ]; then
         chmod 644 "$key_file" 2>/dev/null && \
-            echo -e "${dim}  ✓ ${key_file}: 644${reset}"
+        echo -e "${dim}  ✓ ${key_file}: 644${reset}"
     fi
 done
 

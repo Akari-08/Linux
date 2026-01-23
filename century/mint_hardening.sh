@@ -136,7 +136,7 @@ harden_cinnamon() {
                 if [ -n "$lock_disabled" ]; then
                     echo -e "${yellow}⚠ User $username has screen lock disabled in Cinnamon${reset}"
                     log_mint_finding "MEDIUM" "Screen lock disabled" "User: $username"
-                    ((MINT_FINDINGS++))
+                    MINT_FINDINGS=$((MINT_FINDINGS+ 1))
                 fi
             fi
         done
@@ -232,7 +232,7 @@ harden_lightdm_mint() {
             echo -e "${red}⚠ CRITICAL: Autologin enabled for user: $autologin_user${reset}"
             log_mint_finding "CRITICAL" "Autologin enabled in lightdm.conf" "User: $autologin_user"
             autologin_found=true
-            ((MINT_FINDINGS++))
+            MINT_FINDINGS=$((MINT_FINDINGS+ 1))
             
             if YN_prompt "Disable autologin for $autologin_user?" Y; then
                 backup_file "$lightdm_conf"
@@ -252,7 +252,7 @@ harden_lightdm_mint() {
                 echo -e "${red}⚠ CRITICAL: Autologin in $conf for user: $autologin_user${reset}"
                 log_mint_finding "CRITICAL" "Autologin enabled" "File: $conf, User: $autologin_user"
                 autologin_found=true
-                ((MINT_FINDINGS++))
+                MINT_FINDINGS=$((MINT_FINDINGS+ 1))
                 
                 if YN_prompt "Disable autologin in $conf?" Y; then
                     backup_file "$conf"
@@ -280,7 +280,7 @@ harden_lightdm_mint() {
     if [ "$guest_enabled" = "true" ]; then
         echo -e "${yellow}⚠ Guest session may be enabled${reset}"
         log_mint_finding "MEDIUM" "Guest session not explicitly disabled"
-        ((MINT_FINDINGS++))
+        MINT_FINDINGS=$((MINT_FINDINGS+ 1))
         
         if YN_prompt "Disable guest session?" Y; then
             mkdir -p /etc/lightdm
@@ -385,7 +385,7 @@ harden_mint_tools() {
         if grep -q "NOPASSWD: ALL" "$mintupdate_sudoers" 2>/dev/null; then
             echo -e "${red}⚠ CRITICAL: mintupdate sudoers has NOPASSWD: ALL${reset}"
             log_mint_finding "CRITICAL" "Overly permissive mintupdate sudoers"
-            ((MINT_FINDINGS++))
+            MINT_FINDINGS=$((MINT_FINDINGS+ 1))
             
             if YN_prompt "Review/fix mintupdate sudoers?" Y; then
                 cat "$mintupdate_sudoers"
@@ -401,7 +401,7 @@ harden_mint_tools() {
         if grep -q "NOPASSWD: ALL" "$mintsources_sudoers" 2>/dev/null; then
             echo -e "${yellow}⚠ mintsources sudoers may be overly permissive${reset}"
             log_mint_finding "MEDIUM" "Review mintsources sudoers"
-            ((MINT_FINDINGS++))
+            MINT_FINDINGS=$((MINT_FINDINGS+ 1))
         fi
     fi
     
@@ -417,7 +417,7 @@ harden_mint_tools() {
         echo -e "${red}⚠ CRITICAL: Live session sudoers file exists!${reset}"
         cat "$casper_sudoers"
         log_mint_finding "CRITICAL" "Casper live session sudoers present" "$casper_sudoers"
-        ((MINT_FINDINGS++))
+        MINT_FINDINGS=$((MINT_FINDINGS+ 1))
         
         if YN_prompt "Remove live session sudoers file?" Y; then
             backup_file "$casper_sudoers"
@@ -434,7 +434,7 @@ harden_mint_tools() {
         if [ "$mint_uid" = "999" ]; then
             echo -e "${red}⚠ CRITICAL: Live session user 'mint' exists with UID 999${reset}"
             log_mint_finding "CRITICAL" "Live session user 'mint' present"
-            ((MINT_FINDINGS++))
+            MINT_FINDINGS=$((MINT_FINDINGS+ 1))
             
             echo -e "${yellow}This user should typically be removed on an installed system${reset}"
             if YN_prompt "Lock the 'mint' user account?" N; then
@@ -502,7 +502,7 @@ harden_nemo() {
                 echo -e "  ${dim}Exec: $exec_cmd${reset}"
                 log_mint_finding "MEDIUM" "Suspicious Nemo action" "$action: $exec_cmd"
                 found_suspicious=true
-                ((MINT_FINDINGS++))
+                MINT_FINDINGS=$((MINT_FINDINGS+ 1))
             fi
         done
     fi
@@ -525,7 +525,7 @@ harden_nemo() {
                     echo -e "${red}⚠ SUSPICIOUS command in Nemo action!${reset}"
                     log_mint_finding "HIGH" "Suspicious user Nemo action" "$action: $exec_cmd"
                     found_suspicious=true
-                    ((MINT_FINDINGS++))
+                    MINT_FINDINGS=$((MINT_FINDINGS+ 1))
                 fi
             done
         fi
@@ -552,7 +552,7 @@ harden_nemo() {
                 if grep -lqiE "nc |ncat|netcat|/dev/tcp|curl.*\||wget.*\|" "$script" 2>/dev/null; then
                     echo -e "${red}    ⚠ Contains suspicious commands!${reset}"
                     log_mint_finding "HIGH" "Suspicious Nemo script" "$script"
-                    ((MINT_FINDINGS++))
+                    MINT_FINDINGS=$((MINT_FINDINGS+ 1))
                 fi
             done
         fi
@@ -608,7 +608,7 @@ harden_mint_services() {
         if systemctl list-unit-files "${service}.service" &>/dev/null 2>&1; then
             if systemctl is-active --quiet "${service}.service" 2>/dev/null; then
                 status="active"
-            elif systemctl is-enabled --quiet "${service}.service" 2>/dev/null; then
+                elif systemctl is-enabled --quiet "${service}.service" 2>/dev/null; then
                 status="enabled"
             else
                 status="disabled"
@@ -636,7 +636,7 @@ harden_mint_services() {
                     if grep -qiE "ExecStart=.*(nc |ncat|python|perl|bash.*-|curl|wget|/tmp/)" "$svc" 2>/dev/null; then
                         echo -e "${red}    ⚠ Suspicious ExecStart command!${reset}"
                         log_mint_finding "HIGH" "Suspicious user service" "$svc"
-                        ((MINT_FINDINGS++))
+                        MINT_FINDINGS=$((MINT_FINDINGS+ 1))
                     fi
                 done
             fi
@@ -686,7 +686,7 @@ harden_mint_autostart() {
                 echo -e "  ${red}Exec: $exec_cmd${reset}"
                 log_mint_finding "CRITICAL" "Suspicious system autostart" "$desktop: $exec_cmd"
                 suspicious_autostart=true
-                ((MINT_FINDINGS++))
+                MINT_FINDINGS=$((MINT_FINDINGS+ 1))
             fi
         done
         
@@ -717,7 +717,7 @@ harden_mint_autostart() {
                 if echo "$exec_cmd" | grep -qiE "nc |ncat|netcat|python.*-c|perl.*-e|bash.*-i|curl|wget|/tmp/|/dev/shm|/dev/tcp"; then
                     echo -e "${red}    ⚠ SUSPICIOUS COMMAND!${reset}"
                     log_mint_finding "CRITICAL" "Suspicious user autostart" "$desktop: $exec_cmd"
-                    ((MINT_FINDINGS++))
+                    MINT_FINDINGS=$((MINT_FINDINGS+ 1))
                     
                     if YN_prompt "    Remove this autostart entry?" N; then
                         rm -f "$desktop"
@@ -762,7 +762,7 @@ harden_mint_autostart() {
                 echo -e "${red}⚠ Suspicious commands in $profile:${reset}"
                 echo "$suspicious"
                 log_mint_finding "HIGH" "Suspicious shell profile" "$profile"
-                ((MINT_FINDINGS++))
+                MINT_FINDINGS=$((MINT_FINDINGS+ 1))
             fi
         done
     done
@@ -783,7 +783,7 @@ harden_mint_autostart() {
                     echo -e "${red}  ⚠ Contains suspicious commands:${reset}"
                     echo "$suspicious"
                     log_mint_finding "HIGH" "Suspicious X session file" "$xfile"
-                    ((MINT_FINDINGS++))
+                    MINT_FINDINGS=$((MINT_FINDINGS+ 1))
                 fi
             fi
         done
@@ -827,7 +827,7 @@ harden_networkmanager_mint() {
             if grep -qiE "nc |ncat|netcat|curl.*\||wget.*\||/dev/tcp" "$script" 2>/dev/null; then
                 echo -e "${red}    ⚠ Contains suspicious commands!${reset}"
                 log_mint_finding "HIGH" "Suspicious NM dispatcher script" "$script"
-                ((MINT_FINDINGS++))
+                MINT_FINDINGS=$((MINT_FINDINGS+ 1))
             fi
         done
     fi

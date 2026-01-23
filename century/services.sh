@@ -60,7 +60,7 @@ check_malicious_services() {
                     echo -e "${red}    $line${reset}"
                 done
                 log_service_finding "CRITICAL" "Suspicious service file" "$svc"
-                ((SERVICE_FINDINGS++))
+                SERVICE_FINDINGS=$((SERVICE_FINDINGS + 1))
             fi
         done
     done
@@ -81,7 +81,7 @@ check_network_listeners() {
             4444|5555|6666|7777|8888|9999|1337|31337|12345|54321)
                 echo -e "${red}⚠ SUSPICIOUS PORT $port: $process${reset}"
                 log_service_finding "CRITICAL" "Suspicious port listener" "Port $port"
-                ((SERVICE_FINDINGS++))
+                SERVICE_FINDINGS=$((SERVICE_FINDINGS + 1))
                 ;;
         esac
     done
@@ -104,7 +104,7 @@ check_web_shells() {
         if [ -n "$found" ]; then
             echo -e "${red}⚠ POTENTIAL WEB SHELLS:${reset}"
             echo "$found"
-            ((SERVICE_FINDINGS++))
+            SERVICE_FINDINGS=$((SERVICE_FINDINGS + 1))
         fi
     done
     echo ""

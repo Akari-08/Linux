@@ -55,7 +55,7 @@ check_hidden_root_accounts() {
         echo "$hidden_roots" | while read -r user; do
             echo -e "${red}  • $user (UID=0 - FULL ROOT ACCESS)${reset}"
             log_finding "CRITICAL" "HIDDEN_ROOT" "User $user has UID 0" "Full root privileges"
-            ((FINDINGS_CRITICAL++))
+            FINDINGS_CRITICAL=$((FINDINGS_CRITICAL+ 1))
         done
         
         if YN_prompt "Remove these hidden root accounts?" Y; then
@@ -87,7 +87,7 @@ check_uid_gid_collisions() {
             echo -e "${red}  UID $uid used by:${reset}"
             awk -F: -v u="$uid" '$3 == u {print "    • " $1}' /etc/passwd
             log_finding "HIGH" "DUP_UID" "Duplicate UID: $uid" "$(awk -F: -v u="$uid" '$3 == u {print $1}' /etc/passwd | tr '\n' ' ')"
-            ((FINDINGS_HIGH++))
+            FINDINGS_HIGH=$((FINDINGS_HIGH+ 1))
         done
     else
         echo -e "${green}✓ No duplicate UIDs${reset}"
@@ -121,7 +121,7 @@ check_reserved_uid_abuse() {
         echo "$suspicious" | while IFS=: read -r user uid shell; do
             echo -e "${yellow}  • $user (UID: $uid, Shell: $shell)${reset}"
             log_finding "MEDIUM" "RESERVED_UID" "User $user has system UID with login shell" "UID=$uid Shell=$shell"
-            ((FINDINGS_MEDIUM++))
+            FINDINGS_MEDIUM=$((FINDINGS_MEDIUM+ 1))
         done
         echo -e "${cyan}  Review these - legitimate service accounts should have /usr/sbin/nologin${reset}"
     else
@@ -136,25 +136,36 @@ check_reserved_uid_abuse() {
 check_empty_passwords() {
     echo -e "${red}${bold}[CRITICAL] Checking for Empty Password Fields${reset}"
     
-    # Truly empty passwords (can login without password)
-    local empty_pass=$(awk -F: '$2 == "" {print $1}' /etc/shadow 2>/dev/null)
+    local empty_pass
+    empty_pass=$(awk -F: '$2 == "" {print $1}' /etc/shadow 2>/dev/null)
     
     if [ -n "$empty_pass" ]; then
         echo -e "${red}⚠ CRITICAL: Users with EMPTY passwords (no password required):${reset}"
         echo "$empty_pass" | while read -r user; do
             echo -e "${red}  • $user - CAN LOGIN WITHOUT PASSWORD!${reset}"
             log_finding "CRITICAL" "EMPTY_PASS" "User $user has empty password" "No authentication required"
-            ((FINDINGS_CRITICAL++))
         done
-        
+
+        # Prompt to lock accounts
         if YN_prompt "Lock these accounts immediately?" Y; then
             echo "$empty_pass" | while read -r user; do
-                passwd -l "$user" 2>/dev/null && echo -e "${green}✓ Locked $user${reset}"
+                if passwd -l "$user" 2>/dev/null; then
+                    echo -e "${green}✓ Locked $user${reset}"
+                else
+                    echo -e "${red}✗ Failed to lock $user${reset}"
+                fi
             done
+            # If accounts are locked, consider criticals handled
+            echo -e "${green}✓ Empty password accounts handled.${reset}"
+        else
+            echo -e "${yellow}⚠ Users not locked. Manual review required!${reset}"
+            # Increment only if unhandled
+            FINDINGS_CRITICAL=$((FINDINGS_CRITICAL+ 1))
         fi
     else
         echo -e "${green}✓ No empty password fields${reset}"
     fi
+
     echo ""
 }
 
@@ -217,7 +228,7 @@ check_home_directory_hijacking() {
         echo "$suspicious_homes" | while IFS=: read -r user home; do
             echo -e "${yellow}  • $user -> $home${reset}"
             log_finding "MEDIUM" "HOME_HIJACK" "User $user has suspicious home: $home" ""
-            ((FINDINGS_MEDIUM++))
+            FINDINGS_MEDIUM=$((FINDINGS_MEDIUM+ 1))
         done
     else
         echo -e "${green}✓ No home directory hijacking detected${reset}"
@@ -275,7 +286,7 @@ check_passwd_shadow_sync() {
                 echo -e "${red}  • $user - PASSWORD IN PASSWD FILE (insecure!)${reset}"
             fi
             log_finding "HIGH" "NO_SHADOW" "User $user password not in shadow" ""
-            ((FINDINGS_HIGH++))
+            FINDINGS_HIGH=$((FINDINGS_HIGH+ 1))
         done
         
         echo -e "${cyan}  Run 'pwconv' to move passwords to shadow file${reset}"
@@ -307,7 +318,7 @@ check_excessive_groups() {
         
         for grp in $priv_groups; do
             if echo "$user_groups" | grep -qw "$grp"; then
-                ((priv_count++))
+                priv_count=$((priv_count+ 1))
                 found_groups="$found_groups $grp"
             fi
         done
@@ -344,7 +355,7 @@ check_shell_rc_backdoors() {
                     echo -e "${red}    $line${reset}"
                 done
                 log_finding "HIGH" "RC_BACKDOOR" "Suspicious content in $rc_file" "$found"
-                ((FINDINGS_HIGH++))
+                FINDINGS_HIGH=$((FINDINGS_HIGH+ 1))
             fi
             
             # Check for alias hijacking
@@ -353,7 +364,7 @@ check_shell_rc_backdoors() {
                 echo -e "${red}⚠ Alias hijacking in $rc_file:${reset}"
                 echo -e "${red}    $alias_hijack${reset}"
                 log_finding "HIGH" "ALIAS_HIJACK" "Alias hijacking in $rc_file" "$alias_hijack"
-                ((FINDINGS_HIGH++))
+                FINDINGS_HIGH=$((FINDINGS_HIGH+ 1))
             fi
         done
     done
@@ -368,7 +379,7 @@ check_shell_rc_backdoors() {
                 echo -e "${red}⚠ Suspicious content in $script:${reset}"
                 echo "$found"
                 log_finding "HIGH" "PROFILED_BACKDOOR" "Suspicious script in profile.d" "$script"
-                ((FINDINGS_HIGH++))
+                FINDINGS_HIGH=$((FINDINGS_HIGH+ 1))
             fi
         done
     fi

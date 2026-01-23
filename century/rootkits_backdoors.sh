@@ -40,7 +40,7 @@ check_ld_preload() {
             echo -e "${red}⚠ CRITICAL: /etc/ld.so.preload contains libraries:${reset}"
             echo "$content"
             echo "$content" >> "$SCAN_DIR/ld_preload.txt"
-            ((THREATS_FOUND++))
+            THREATS_FOUND=$((THREATS_FOUND+ 1))
         else
             echo -e "${green}✓ /etc/ld.so.preload is empty${reset}"
         fi
@@ -53,7 +53,7 @@ check_ld_preload() {
     if [ -n "$env_preload" ]; then
         echo -e "${red}⚠ LD_PRELOAD set in environment files:${reset}"
         echo "$env_preload"
-        ((THREATS_FOUND++))
+        THREATS_FOUND=$((THREATS_FOUND+ 1))
     fi
     echo ""
 }
@@ -101,13 +101,13 @@ check_kernel_modules() {
     
     # Check for modules loaded from unusual locations
     local unusual_modules=$(cat /proc/modules | awk '{print $1}' | while read mod; do
-        modinfo "$mod" 2>/dev/null | grep -E "^filename:" | grep -v "/lib/modules"
+            modinfo "$mod" 2>/dev/null | grep -E "^filename:" | grep -v "/lib/modules"
     done)
     
     if [ -n "$unusual_modules" ]; then
         echo -e "${red}⚠ Modules from unusual locations:${reset}"
         echo "$unusual_modules"
-        ((THREATS_FOUND++))
+        THREATS_FOUND=$((THREATS_FOUND+ 1))
     fi
     
     # Check /etc/modules-load.d/ for persistence
@@ -146,7 +146,7 @@ check_binary_trojans() {
             echo -e "${red}⚠ Modified files detected (first 20):${reset}"
             echo "$changed"
             echo "$changed" > "$SCAN_DIR/modified_binaries.txt"
-            ((THREATS_FOUND++))
+            THREATS_FOUND=$((THREATS_FOUND+ 1))
         else
             echo -e "${green}✓ No modified package files detected${reset}"
         fi
@@ -175,7 +175,7 @@ check_binary_trojans() {
             [ ! -f "$binpath" ] && continue
             if file "$binpath" 2>/dev/null | grep -qi "script\|text"; then
                 echo -e "${red}⚠ $binpath appears to be a script (possible trojan)!${reset}"
-                ((THREATS_FOUND++))
+                THREATS_FOUND=$((THREATS_FOUND+ 1))
             fi
         done
     done
@@ -211,7 +211,7 @@ check_hidden_files() {
         echo "$tmp_hidden" | while read f; do
             echo -e "  • $f"
         done
-        ((THREATS_FOUND++))
+        THREATS_FOUND=$((THREATS_FOUND+ 1))
     else
         echo -e "${green}✓ No hidden files in temp directories${reset}"
     fi
@@ -259,7 +259,7 @@ check_rc_local() {
             # Check for suspicious patterns
             if echo "$content" | grep -qiE "nc |ncat|netcat|/dev/tcp|curl.*\||wget.*\||python|perl|ruby|bash.*-i"; then
                 echo -e "${red}⚠ SUSPICIOUS: Potential reverse shell or downloader!${reset}"
-                ((THREATS_FOUND++))
+                THREATS_FOUND=$((THREATS_FOUND+ 1))
             fi
         else
             echo -e "${green}✓ rc.local is empty/default${reset}"
@@ -293,7 +293,7 @@ check_xdg_autostart() {
                     # Flag suspicious exec commands
                     if echo "$exec" | grep -qiE "nc |ncat|python|perl|bash|curl|wget"; then
                         echo -e "${yellow}    ⚠ Suspicious command in autostart!${reset}"
-                        ((THREATS_FOUND++))
+                        THREATS_FOUND=$((THREATS_FOUND+ 1))
                     fi
                 done
             fi
@@ -317,7 +317,7 @@ check_network_backdoors() {
         if [ -n "$listener" ]; then
             echo -e "${red}⚠ CRITICAL: Listener on backdoor port $port:${reset}"
             echo "$listener"
-            ((THREATS_FOUND++))
+            THREATS_FOUND=$((THREATS_FOUND+ 1))
         fi
     done
     
@@ -332,7 +332,7 @@ check_network_backdoors() {
     if [ -n "$nc_proc" ]; then
         echo -e "${red}⚠ Netcat/Socat processes found (possible backdoors):${reset}"
         echo "$nc_proc"
-        ((THREATS_FOUND++))
+        THREATS_FOUND=$((THREATS_FOUND+ 1))
     fi
     echo ""
 }
@@ -348,15 +348,15 @@ check_pam_backdoors() {
     if [ -n "$pam_permit" ]; then
         echo -e "${red}⚠ pam_permit.so found (bypasses authentication):${reset}"
         echo "$pam_permit"
-        ((THREATS_FOUND++))
+        THREATS_FOUND=$((THREATS_FOUND+ 1))
     fi
     
     # Check for unusual PAM modules
     local unusual_pam=$(find /lib/*/security /lib/security /usr/lib/*/security -name "*.so" 2>/dev/null | while read mod; do
-        # Check if module is from a package
-        if ! dpkg -S "$mod" &>/dev/null && ! rpm -qf "$mod" &>/dev/null; then
-            echo "$mod"
-        fi
+            # Check if module is from a package
+            if ! dpkg -S "$mod" &>/dev/null && ! rpm -qf "$mod" &>/dev/null; then
+                echo "$mod"
+            fi
     done)
     
     if [ -n "$unusual_pam" ]; then
@@ -395,7 +395,7 @@ check_history_manipulation() {
             local target=$(readlink "$hist")
             echo -e "${yellow}⚠ $hist is symlink to: $target${reset}"
             if [ "$target" = "/dev/null" ]; then
-                ((THREATS_FOUND++))
+                THREATS_FOUND=$((THREATS_FOUND+ 1))
             fi
         fi
     done
@@ -420,7 +420,7 @@ declare -A SECURITY_TOOLS=(
 for tool in "${!SECURITY_TOOLS[@]}"; do
     if command_exists "$tool"; then
         echo -e "${green}✓ $tool: Installed${reset}"
-        ((TOOLS_AVAILABLE++))
+        TOOLS_AVAILABLE=$((TOOLS_AVAILABLE+ 1))
     else
         echo -e "${yellow}⚠ $tool: Not installed${reset}"
     fi
@@ -495,7 +495,7 @@ if command_exists rkhunter; then
             echo -e "${green}✓ No threats detected by rkhunter${reset}"
         fi
         
-        ((SCANS_COMPLETED++))
+        SCANS_COMPLETED=$((SCANS_COMPLETED+ 1))
     fi
     
     echo ""
@@ -527,7 +527,7 @@ if command_exists chkrootkit; then
             echo -e "${green}✓ No infections detected by chkrootkit${reset}"
         fi
         
-        ((SCANS_COMPLETED++))
+        SCANS_COMPLETED=$((SCANS_COMPLETED+ 1))
     fi
     
     echo ""
@@ -555,7 +555,7 @@ if command_exists lynis; then
         echo -e "${cyan}Suggestions: $suggestions${reset}"
         echo -e "${cyan}Full report: $SCAN_DIR/lynis_audit.txt${reset}"
         
-        ((SCANS_COMPLETED++))
+        SCANS_COMPLETED=$((SCANS_COMPLETED+ 1))
     fi
     
     echo ""
@@ -626,7 +626,7 @@ suspicious_ports=""
 for port in "${BACKDOOR_PORTS[@]}"; do
     if ss -tlnp 2>/dev/null | grep -q ":$port"; then
         suspicious_ports="$suspicious_ports $port"
-        ((THREATS_FOUND++))
+        THREATS_FOUND=$((THREATS_FOUND+ 1))
     fi
 done
 

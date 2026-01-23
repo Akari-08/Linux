@@ -130,7 +130,7 @@ verify_aide_config() {
         if [ "$conf_owner" != "root:root" ]; then
             echo -e "${yellow}⚠ Configuration not owned by root:root${reset}"
             log_aide_finding "MEDIUM" "AIDE config ownership issue" "$conf_owner"
-            ((config_issues++))
+            config_issues=$((config_issues + 1))
             
             if YN_prompt "Fix configuration ownership?" Y; then
                 chown root:root "$AIDE_CONF"
@@ -150,7 +150,7 @@ verify_aide_config() {
     else
         echo -e "${red}✗ Configuration file not found: $AIDE_CONF${reset}"
         log_aide_finding "ERROR" "AIDE config not found"
-        ((config_issues++))
+        config_issues=$((config_issues + 1))
     fi
     
     # 2. Check config.d directory
@@ -178,7 +178,7 @@ verify_aide_config() {
         if [ "$db_dir_owner" != "root:root" ]; then
             echo -e "${red}⚠ CRITICAL: Database directory not owned by root!${reset}"
             log_aide_finding "CRITICAL" "AIDE DB directory ownership" "$db_dir_owner"
-            ((config_issues++))
+            config_issues=$((config_issues + 1))
             
             if YN_prompt "Fix database directory ownership?" Y; then
                 chown root:root "$AIDE_DB_DIR"
@@ -261,7 +261,7 @@ check_database_tampering() {
             log_aide_finding "MEDIUM" "AIDE database unusually small" "$db_size bytes"
         fi
         
-    elif [ -f "$AIDE_DB.gz" ]; then
+        elif [ -f "$AIDE_DB.gz" ]; then
         echo -e "${green}✓ AIDE database exists (compressed): ${AIDE_DB}.gz${reset}"
         
         local db_owner=$(stat -c "%U:%G" "$AIDE_DB.gz" 2>/dev/null)
@@ -443,7 +443,7 @@ apply_secure_config() {
 !/var/lib/dpkg
 !/var/lib/aide/aide.db.new
 EOF
-
+        
         chmod 644 "$century_aide_conf"
         chown root:root "$century_aide_conf"
         
@@ -525,7 +525,7 @@ initialize_baseline() {
                 # Check for compressed database
                 if [ -f "${AIDE_DB_NEW}.gz" ]; then
                     mv "${AIDE_DB_NEW}.gz" "${AIDE_DB}.gz"
-                elif [ -f "$AIDE_DB_NEW" ]; then
+                    elif [ -f "$AIDE_DB_NEW" ]; then
                     mv "$AIDE_DB_NEW" "$AIDE_DB"
                 fi
                 
@@ -536,7 +536,7 @@ initialize_baseline() {
                 if [ -f "$AIDE_DB" ]; then
                     chmod 600 "$AIDE_DB"
                     chown root:root "$AIDE_DB"
-                elif [ -f "${AIDE_DB}.gz" ]; then
+                    elif [ -f "${AIDE_DB}.gz" ]; then
                     chmod 600 "${AIDE_DB}.gz"
                     chown root:root "${AIDE_DB}.gz"
                 fi
@@ -608,7 +608,7 @@ run_integrity_check() {
             0)
                 echo -e "${green}✓ No changes detected - system integrity verified${reset}"
                 log_aide_finding "INFO" "Integrity check passed - no changes"
-                ;;
+            ;;
             1|2|3|4|5|6)
                 echo -e "${yellow}⚠ Changes detected since baseline was created${reset}"
                 echo -e "${cyan}Review the report above for details.${reset}"
@@ -616,11 +616,11 @@ run_integrity_check() {
                 
                 echo ""
                 echo -e "${cyan}Report saved to: $report_file${reset}"
-                ;;
+            ;;
             7|*)
                 echo -e "${red}✗ AIDE check encountered an error${reset}"
                 log_aide_finding "ERROR" "AIDE check failed" "Exit code: $aide_exit"
-                ;;
+            ;;
         esac
         
         return $aide_exit
@@ -665,7 +665,7 @@ update_database() {
             
             echo -e "${green}✓ AIDE database updated${reset}"
             log_aide_finding "INFO" "AIDE database updated"
-        elif [ -f "${AIDE_DB_NEW}.gz" ]; then
+            elif [ -f "${AIDE_DB_NEW}.gz" ]; then
             if [ -f "${AIDE_DB}.gz" ]; then
                 mv "${AIDE_DB}.gz" "${AIDE_DB}.previous.gz"
             fi
@@ -715,23 +715,23 @@ main_menu() {
                 if ! check_aide_installed; then
                     install_aide
                 fi
-                ;;
+            ;;
             2)
                 verify_aide_config
                 check_database_tampering
-                ;;
+            ;;
             3)
                 apply_secure_config
-                ;;
+            ;;
             4)
                 initialize_baseline
-                ;;
+            ;;
             5)
                 run_integrity_check
-                ;;
+            ;;
             6)
                 update_database
-                ;;
+            ;;
             7)
                 echo -e "${cyan}Running complete AIDE setup...${reset}"
                 
@@ -755,14 +755,14 @@ main_menu() {
                         fi
                     fi
                 fi
-                ;;
+            ;;
             0)
                 echo -e "${green}Exiting AIDE integration${reset}"
                 return 0
-                ;;
+            ;;
             *)
                 echo -e "${red}Invalid option${reset}"
-                ;;
+            ;;
         esac
         
         echo ""

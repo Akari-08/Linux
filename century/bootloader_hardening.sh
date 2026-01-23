@@ -66,7 +66,7 @@ check_grub_password() {
         echo -e "${RED}⚠ CRITICAL: GRUB has NO password protection!${RESET}"
         echo -e "${RED}    Anyone can boot to single-user mode or modify boot params${RESET}"
         log_boot_finding "CRITICAL" "No GRUB password configured" ""
-        ((BOOT_FINDINGS++))
+        BOOT_FINDINGS=$((BOOT_FINDINGS+ 1))
     fi
     
     echo ""
@@ -89,7 +89,7 @@ check_kernel_params() {
         if echo "$cmdline" | grep -qw "$param"; then
             echo -e "${RED}⚠ Dangerous parameter in use: $param${RESET}"
             log_boot_finding "HIGH" "Dangerous kernel parameter" "$param"
-            ((BOOT_FINDINGS++))
+            BOOT_FINDINGS=$((BOOT_FINDINGS+ 1))
         fi
     done
     
@@ -101,7 +101,7 @@ check_kernel_params() {
             if echo "$grub_params" | grep -qw "$param"; then
                 echo -e "${RED}⚠ Dangerous parameter in GRUB config: $param${RESET}"
                 log_boot_finding "HIGH" "Dangerous param in GRUB config" "$param"
-                ((BOOT_FINDINGS++))
+                BOOT_FINDINGS=$((BOOT_FINDINGS+ 1))
             fi
         done
     fi
@@ -124,7 +124,7 @@ check_grub_permissions() {
         if [ "$owner" != "root:root" ]; then
             echo -e "${RED}⚠ grub.cfg has wrong ownership: $owner${RESET}"
             log_boot_finding "HIGH" "GRUB config wrong ownership" "$owner"
-            ((BOOT_FINDINGS++))
+            BOOT_FINDINGS=$((BOOT_FINDINGS+ 1))
         fi
         
         # Should be 400 or 600
@@ -141,7 +141,7 @@ check_grub_permissions() {
         if [ "$perms" = "666" ] || [ "$perms" = "777" ]; then
             echo -e "${RED}⚠ /etc/default/grub is world-writable!${RESET}"
             log_boot_finding "HIGH" "/etc/default/grub world-writable" "perms: $perms"
-            ((BOOT_FINDINGS++))
+            BOOT_FINDINGS=$((BOOT_FINDINGS+ 1))
         fi
     fi
     
@@ -187,7 +187,7 @@ check_root_password() {
     if [ -z "$root_pass" ] || [ "$root_pass" = "*" ] || [ "$root_pass" = "!" ] || [ "$root_pass" = "!!" ]; then
         echo -e "${RED}⚠ CRITICAL: Root has no password (can bypass boot security)!${RESET}"
         log_boot_finding "CRITICAL" "Root account has no password" ""
-        ((BOOT_FINDINGS++))
+        BOOT_FINDINGS=$((BOOT_FINDINGS+ 1))
     else
         echo -e "${GREEN}✓ Root password is set${RESET}"
     fi
@@ -208,7 +208,7 @@ check_init_manipulation() {
     if [ "$default_target" = "rescue.target" ] || [ "$default_target" = "emergency.target" ]; then
         echo -e "${RED}⚠ System defaults to rescue/emergency mode!${RESET}"
         log_boot_finding "HIGH" "System defaults to rescue mode" "$default_target"
-        ((BOOT_FINDINGS++))
+        BOOT_FINDINGS=$((BOOT_FINDINGS+ 1))
     fi
     
     # Check for custom init scripts

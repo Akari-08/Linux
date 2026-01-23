@@ -54,7 +54,7 @@ check_cron_backdoors() {
                     echo -e "${red}    $line${reset}"
                 done
                 log_cron_finding "CRITICAL" "Malicious cron entry detected" "$file"
-                ((CRON_FINDINGS++))
+                CRON_FINDINGS=$((CRON_FINDINGS+ 1))
             fi
             
             # Check for hidden or obfuscated commands
@@ -134,7 +134,7 @@ check_at_jobs() {
             echo ""
         done
         log_cron_finding "MEDIUM" "at jobs pending" "$(atq)"
-        ((CRON_FINDINGS++))
+        CRON_FINDINGS=$((CRON_FINDINGS+ 1))
     else
         echo -e "${green}✓ No pending at jobs${reset}"
     fi
@@ -144,7 +144,7 @@ check_at_jobs() {
         local at_dir="/var/spool/at"
         [ -d /var/spool/atjobs ] && at_dir="/var/spool/atjobs"
         
-        local at_files=$(ls "$at_dir" 2>/dev/null | grep -v "^\.") 
+        local at_files=$(ls "$at_dir" 2>/dev/null | grep -v "^\.")
         if [ -n "$at_files" ]; then
             echo -e "${cyan}at spool directory contents:${reset}"
             ls -la "$at_dir" 2>/dev/null
@@ -189,7 +189,7 @@ check_systemd_timers() {
                 if echo "$execstart" | grep -qiE "nc |ncat|curl.*\||wget.*\||python|perl|bash.*-"; then
                     echo -e "${red}    ⚠ SUSPICIOUS COMMAND!${reset}"
                     log_cron_finding "HIGH" "Suspicious systemd timer" "$timer"
-                    ((CRON_FINDINGS++))
+                    CRON_FINDINGS=$((CRON_FINDINGS+ 1))
                 fi
             fi
         done
@@ -343,7 +343,7 @@ if ! systemctl is-enabled cron &>/dev/null && ! systemctl is-enabled cronie &>/d
         echo -e "${blue}Enabling cron daemon...${reset}"
         if systemctl list-unit-files | grep -q "^cron.service"; then
             logging_command "sudo systemctl enable cron" "Successfully enabled cron" "Error: Failed to enable cron" "logging"
-        elif systemctl list-unit-files | grep -q "^cronie.service"; then
+            elif systemctl list-unit-files | grep -q "^cronie.service"; then
             logging_command "sudo systemctl enable cronie" "Successfully enabled cronie" "Error: Failed to enable cronie" "logging"
         fi
     fi
