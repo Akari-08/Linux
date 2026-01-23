@@ -69,16 +69,32 @@ install_aide() {
         echo -e "${cyan}Installing AIDE package...${reset}"
         
         # Update package list
-        apt-get update -qq
+        echo -e "${dim}Updating package list...${reset}"
+        if ! apt-get update -qq 2>&1 | tee -a "$AIDE_LOG"; then
+            echo -e "${yellow}⚠ Warning: apt-get update had issues (continuing)${reset}"
+        fi
         
-        # Install AIDE
-        if apt-get install -y aide 2>&1 | tee -a "$AIDE_LOG"; then
-            echo -e "${green}✓ AIDE installed successfully${reset}"
-            log_aide_finding "INFO" "AIDE installed successfully"
-            return 0
+        # Install AIDE with explicit error checking
+        echo -e "${dim}Installing aide package...${reset}"
+        apt-get install -y aide 2>&1 | tee -a "$AIDE_LOG"
+        local install_status=${PIPESTATUS[0]}
+        
+        if [ $install_status -eq 0 ]; then
+            # Verify installation
+            if command_exists aide; then
+                local aide_version=$(aide --version 2>&1 | head -1)
+                echo -e "${green}✓ AIDE installed successfully${reset}"
+                echo -e "${dim}  Version: $aide_version${reset}"
+                log_aide_finding "INFO" "AIDE installed successfully" "$aide_version"
+                return 0
+            else
+                echo -e "${red}✗ AIDE installation completed but binary not found${reset}"
+                log_aide_finding "ERROR" "AIDE binary not found after installation"
+                return 1
+            fi
         else
-            echo -e "${red}✗ Failed to install AIDE${reset}"
-            log_aide_finding "ERROR" "Failed to install AIDE"
+            echo -e "${red}✗ Failed to install AIDE (exit code: $install_status)${reset}"
+            log_aide_finding "ERROR" "Failed to install AIDE" "Exit code: $install_status"
             return 1
         fi
     else
@@ -482,13 +498,20 @@ initialize_baseline() {
     if YN_prompt "Initialize AIDE baseline? (This may take several minutes)" Y; then
         echo -e "${cyan}Initializing AIDE baseline...${reset}"
         echo -e "${dim}This process scans the filesystem and creates a reference database.${reset}"
-        echo -e "${dim}Please wait...${reset}"
+        echo -e "${dim}Please wait (this may take 5-15 minutes depending on system size)...${reset}"
         echo ""
         
-        # Run AIDE initialization
-        if aideinit 2>&1 | tee -a "$AIDE_LOG"; then
-            echo ""
-            
+        # Run AIDE initialization with explicit error checking
+        local init_start=$(date +%s)
+        aideinit 2>&1 | tee -a "$AIDE_LOG"
+        local aideinit_status=${PIPESTATUS[0]}
+        local init_end=$(date +%s)
+        local init_duration=$((init_end - init_start))
+        
+        echo ""
+        echo -e "${dim}Initialization took ${init_duration} seconds${reset}"
+        
+        if [ $aideinit_status -eq 0 ]; then
             # Check if new database was created
             if [ -f "$AIDE_DB_NEW" ]; then
                 echo -e "${cyan}Moving new database to active position...${reset}"
@@ -507,7 +530,7 @@ initialize_baseline() {
                 fi
                 
                 echo -e "${green}✓ AIDE baseline initialized successfully${reset}"
-                log_aide_finding "INFO" "AIDE baseline initialized"
+                log_aide_finding "INFO" "AIDE baseline initialized" "Duration: ${init_duration}s"
                 
                 # Set secure permissions
                 if [ -f "$AIDE_DB" ]; then
@@ -524,17 +547,18 @@ initialize_baseline() {
                 # Check if aide.db was created directly
                 if [ -f "$AIDE_DB" ] || [ -f "${AIDE_DB}.gz" ]; then
                     echo -e "${green}✓ AIDE baseline initialized successfully${reset}"
+                    log_aide_finding "INFO" "AIDE baseline initialized" "Duration: ${init_duration}s"
                 else
-                    echo -e "${red}✗ Database creation failed${reset}"
-                    log_aide_finding "ERROR" "AIDE baseline initialization failed"
+                    echo -e "${red}✗ Database creation failed - no database file found${reset}"
+                    log_aide_finding "ERROR" "AIDE baseline initialization failed - no database created"
                     return 1
                 fi
             fi
             
             return 0
         else
-            echo -e "${red}✗ AIDE initialization failed${reset}"
-            log_aide_finding "ERROR" "AIDE initialization command failed"
+            echo -e "${red}✗ AIDE initialization failed (exit code: $aideinit_status)${reset}"
+            log_aide_finding "ERROR" "AIDE initialization command failed" "Exit code: $aideinit_status"
             return 1
         fi
     else
