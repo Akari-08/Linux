@@ -1,8 +1,8 @@
 #!/bin/bash
 ################################################################################
-# Century Scripts - UFW Firewall Configuration
-# Comprehensive firewall setup for CyberPatriot competition hardening
-# Includes IPv4/IPv6 support, rate limiting, and secure defaults
+# Century Scripts - UFW Firewall Configuration & Network Security Audit
+# Enhanced for CyberPatriot with comprehensive firewall bypass detection
+# Covers: IPv6 bypass, iptables vs nftables gaps, backdoor ports, open services
 ################################################################################
 
 # Source common functions
@@ -12,12 +12,274 @@ source "$SCRIPT_DIR/common.sh"
 # Verify root access
 require_root
 
+FW_FINDINGS=0
+
 echo ""
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
-echo -e "${bold}${cyan}        Century UFW Firewall Configuration${reset}"
+echo -e "${bold}${cyan}        Century Firewall Security Audit & Configuration${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
 
+################################################################################
+# FUNCTION: Log firewall finding
+################################################################################
+log_fw_finding() {
+    local severity="$1"
+    local description="$2"
+    local details="$3"
+    
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$severity] $description" >> "${LOGGING_DIR}/firewall_audit.txt"
+    [ -n "$details" ] && echo "    $details" >> "${LOGGING_DIR}/firewall_audit.txt"
+}
+
+################################################################################
+# SECURITY CHECK: Firewall status
+################################################################################
+check_firewall_status() {
+    echo -e "${red}${bold}[CRITICAL] Checking Firewall Status${reset}"
+    echo ""
+    
+    local fw_active=false
+    
+    # Check UFW
+    if command -v ufw &>/dev/null; then
+        local ufw_status=$(ufw status 2>/dev/null | head -1)
+        if echo "$ufw_status" | grep -qi "active"; then
+            echo -e "${green}✓ UFW is ACTIVE${reset}"
+            fw_active=true
+        else
+            echo -e "${red}⚠ CRITICAL: UFW is INACTIVE!${reset}"
+            log_fw_finding "CRITICAL" "UFW firewall is inactive" ""
+            ((FW_FINDINGS++))
+        fi
+    fi
+    
+    # Check iptables (raw)
+    local ipt_rules=$(iptables -L -n 2>/dev/null | grep -c "^[A-Z]")
+    if [ "$ipt_rules" -gt 3 ]; then  # More than default chains
+        echo -e "${green}✓ iptables has rules configured${reset}"
+        fw_active=true
+    else
+        echo -e "${yellow}⚠ iptables has minimal/no rules${reset}"
+    fi
+    
+    # Check nftables
+    if command -v nft &>/dev/null; then
+        local nft_rules=$(nft list ruleset 2>/dev/null | wc -l)
+        if [ "$nft_rules" -gt 5 ]; then
+            echo -e "${green}✓ nftables has rules configured${reset}"
+            fw_active=true
+        fi
+    fi
+    
+    # Check firewalld
+    if systemctl is-active firewalld &>/dev/null; then
+        echo -e "${green}✓ firewalld is active${reset}"
+        fw_active=true
+    fi
+    
+    if ! $fw_active; then
+        echo -e "${red}⚠ CRITICAL: No firewall appears to be active!${reset}"
+        ((FW_FINDINGS++))
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: IPv6 firewall rules
+################################################################################
+check_ipv6_firewall() {
+    echo -e "${yellow}${bold}[HIGH] Checking IPv6 Firewall Coverage${reset}"
+    echo ""
+    
+    # Check if IPv6 is enabled
+    local ipv6_enabled=$(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null)
+    
+    if [ "$ipv6_enabled" = "0" ]; then
+        echo -e "${cyan}IPv6 is enabled - checking firewall rules...${reset}"
+        
+        # Check ip6tables
+        local ip6_rules=$(ip6tables -L -n 2>/dev/null | grep -c "^[A-Z]")
+        if [ "$ip6_rules" -le 3 ]; then
+            echo -e "${red}⚠ CRITICAL: IPv6 firewall has no rules (bypass possible)!${reset}"
+            log_fw_finding "CRITICAL" "IPv6 firewall not configured" "ip6tables has minimal/no rules"
+            ((FW_FINDINGS++))
+        else
+            echo -e "${green}✓ IPv6 firewall has rules${reset}"
+        fi
+        
+        # Check UFW IPv6 support
+        if grep -q "IPV6=no" /etc/default/ufw 2>/dev/null; then
+            echo -e "${red}⚠ UFW IPv6 support is disabled - IPv6 bypass possible!${reset}"
+            log_fw_finding "HIGH" "UFW IPv6 disabled" "Traffic can bypass firewall via IPv6"
+            ((FW_FINDINGS++))
+        fi
+    else
+        echo -e "${cyan}IPv6 is disabled system-wide${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Default policies
+################################################################################
+check_default_policies() {
+    echo -e "${yellow}${bold}[HIGH] Checking Firewall Default Policies${reset}"
+    echo ""
+    
+    # UFW defaults
+    if command -v ufw &>/dev/null; then
+        local ufw_default=$(ufw status verbose 2>/dev/null | grep "Default:" | head -1)
+        if echo "$ufw_default" | grep -qi "allow.*incoming"; then
+            echo -e "${red}⚠ UFW default incoming policy is ALLOW!${reset}"
+            log_fw_finding "HIGH" "UFW allows incoming by default" "$ufw_default"
+            ((FW_FINDINGS++))
+        elif echo "$ufw_default" | grep -qi "deny.*incoming"; then
+            echo -e "${green}✓ UFW denies incoming by default${reset}"
+        fi
+    fi
+    
+    # iptables default policies
+    local ipt_input=$(iptables -L INPUT -n 2>/dev/null | head -1)
+    if echo "$ipt_input" | grep -qi "ACCEPT"; then
+        echo -e "${yellow}⚠ iptables INPUT chain default is ACCEPT${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Backdoor ports listening
+################################################################################
+check_backdoor_ports() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Backdoor Ports${reset}"
+    echo ""
+    
+    # Common backdoor ports
+    local backdoor_ports="4444 5555 6666 7777 8888 9999 1337 31337 12345 54321 1234 4321 6667 6697 2222 3333 5000 8000 9000"
+    
+    for port in $backdoor_ports; do
+        local listener=$(ss -tlnp 2>/dev/null | grep ":$port ")
+        if [ -n "$listener" ]; then
+            echo -e "${red}⚠ SUSPICIOUS: Port $port is listening!${reset}"
+            echo "    $listener"
+            log_fw_finding "CRITICAL" "Backdoor port listening" "Port $port"
+            ((FW_FINDINGS++))
+        fi
+    done
+    
+    # Check for services on all interfaces (0.0.0.0)
+    local all_interfaces=$(ss -tlnp 2>/dev/null | grep "0.0.0.0:" | grep -v ":22 ")
+    if [ -n "$all_interfaces" ]; then
+        echo -e "${yellow}⚠ Services exposed on all interfaces:${reset}"
+        echo "$all_interfaces" | head -10
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Firewall rule analysis
+################################################################################
+check_firewall_rules() {
+    echo -e "${cyan}${bold}[MEDIUM] Analyzing Firewall Rules${reset}"
+    echo ""
+    
+    # Check for overly permissive rules
+    if command -v ufw &>/dev/null; then
+        local allow_any=$(ufw status 2>/dev/null | grep -i "allow.*anywhere" | grep -v "SSH\|22")
+        if [ -n "$allow_any" ]; then
+            echo -e "${yellow}⚠ Rules allowing traffic from anywhere:${reset}"
+            echo "$allow_any"
+        fi
+    fi
+    
+    # Check iptables for ACCEPT all rules
+    local accept_all=$(iptables -L -n 2>/dev/null | grep "ACCEPT.*0.0.0.0/0.*0.0.0.0/0")
+    if [ -n "$accept_all" ]; then
+        echo -e "${yellow}⚠ iptables has overly permissive ACCEPT rules${reset}"
+    fi
+    
+    # Check for NAT/forwarding rules (could indicate pivot)
+    local nat_rules=$(iptables -t nat -L -n 2>/dev/null | grep -v "^Chain\|^target\|^$" | wc -l)
+    if [ "$nat_rules" -gt 0 ]; then
+        echo -e "${yellow}⚠ NAT rules configured (check for unauthorized forwarding):${reset}"
+        iptables -t nat -L -n 2>/dev/null | head -20
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: Hosts file manipulation
+################################################################################
+check_hosts_file() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking /etc/hosts Manipulation${reset}"
+    echo ""
+    
+    # Check for suspicious entries in hosts file
+    local suspicious_hosts=$(grep -vE "^#|^$|localhost|127\.0\.0\.1|::1" /etc/hosts 2>/dev/null)
+    
+    if [ -n "$suspicious_hosts" ]; then
+        echo -e "${yellow}⚠ Non-standard entries in /etc/hosts:${reset}"
+        echo "$suspicious_hosts"
+        log_fw_finding "MEDIUM" "Unusual hosts file entries" "$suspicious_hosts"
+    else
+        echo -e "${green}✓ /etc/hosts looks normal${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# SECURITY CHECK: DNS resolver
+################################################################################
+check_dns_resolver() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking DNS Configuration${reset}"
+    echo ""
+    
+    # Check resolv.conf
+    local nameservers=$(grep "^nameserver" /etc/resolv.conf 2>/dev/null)
+    echo -e "${cyan}Configured nameservers:${reset}"
+    echo "$nameservers"
+    
+    # Flag if pointing to unusual DNS servers
+    if echo "$nameservers" | grep -qvE "127\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4|1\.1\.1\.1|1\.0\.0\.1|9\.9\.9\.9"; then
+        echo -e "${yellow}⚠ Review DNS servers - ensure they are legitimate${reset}"
+    fi
+    
+    echo ""
+}
+
+################################################################################
+# Run all firewall security checks
+################################################################################
+
+echo -e "${cyan}${bold}=== FIREWALL SECURITY AUDIT ===${reset}"
+echo ""
+
+check_firewall_status
+check_ipv6_firewall
+check_default_policies
+check_backdoor_ports
+check_firewall_rules
+check_hosts_file
+check_dns_resolver
+
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Firewall Security Findings: $FW_FINDINGS${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+if [ "$FW_FINDINGS" -gt 0 ]; then
+    echo -e "${red}⚠ Found $FW_FINDINGS firewall security issues${reset}"
+fi
+
+echo ""
+echo -e "${cyan}${bold}=== UFW CONFIGURATION ===${reset}"
+echo ""
 
 ################################################################################
 # Step 1: Install/Verify UFW

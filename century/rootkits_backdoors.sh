@@ -1,7 +1,8 @@
 #!/bin/bash
 ################################################################################
-# Century Scripts - Comprehensive Rootkit and Malware Detection
-# Optimized for CyberPatriot with multiple scanning engines
+# Century Scripts - Comprehensive Rootkit, Backdoor & Persistence Detection
+# Enhanced for CyberPatriot with full persistence mechanism coverage
+# Covers: Rootkits, trojans, library injection, kernel modules, hidden files
 ################################################################################
 
 # Source common functions
@@ -13,7 +14,7 @@ require_root
 
 echo ""
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
-echo -e "${bold}${cyan}        Century Rootkit & Malware Detection${reset}"
+echo -e "${bold}${cyan}        Century Rootkit & Persistence Detection${reset}"
 echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 echo ""
 
@@ -27,7 +28,382 @@ SCANS_COMPLETED=0
 THREATS_FOUND=0
 
 ################################################################################
-# Install Security Tools
+# FUNCTION: Check for LD_PRELOAD persistence
+################################################################################
+check_ld_preload() {
+    echo -e "${red}${bold}[CRITICAL] Checking for LD_PRELOAD Persistence${reset}"
+    
+    # Check /etc/ld.so.preload
+    if [ -f /etc/ld.so.preload ]; then
+        local content=$(cat /etc/ld.so.preload 2>/dev/null | grep -v "^#" | grep -v "^$")
+        if [ -n "$content" ]; then
+            echo -e "${red}⚠ CRITICAL: /etc/ld.so.preload contains libraries:${reset}"
+            echo "$content"
+            echo "$content" >> "$SCAN_DIR/ld_preload.txt"
+            ((THREATS_FOUND++))
+        else
+            echo -e "${green}✓ /etc/ld.so.preload is empty${reset}"
+        fi
+    else
+        echo -e "${green}✓ /etc/ld.so.preload does not exist${reset}"
+    fi
+    
+    # Check LD_PRELOAD environment variable system-wide
+    local env_preload=$(grep -r "LD_PRELOAD" /etc/environment /etc/profile /etc/profile.d/* /etc/bash.bashrc 2>/dev/null | grep -v "^#")
+    if [ -n "$env_preload" ]; then
+        echo -e "${red}⚠ LD_PRELOAD set in environment files:${reset}"
+        echo "$env_preload"
+        ((THREATS_FOUND++))
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for library path manipulation
+################################################################################
+check_library_path() {
+    echo -e "${yellow}${bold}[HIGH] Checking Library Path Manipulation${reset}"
+    
+    # Check /etc/ld.so.conf.d/ for suspicious entries
+    if [ -d /etc/ld.so.conf.d ]; then
+        echo -e "${cyan}Library paths configured:${reset}"
+        for conf in /etc/ld.so.conf.d/*.conf; do
+            [ ! -f "$conf" ] && continue
+            local content=$(cat "$conf" | grep -v "^#")
+            
+            # Flag non-standard paths
+            if echo "$content" | grep -vq "^/usr/\|^/lib"; then
+                echo -e "${yellow}⚠ Unusual path in $conf:${reset}"
+                echo "$content"
+            fi
+        done
+    fi
+    
+    # Check for LD_LIBRARY_PATH in environment
+    local lib_path=$(grep -r "LD_LIBRARY_PATH" /etc/environment /etc/profile /etc/profile.d/* 2>/dev/null | grep -v "^#")
+    if [ -n "$lib_path" ]; then
+        echo -e "${yellow}⚠ LD_LIBRARY_PATH set in environment:${reset}"
+        echo "$lib_path"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for kernel module persistence
+################################################################################
+check_kernel_modules() {
+    echo -e "${yellow}${bold}[HIGH] Checking Kernel Module Persistence${reset}"
+    
+    # List loaded modules
+    echo -e "${cyan}Currently loaded modules (review for anomalies):${reset}"
+    local module_count=$(lsmod | wc -l)
+    echo -e "${cyan}Total modules: $((module_count - 1))${reset}"
+    
+    # Check for modules loaded from unusual locations
+    local unusual_modules=$(cat /proc/modules | awk '{print $1}' | while read mod; do
+        modinfo "$mod" 2>/dev/null | grep -E "^filename:" | grep -v "/lib/modules"
+    done)
+    
+    if [ -n "$unusual_modules" ]; then
+        echo -e "${red}⚠ Modules from unusual locations:${reset}"
+        echo "$unusual_modules"
+        ((THREATS_FOUND++))
+    fi
+    
+    # Check /etc/modules-load.d/ for persistence
+    if [ -d /etc/modules-load.d ]; then
+        echo -e "${cyan}Modules configured to load at boot:${reset}"
+        for modfile in /etc/modules-load.d/*.conf /etc/modules; do
+            [ ! -f "$modfile" ] && continue
+            local mods=$(cat "$modfile" | grep -v "^#" | grep -v "^$")
+            if [ -n "$mods" ]; then
+                echo -e "  $modfile:"
+                echo "$mods" | while read m; do echo "    • $m"; done
+            fi
+        done
+    fi
+    
+    # Check for module blacklist bypasses
+    local whitelist=$(grep -r "install.*modprobe" /etc/modprobe.d/ 2>/dev/null | grep -v "install.*\/bin\/true\|install.*\/bin\/false")
+    if [ -n "$whitelist" ]; then
+        echo -e "${yellow}⚠ Unusual module install directives:${reset}"
+        echo "$whitelist"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for binary replacement/trojans
+################################################################################
+check_binary_trojans() {
+    echo -e "${yellow}${bold}[HIGH] Checking for Binary Trojans/Replacements${reset}"
+    
+    # Use debsums if available
+    if command_exists debsums; then
+        echo -e "${cyan}Running debsums to verify package integrity...${reset}"
+        local changed=$(debsums -c 2>/dev/null | head -20)
+        if [ -n "$changed" ]; then
+            echo -e "${red}⚠ Modified files detected (first 20):${reset}"
+            echo "$changed"
+            echo "$changed" > "$SCAN_DIR/modified_binaries.txt"
+            ((THREATS_FOUND++))
+        else
+            echo -e "${green}✓ No modified package files detected${reset}"
+        fi
+    else
+        echo -e "${yellow}debsums not installed - consider: apt install debsums${reset}"
+    fi
+    
+    # Check for suspicious binaries in PATH directories
+    echo -e "${cyan}Checking for suspicious files in PATH directories...${reset}"
+    
+    for dir in /usr/local/bin /usr/local/sbin /bin /sbin /usr/bin /usr/sbin; do
+        [ ! -d "$dir" ] && continue
+        
+        # Look for recently modified executables
+        local recent=$(find "$dir" -type f -mtime -7 -executable 2>/dev/null)
+        if [ -n "$recent" ]; then
+            echo -e "${yellow}Recently modified executables in $dir (last 7 days):${reset}"
+            echo "$recent" | while read f; do
+                echo -e "  • $f ($(stat -c '%y' "$f" 2>/dev/null | cut -d'.' -f1))"
+            done
+        fi
+        
+        # Check for scripts masquerading as binaries
+        for bin in ls ps netstat ss lsof top htop who w id; do
+            local binpath="$dir/$bin"
+            [ ! -f "$binpath" ] && continue
+            if file "$binpath" 2>/dev/null | grep -qi "script\|text"; then
+                echo -e "${red}⚠ $binpath appears to be a script (possible trojan)!${reset}"
+                ((THREATS_FOUND++))
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for hidden files in critical directories
+################################################################################
+check_hidden_files() {
+    echo -e "${yellow}${bold}[MEDIUM] Checking for Hidden Files in Critical Directories${reset}"
+    
+    local critical_dirs="/usr/bin /usr/sbin /bin /sbin /etc /var /boot"
+    
+    for dir in $critical_dirs; do
+        [ ! -d "$dir" ] && continue
+        
+        local hidden=$(find "$dir" -maxdepth 2 -name ".*" -type f 2>/dev/null | grep -v ".gitignore\|.placeholder")
+        if [ -n "$hidden" ]; then
+            echo -e "${yellow}Hidden files in $dir:${reset}"
+            echo "$hidden" | head -10 | while read f; do
+                echo -e "  • $f"
+            done
+            echo "$hidden" >> "$SCAN_DIR/hidden_system_files.txt"
+        fi
+    done
+    
+    # Check /tmp, /var/tmp, /dev/shm for hidden files
+    echo -e "${cyan}Checking temporary directories...${reset}"
+    local tmp_hidden=$(find /tmp /var/tmp /dev/shm -type f -name ".*" 2>/dev/null)
+    if [ -n "$tmp_hidden" ]; then
+        echo -e "${yellow}⚠ Hidden files in temp directories:${reset}"
+        echo "$tmp_hidden" | while read f; do
+            echo -e "  • $f"
+        done
+        ((THREATS_FOUND++))
+    else
+        echo -e "${green}✓ No hidden files in temp directories${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for immutable file attribute abuse
+################################################################################
+check_immutable_files() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking for Immutable File Attribute Abuse${reset}"
+    
+    # Check critical files for immutable attribute
+    local critical="/etc/passwd /etc/shadow /etc/group /etc/sudoers /etc/ssh/sshd_config"
+    
+    for file in $critical; do
+        [ ! -f "$file" ] && continue
+        if lsattr "$file" 2>/dev/null | grep -q "i"; then
+            echo -e "${yellow}⚠ Immutable attribute set on: $file${reset}"
+        fi
+    done
+    
+    # Look for immutable files that shouldn't be
+    echo -e "${cyan}Scanning for unusual immutable files...${reset}"
+    local immutable=$(find / -xdev -type f -exec lsattr {} \; 2>/dev/null | grep -E "^....i" | head -20)
+    if [ -n "$immutable" ]; then
+        echo -e "${yellow}Files with immutable attribute:${reset}"
+        echo "$immutable"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for /etc/rc.local backdoors
+################################################################################
+check_rc_local() {
+    echo -e "${yellow}${bold}[HIGH] Checking rc.local for Backdoors${reset}"
+    
+    if [ -f /etc/rc.local ]; then
+        local content=$(cat /etc/rc.local | grep -v "^#" | grep -v "^$" | grep -v "^exit 0")
+        if [ -n "$content" ]; then
+            echo -e "${yellow}⚠ Commands in /etc/rc.local:${reset}"
+            echo "$content"
+            
+            # Check for suspicious patterns
+            if echo "$content" | grep -qiE "nc |ncat|netcat|/dev/tcp|curl.*\||wget.*\||python|perl|ruby|bash.*-i"; then
+                echo -e "${red}⚠ SUSPICIOUS: Potential reverse shell or downloader!${reset}"
+                ((THREATS_FOUND++))
+            fi
+        else
+            echo -e "${green}✓ rc.local is empty/default${reset}"
+        fi
+    else
+        echo -e "${green}✓ rc.local does not exist${reset}"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for XDG autostart persistence
+################################################################################
+check_xdg_autostart() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking XDG Autostart Persistence${reset}"
+    
+    local autostart_dirs="/etc/xdg/autostart /home/*/.config/autostart"
+    
+    for dir in $autostart_dirs; do
+        for autodir in $dir; do
+            [ ! -d "$autodir" ] && continue
+            
+            local entries=$(ls "$autodir"/*.desktop 2>/dev/null)
+            if [ -n "$entries" ]; then
+                echo -e "${cyan}Autostart entries in $autodir:${reset}"
+                for entry in $entries; do
+                    local name=$(grep -m1 "^Name=" "$entry" 2>/dev/null | cut -d= -f2)
+                    local exec=$(grep -m1 "^Exec=" "$entry" 2>/dev/null | cut -d= -f2)
+                    echo -e "  • ${name:-Unknown}: $exec"
+                    
+                    # Flag suspicious exec commands
+                    if echo "$exec" | grep -qiE "nc |ncat|python|perl|bash|curl|wget"; then
+                        echo -e "${yellow}    ⚠ Suspicious command in autostart!${reset}"
+                        ((THREATS_FOUND++))
+                    fi
+                done
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for network backdoor listeners
+################################################################################
+check_network_backdoors() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Network Backdoor Listeners${reset}"
+    
+    # Common backdoor ports
+    local backdoor_ports="4444 5555 6666 7777 8888 9999 1337 31337 12345 54321 1234 4321 6667 6697 2222 3333"
+    
+    echo -e "${cyan}Checking for listeners on suspicious ports...${reset}"
+    for port in $backdoor_ports; do
+        local listener=$(ss -tlnp 2>/dev/null | grep ":$port ")
+        if [ -n "$listener" ]; then
+            echo -e "${red}⚠ CRITICAL: Listener on backdoor port $port:${reset}"
+            echo "$listener"
+            ((THREATS_FOUND++))
+        fi
+    done
+    
+    # Check for unusual LISTEN states
+    echo -e "${cyan}All listening services:${reset}"
+    ss -tlnp 2>/dev/null | grep LISTEN | while read line; do
+        echo "  $line"
+    done > "$SCAN_DIR/listening_services.txt"
+    
+    # Check for netcat/socat listeners
+    local nc_proc=$(ps aux | grep -E "[n]cat|[n]c.*-l|[s]ocat" | grep -v grep)
+    if [ -n "$nc_proc" ]; then
+        echo -e "${red}⚠ Netcat/Socat processes found (possible backdoors):${reset}"
+        echo "$nc_proc"
+        ((THREATS_FOUND++))
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check PAM backdoors
+################################################################################
+check_pam_backdoors() {
+    echo -e "${yellow}${bold}[HIGH] Checking for PAM Configuration Backdoors${reset}"
+    
+    # Check for pam_permit (always allows)
+    local pam_permit=$(grep -rn "pam_permit.so" /etc/pam.d/ 2>/dev/null | grep -v "^#")
+    if [ -n "$pam_permit" ]; then
+        echo -e "${red}⚠ pam_permit.so found (bypasses authentication):${reset}"
+        echo "$pam_permit"
+        ((THREATS_FOUND++))
+    fi
+    
+    # Check for unusual PAM modules
+    local unusual_pam=$(find /lib/*/security /lib/security /usr/lib/*/security -name "*.so" 2>/dev/null | while read mod; do
+        # Check if module is from a package
+        if ! dpkg -S "$mod" &>/dev/null && ! rpm -qf "$mod" &>/dev/null; then
+            echo "$mod"
+        fi
+    done)
+    
+    if [ -n "$unusual_pam" ]; then
+        echo -e "${yellow}⚠ Non-package PAM modules found:${reset}"
+        echo "$unusual_pam"
+    fi
+    
+    # Check for nullok in PAM config
+    local nullok=$(grep -rn "nullok" /etc/pam.d/ 2>/dev/null | grep -v "^#")
+    if [ -n "$nullok" ]; then
+        echo -e "${yellow}⚠ nullok found (allows empty passwords):${reset}"
+        echo "$nullok"
+    fi
+    echo ""
+}
+
+################################################################################
+# FUNCTION: Check for history file manipulation
+################################################################################
+check_history_manipulation() {
+    echo -e "${cyan}${bold}[MEDIUM] Checking for History File Manipulation${reset}"
+    
+    # Check HISTFILE, HISTSIZE settings
+    local hist_disable=$(grep -rE "HISTFILE=/dev/null|HISTSIZE=0|HISTFILESIZE=0|unset HISTFILE" /etc/profile /etc/profile.d/* /etc/bash.bashrc /home/*/.bashrc /root/.bashrc 2>/dev/null)
+    
+    if [ -n "$hist_disable" ]; then
+        echo -e "${yellow}⚠ History file manipulation detected:${reset}"
+        echo "$hist_disable"
+    fi
+    
+    # Check for .bash_history symlinks
+    for home in /home/* /root; do
+        [ ! -d "$home" ] && continue
+        local hist="$home/.bash_history"
+        if [ -L "$hist" ]; then
+            local target=$(readlink "$hist")
+            echo -e "${yellow}⚠ $hist is symlink to: $target${reset}"
+            if [ "$target" = "/dev/null" ]; then
+                ((THREATS_FOUND++))
+            fi
+        fi
+    done
+    echo ""
+}
+
+################################################################################
+# Install Security Tools (existing functionality)
 ################################################################################
 
 echo -e "${cyan}${bold}Checking Security Tools${reset}"
@@ -68,13 +444,26 @@ if [ $TOOLS_AVAILABLE -eq 0 ]; then
         
         echo -e "${green}✓ Security tools installed${reset}"
         TOOLS_AVAILABLE=4
-    else
-        echo -e "${red}Cannot proceed without security tools${reset}"
-        exit 1
     fi
 fi
 
 separator
+
+################################################################################
+# Run all persistence checks
+################################################################################
+
+check_ld_preload
+check_library_path
+check_kernel_modules
+check_binary_trojans
+check_hidden_files
+check_immutable_files
+check_rc_local
+check_xdg_autostart
+check_network_backdoors
+check_pam_backdoors
+check_history_manipulation
 
 ################################################################################
 # RKHunter Scan

@@ -1,1 +1,1180 @@
-something
+################################################################################
+# CENTURY CYBERPATRIOT VULNERABILITY & MISCONFIGURATION CHECKLIST
+# Comprehensive detection guide for Linux hardening
+# Organized by script responsibility and vulnerability category
+################################################################################
+
+################################################################################
+# SECTION 1: USER & ACCOUNT ABUSE
+# Primary Script: users.sh, hidden_users.sh
+################################################################################
+
+## 1.1 HIDDEN ROOT ACCOUNTS (UID 0)
+# Vulnerability: Users other than 'root' with UID 0
+# Why setters use it: Instant root access via login, bypasses sudo logging
+# Why teams miss it: Focus on sudo group, forget UID gives actual privilege
+# Action: AUTO-FIX (remove or change UID)
+# Script: users.sh, hidden_users.sh
+# Check: awk -F: '$3 == 0 && $1 != "root" {print $1}' /etc/passwd
+
+## 1.2 UID/GID COLLISIONS
+# Vulnerability: Multiple users sharing same UID or GID
+# Why setters use it: Actions attributed to wrong user, forensics confusion
+# Why teams miss it: Only check usernames, not numeric IDs
+# Action: DETECT ONLY (manual review needed)
+# Script: users.sh
+# Check: awk -F: '{print $3}' /etc/passwd | sort | uniq -d
+
+## 1.3 RESERVED UID ABUSE (1-999)
+# Vulnerability: Regular users assigned system UIDs (1-999)
+# Why setters use it: Hides users in "system" range, often skipped in audits
+# Why teams miss it: Scripts filter UID >= 1000 only
+# Action: DETECT ONLY (prompt user)
+# Script: users.sh
+# Check: awk -F: '$3 > 0 && $3 < 1000 && $7 !~ /nologin|false/' /etc/passwd
+
+## 1.4 NEGATIVE UID ABUSE
+# Vulnerability: Users with very high UIDs that wrap to negative
+# Why setters use it: May bypass UID-based filtering
+# Why teams miss it: Assume UIDs are positive integers
+# Action: DETECT ONLY
+# Script: users.sh
+# Check: awk -F: '$3 > 60000 {print}' /etc/passwd
+
+## 1.5 EMPTY PASSWORD FIELD
+# Vulnerability: Password field in /etc/shadow is empty ("")
+# Why setters use it: User can login with no password at all
+# Why teams miss it: Confuse empty with locked ("!" or "*")
+# Action: AUTO-FIX (lock account immediately)
+# Script: users.sh, password_policy.sh
+# Check: awk -F: '$2 == "" {print $1}' /etc/shadow
+
+## 1.6 PASSWORD FIELD MANIPULATION
+# Vulnerability: Password hash replaced with known value or "x" removed from passwd
+# Why setters use it: Backdoor password known to attacker
+# Why teams miss it: Don't compare to known weak hashes
+# Action: DETECT ONLY (prompt for password reset)
+# Script: users.sh, password_policy.sh
+
+## 1.7 SHELL BACKDOORS
+# Vulnerability: Login shell set to script that runs backdoor then real shell
+# Why setters use it: Executes malware on every login invisibly
+# Why teams miss it: Shell looks valid (/usr/local/bin/bash)
+# Action: DETECT ONLY (audit non-standard shells)
+# Script: users.sh, hidden_users.sh
+# Check: awk -F: '{print $7}' /etc/passwd | sort -u
+
+## 1.8 HOME DIRECTORY HIJACKING
+# Vulnerability: User's home set to /root, /etc, or another user's home
+# Why setters use it: Access to sensitive files, .bashrc injection
+# Why teams miss it: Don't audit home directory assignments
+# Action: DETECT ONLY
+# Script: users.sh
+# Check: awk -F: '$6 !~ /^\/home\// && $3 >= 1000' /etc/passwd
+
+## 1.9 /etc/passwd INJECTION CHARACTERS
+# Vulnerability: Newlines, null bytes, or colons in user entries
+# Why setters use it: May confuse parsing tools, create shadow entries
+# Why teams miss it: Trust file format integrity
+# Action: DETECT ONLY
+# Script: users.sh
+
+## 1.10 GECOS FIELD COMMAND INJECTION
+# Vulnerability: Shell metacharacters in GECOS (comment) field
+# Why setters use it: Some scripts use GECOS unsafely
+# Why teams miss it: Don't audit comment fields
+# Action: DETECT ONLY
+# Script: users.sh
+
+## 1.11 UNAUTHORIZED ADMINISTRATOR ACCOUNTS
+# Vulnerability: Users in sudo/wheel/admin groups who shouldn't be
+# Why setters use it: Legitimate-looking privilege escalation
+# Why teams miss it: Don't cross-reference README list carefully
+# Action: PROMPT USER (compare against authorized list)
+# Script: sudoers.sh, groups.sh
+
+## 1.12 DIRECT ROOT LOGIN ENABLED
+# Vulnerability: Root account can login directly (not locked)
+# Why setters use it: No accountability, bypasses per-user logging
+# Why teams miss it: Forget to disable after emergency use
+# Action: DETECT ONLY (may be required for scenario)
+# Script: users.sh
+# Check: sudo passwd -S root | grep -v "L"
+
+################################################################################
+# SECTION 2: AUTHENTICATION & PASSWORD BYPASS
+# Primary Script: password_policy.sh, pam_hardening.sh
+################################################################################
+
+## 2.1 PAM nullok MODULE
+# Vulnerability: "nullok" option in PAM allows empty password authentication
+# Why setters use it: Allows login without password if shadow field empty
+# Why teams miss it: Don't audit PAM module options
+# Action: AUTO-FIX (remove nullok from PAM configs)
+# Script: pam_hardening.sh
+# Check: grep -r "nullok" /etc/pam.d/
+
+## 2.2 PAM pam_permit.so
+# Vulnerability: pam_permit.so always returns success
+# Why setters use it: Can replace auth modules to bypass password
+# Why teams miss it: Don't audit PAM stack order
+# Action: DETECT ONLY (review PAM configs)
+# Script: pam_hardening.sh
+# Check: grep "pam_permit.so" /etc/pam.d/*
+
+## 2.3 PAM CONFIGURATION TAMPERING
+# Vulnerability: Modified /etc/pam.d/* files from baseline
+# Why setters use it: Weaken authentication silently
+# Why teams miss it: Don't diff against known-good configs
+# Action: DETECT ONLY (compare to baseline)
+# Script: pam_hardening.sh
+
+## 2.4 NSS SWITCH MANIPULATION
+# Vulnerability: /etc/nsswitch.conf changed to use malicious sources
+# Why setters use it: Inject users/groups from LDAP/NIS without local trace
+# Why teams miss it: Don't audit nsswitch.conf
+# Action: DETECT ONLY
+# Script: pam_hardening.sh
+# Check: diff /etc/nsswitch.conf against baseline
+
+## 2.5 WEAK PASSWORD POLICY
+# Vulnerability: login.defs or pwquality.conf too permissive
+# Why setters use it: Makes password cracking trivial
+# Why teams miss it: Copy hardened config without verifying application
+# Action: AUTO-FIX (apply hardened templates)
+# Script: password_policy.sh
+
+## 2.6 PASSWORD AGING DISABLED
+# Vulnerability: PASS_MAX_DAYS = 99999 or similar
+# Why setters use it: Passwords never expire, can be cracked offline
+# Why teams miss it: Don't check per-user aging with chage
+# Action: AUTO-FIX (set appropriate aging)
+# Script: password_policy.sh
+# Check: chage -l <user>
+
+## 2.7 SHADOW FILE PERMISSION ESCALATION
+# Vulnerability: /etc/shadow readable by non-root
+# Why setters use it: Allows offline password cracking
+# Why teams miss it: Trust default permissions
+# Action: AUTO-FIX (chmod 640, chown root:shadow)
+# Script: permissions.sh
+# Check: stat -c "%a %U:%G" /etc/shadow
+
+## 2.8 PAM_FAILLOCK/TALLY DISABLED
+# Vulnerability: No account lockout after failed attempts
+# Why setters use it: Allows unlimited password guessing
+# Why teams miss it: Lockout not required by scenario
+# Action: PROMPT USER
+# Script: pam_hardening.sh
+
+## 2.9 ROOT PASSWORD UNSET
+# Vulnerability: Root has no password (can su without password)
+# Why setters use it: Any user can become root with just "su"
+# Why teams miss it: Think root is "locked" when it has no password
+# Action: DETECT ONLY (prompt to set)
+# Script: password_policy.sh
+
+## 2.10 ALTERNATE AUTHENTICATION BYPASS
+# Vulnerability: SSH keys, .rhosts, .shosts present
+# Why setters use it: Bypass password authentication entirely
+# Why teams miss it: Don't search all user home directories
+# Action: DETECT ONLY
+# Script: sshd_hardening.sh
+
+################################################################################
+# SECTION 3: SUDO & PRIVILEGE ESCALATION
+# Primary Script: sudoers.sh
+################################################################################
+
+## 3.1 NOPASSWD IN SUDOERS
+# Vulnerability: User or group has NOPASSWD permission
+# Why setters use it: Root without password prompt, undetectable misuse
+# Why teams miss it: NOPASSWD hidden in sudoers.d or host aliases
+# Action: DETECT ONLY (prompt user - may be intentional)
+# Script: sudoers.sh
+# Check: grep -r "NOPASSWD" /etc/sudoers /etc/sudoers.d/
+
+## 3.2 !authenticate IN SUDOERS
+# Vulnerability: Defaults !authenticate skips all password prompts
+# Why setters use it: Global password bypass
+# Why teams miss it: Mixed in with other Defaults
+# Action: DETECT ONLY
+# Script: sudoers.sh
+# Check: grep -r "!authenticate" /etc/sudoers /etc/sudoers.d/
+
+## 3.3 SUDOERS SHELL ESCAPE
+# Vulnerability: Allowed commands permit shell escapes (vim, less, man, etc.)
+# Why setters use it: Looks restricted but allows full root
+# Why teams miss it: Don't know GTFOBins
+# Action: DETECT ONLY
+# Script: sudoers.sh
+# Commands to flag: vi, vim, nano, less, more, man, awk, find, python, perl, ruby
+
+## 3.4 SUDOERS WILDCARD ABUSE
+# Vulnerability: Wildcards in command paths (sudo /usr/bin/*)
+# Why setters use it: Allows running any command in that path
+# Why teams miss it: Wildcards look restrictive
+# Action: DETECT ONLY
+# Script: sudoers.sh
+
+## 3.5 SUDOERS PATH MANIPULATION
+# Vulnerability: Defaults secure_path missing or writable directories
+# Why setters use it: PATH injection attacks
+# Why teams miss it: Don't audit secure_path contents
+# Action: DETECT ONLY
+# Script: sudoers.sh
+
+## 3.6 SUDOERS ENV_KEEP LD_PRELOAD
+# Vulnerability: env_keep includes LD_PRELOAD, LD_LIBRARY_PATH, PYTHONPATH
+# Why setters use it: Library injection attacks
+# Why teams miss it: Don't audit env_keep settings
+# Action: AUTO-FIX (remove dangerous env vars)
+# Script: sudoers.sh
+# Check: grep "env_keep" /etc/sudoers | grep -E "(LD_PRELOAD|LD_LIBRARY_PATH|PYTHONPATH)"
+
+## 3.7 UNAUTHORIZED SUDOERS.D FILES
+# Vulnerability: Extra files in /etc/sudoers.d/ granting privileges
+# Why setters use it: Hidden privilege escalation
+# Why teams miss it: Only check main sudoers file
+# Action: DETECT ONLY (list and review)
+# Script: sudoers.sh
+# Check: ls -la /etc/sudoers.d/
+
+## 3.8 SUDOERS FILE PERMISSIONS
+# Vulnerability: sudoers files writable by non-root
+# Why setters use it: Allows privilege escalation by editing
+# Why teams miss it: Trust visudo protection
+# Action: AUTO-FIX (chmod 440)
+# Script: sudoers.sh, permissions.sh
+
+## 3.9 TIMESTAMP_TIMEOUT TOO HIGH
+# Vulnerability: sudo timestamp doesn't expire (timestamp_timeout=-1)
+# Why setters use it: One successful sudo = permanent access
+# Why teams miss it: Don't check timeout settings
+# Action: DETECT ONLY
+# Script: sudoers.sh
+
+## 3.10 POLKIT RULES EXPLOITATION
+# Vulnerability: Permissive polkit rules allowing root actions
+# Why setters use it: Bypass sudo entirely via polkit
+# Why teams miss it: Only focus on sudoers
+# Action: DETECT ONLY
+# Script: sudoers.sh
+# Check: ls /etc/polkit-1/rules.d/
+
+## 3.11 SETENV IN SUDOERS
+# Vulnerability: User can set arbitrary environment variables
+# Why setters use it: LD_PRELOAD injection without env_keep
+# Why teams miss it: SETENV is easy to overlook
+# Action: DETECT ONLY
+# Script: sudoers.sh
+
+## 3.12 RUNAS DIRECTIVE ABUSE
+# Vulnerability: User can run commands as non-root privileged user
+# Why setters use it: Indirect privilege escalation
+# Why teams miss it: Focus on root, miss other privileged accounts
+# Action: DETECT ONLY
+# Script: sudoers.sh
+
+################################################################################
+# SECTION 4: FILESYSTEM & BINARY PERSISTENCE
+# Primary Script: suid.sh, permissions.sh, rootkits_backdoors.sh
+################################################################################
+
+## 4.1 DANGEROUS SUID BINARIES
+# Vulnerability: SUID set on shells, editors, interpreters, network tools
+# Why setters use it: Instant root shell via GTFOBins
+# Why teams miss it: Only check standard binaries
+# Action: AUTO-FIX (remove SUID from dangerous binaries)
+# Script: suid.sh
+# Dangerous: bash, sh, vim, nano, python, perl, ruby, nmap, find, cp, mv, etc.
+
+## 4.2 SUID ON CUSTOM BINARIES
+# Vulnerability: Unknown SUID binaries not in whitelist
+# Why setters use it: Custom backdoor with SUID
+# Why teams miss it: Don't compare against package-owned files
+# Action: DETECT ONLY (review all non-whitelisted)
+# Script: suid.sh
+# Check: find / -perm -4000 -type f 2>/dev/null
+
+## 4.3 SGID ON SENSITIVE GROUPS
+# Vulnerability: SGID binaries for shadow, disk, admin groups
+# Why setters use it: Access to protected files via group
+# Why teams miss it: Focus on SUID, forget SGID
+# Action: DETECT ONLY
+# Script: suid.sh
+# Check: find / -perm -2000 -type f 2>/dev/null
+
+## 4.4 WORLD-WRITABLE SYSTEM FILES
+# Vulnerability: /etc/passwd, /etc/shadow, /etc/sudoers writable
+# Why setters use it: Direct user/password manipulation
+# Why teams miss it: Assume system files protected
+# Action: AUTO-FIX (correct permissions)
+# Script: permissions.sh
+# Check: find /etc -perm -o+w -type f 2>/dev/null
+
+## 4.5 WORLD-WRITABLE DIRECTORIES IN PATH
+# Vulnerability: /usr/local/bin or PATH directory world-writable
+# Why setters use it: Trojan replacement of commands
+# Why teams miss it: Don't audit PATH directories
+# Action: DETECT ONLY
+# Script: permissions.sh
+# Check: echo $PATH | tr ':' '\n' | xargs -I{} find {} -perm -o+w -type d
+
+## 4.6 IMMUTABLE FILE ATTRIBUTE HIDING
+# Vulnerability: Malicious file marked immutable (chattr +i)
+# Why setters use it: Prevents deletion during cleanup
+# Why teams miss it: rm fails silently, don't check attributes
+# Action: DETECT ONLY
+# Script: permissions.sh
+# Check: lsattr -R /etc 2>/dev/null | grep "\-i\-"
+
+## 4.7 HIDDEN FILES IN SYSTEM DIRECTORIES
+# Vulnerability: Dot files in /usr/bin, /etc, /var
+# Why setters use it: Hidden from casual ls
+# Why teams miss it: Don't use ls -a in system dirs
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: find /usr /etc /var -name ".*" -type f 2>/dev/null
+
+## 4.8 BINARY REPLACEMENT/TROJANS
+# Vulnerability: Common binaries replaced with malicious versions
+# Why setters use it: Trojan ls, ps, netstat hide attacker activity
+# Why teams miss it: Trust package manager verification
+# Action: DETECT ONLY (verify with debsums/rpm -V)
+# Script: rootkits_backdoors.sh
+# Check: debsums -c 2>/dev/null
+
+## 4.9 LD_PRELOAD IN /ETC/LD.SO.PRELOAD
+# Vulnerability: System-wide library injection
+# Why setters use it: All programs load malicious library
+# Why teams miss it: Obscure persistence location
+# Action: DETECT ONLY (should not exist)
+# Script: rootkits_backdoors.sh
+# Check: cat /etc/ld.so.preload 2>/dev/null
+
+## 4.10 LIBRARY PATH MANIPULATION
+# Vulnerability: /etc/ld.so.conf.d/ contains malicious paths
+# Why setters use it: Substitute system libraries
+# Why teams miss it: Don't audit library paths
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: cat /etc/ld.so.conf.d/*.conf
+
+## 4.11 KERNEL MODULE LOADING
+# Vulnerability: Malicious .ko files loadable
+# Why setters use it: Rootkit at kernel level
+# Why teams miss it: Don't audit loaded modules
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: lsmod | diff against baseline
+
+## 4.12 /DEV/SHM AND /TMP EXECUTABLES
+# Vulnerability: Executable files in tmpfs directories
+# Why setters use it: Fileless malware persistence
+# Why teams miss it: Expect tmp to be empty
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: find /dev/shm /tmp /var/tmp -executable -type f 2>/dev/null
+
+## 4.13 CAPABILITIES ON BINARIES
+# Vulnerability: Linux capabilities granting root-like powers
+# Why setters use it: cap_setuid, cap_net_raw bypass SUID removal
+# Why teams miss it: Don't know about capabilities
+# Action: DETECT ONLY
+# Script: suid.sh
+# Check: getcap -r / 2>/dev/null
+
+## 4.14 UNOWNED FILES
+# Vulnerability: Files with no valid owner/group
+# Why setters use it: May indicate deleted backdoor user
+# Why teams miss it: Assume all files have owners
+# Action: DETECT ONLY
+# Script: permissions.sh
+# Check: find / -nouser -o -nogroup 2>/dev/null
+
+################################################################################
+# SECTION 5: CRON, AT, AND SYSTEMD PERSISTENCE
+# Primary Script: cron_hardening.sh, services.sh
+################################################################################
+
+## 5.1 MALICIOUS CRON JOBS
+# Vulnerability: Cron entries running backdoors or reverse shells
+# Why setters use it: Persistent reconnection, scheduled execution
+# Why teams miss it: Cron commands look legitimate
+# Action: DETECT ONLY (compare to baseline)
+# Script: cron_hardening.sh
+# Check: cat /etc/crontab /etc/cron.d/* /var/spool/cron/crontabs/*
+
+## 5.2 USER CRONTABS
+# Vulnerability: Non-root users have hidden cron jobs
+# Why setters use it: Per-user persistence
+# Why teams miss it: Only check system crontabs
+# Action: DETECT ONLY (list all user crontabs)
+# Script: cron_hardening.sh
+# Check: for user in $(cut -f1 -d: /etc/passwd); do crontab -l -u $user 2>/dev/null; done
+
+## 5.3 CRON.ALLOW/CRON.DENY MISCONFIGURATION
+# Vulnerability: cron.allow missing or cron.deny too permissive
+# Why setters use it: Allows unauthorized users to create cron jobs
+# Why teams miss it: Don't understand allow/deny priority
+# Action: PROMPT USER (create cron.allow if needed)
+# Script: cron_hardening.sh
+
+## 5.4 SCRIPTS IN CRON.D DIRECTORIES
+# Vulnerability: Malicious scripts in /etc/cron.daily, cron.hourly, etc.
+# Why setters use it: Hidden among legitimate maintenance scripts
+# Why teams miss it: Don't audit these directories
+# Action: DETECT ONLY (list all scripts)
+# Script: cron_hardening.sh
+# Check: ls -la /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly
+
+## 5.5 AT JOBS
+# Vulnerability: at/batch scheduled commands
+# Why setters use it: One-time delayed execution
+# Why teams miss it: Focus on cron, forget at
+# Action: DETECT ONLY
+# Script: cron_hardening.sh
+# Check: atq, ls /var/spool/at/
+
+## 5.6 SYSTEMD TIMERS
+# Vulnerability: Malicious .timer units scheduling commands
+# Why setters use it: Modern cron replacement, less audited
+# Why teams miss it: Don't audit systemd timers
+# Action: DETECT ONLY
+# Script: services.sh
+# Check: systemctl list-timers --all
+
+## 5.7 MALICIOUS SYSTEMD SERVICES
+# Vulnerability: Custom .service files that start backdoors
+# Why setters use it: Starts on boot, restarts on failure
+# Why teams miss it: Many services, hard to identify malicious
+# Action: DETECT ONLY (audit /etc/systemd/system/)
+# Script: services.sh
+# Check: ls /etc/systemd/system/*.service /etc/systemd/user/*.service
+
+## 5.8 SYSTEMD SERVICE DROP-INS
+# Vulnerability: Drop-in files modifying legitimate services
+# Why setters use it: Inject commands into trusted services
+# Why teams miss it: Don't check .d directories
+# Action: DETECT ONLY
+# Script: services.sh
+# Check: find /etc/systemd -name "*.conf" -path "*.d/*"
+
+## 5.9 SYSTEMD GENERATOR SCRIPTS
+# Vulnerability: Generator scripts creating malicious units
+# Why setters use it: Dynamic service creation
+# Why teams miss it: Generators are obscure
+# Action: DETECT ONLY
+# Script: services.sh
+# Check: ls /etc/systemd/system-generators/
+
+## 5.10 ANACRON PERSISTENCE
+# Vulnerability: Malicious anacron jobs
+# Why setters use it: Runs even on systems not always on
+# Why teams miss it: Focus on regular cron
+# Action: DETECT ONLY
+# Script: cron_hardening.sh
+# Check: cat /etc/anacrontab
+
+## 5.11 CRON/AT SERVICE DISABLED BUT JOBS EXIST
+# Vulnerability: Service disabled but jobs still in place
+# Why setters use it: Jobs activate when service re-enabled
+# Why teams miss it: Think disabling service is enough
+# Action: DETECT ONLY
+# Script: cron_hardening.sh
+
+################################################################################
+# SECTION 6: SSH MISCONFIGURATIONS & BACKDOORS
+# Primary Script: sshd_hardening.sh
+################################################################################
+
+## 6.1 PERMIT ROOT LOGIN
+# Vulnerability: PermitRootLogin yes or without-password
+# Why setters use it: Direct root access, bypasses sudo logging
+# Why teams miss it: Default may be "prohibit-password"
+# Action: AUTO-FIX (set to no)
+# Script: sshd_hardening.sh
+# Check: grep -i "PermitRootLogin" /etc/ssh/sshd_config
+
+## 6.2 PERMIT EMPTY PASSWORDS
+# Vulnerability: PermitEmptyPasswords yes
+# Why setters use it: Login without password
+# Why teams miss it: Obvious but still missed
+# Action: AUTO-FIX (set to no)
+# Script: sshd_hardening.sh
+
+## 6.3 PASSWORD AUTHENTICATION FOR ROOT
+# Vulnerability: PasswordAuthentication yes combined with weak root password
+# Why setters use it: Brute force possible
+# Why teams miss it: Think key-only is optional
+# Action: PROMPT USER
+# Script: sshd_hardening.sh
+
+## 6.4 AUTHORIZED_KEYS BACKDOORS
+# Vulnerability: Unauthorized SSH keys in user authorized_keys files
+# Why setters use it: Password-less access forever
+# Why teams miss it: Don't audit all users' .ssh directories
+# Action: DETECT ONLY (audit all authorized_keys)
+# Script: sshd_hardening.sh
+# Check: find /home -name "authorized_keys" -exec cat {} \;
+
+## 6.5 AUTHORIZED_KEYS COMMAND RESTRICTION BYPASS
+# Vulnerability: Keys with command= that runs then shells out
+# Why setters use it: Appears restricted but isn't
+# Why teams miss it: Don't audit key options
+# Action: DETECT ONLY
+# Script: sshd_hardening.sh
+
+## 6.6 ROOT AUTHORIZED_KEYS
+# Vulnerability: /root/.ssh/authorized_keys exists
+# Why setters use it: Direct root key access
+# Why teams miss it: Don't check root's ssh directory
+# Action: DETECT ONLY
+# Script: sshd_hardening.sh
+# Check: cat /root/.ssh/authorized_keys 2>/dev/null
+
+## 6.7 SSH HOST KEY BACKDOORS
+# Vulnerability: Host keys replaced allowing MITM
+# Why setters use it: Intercept credentials
+# Why teams miss it: Don't verify key integrity
+# Action: DETECT ONLY
+# Script: sshd_hardening.sh
+
+## 6.8 NON-STANDARD SSH PORT WITH BACKDOOR
+# Vulnerability: Second sshd running on non-standard port
+# Why setters use it: Bypass firewall rules for port 22
+# Why teams miss it: Only check standard port
+# Action: DETECT ONLY
+# Script: sshd_hardening.sh
+# Check: ss -tlnp | grep sshd
+
+## 6.9 SSH_CONFIG CLIENT BACKDOORS
+# Vulnerability: Client config sends credentials to attacker proxy
+# Why setters use it: Harvest credentials on outbound connections
+# Why teams miss it: Focus on sshd_config only
+# Action: DETECT ONLY
+# Script: sshd_hardening.sh
+# Check: cat /etc/ssh/ssh_config ~/.ssh/config
+
+## 6.10 SSHD INCLUDE DIRECTIVE ABUSE
+# Vulnerability: Include directive points to malicious config
+# Why setters use it: Settings overridden from hidden file
+# Why teams miss it: Don't check Include paths
+# Action: DETECT ONLY
+# Script: sshd_hardening.sh
+# Check: grep -i "Include" /etc/ssh/sshd_config
+
+## 6.11 SSH AGENT FORWARDING ABUSE
+# Vulnerability: AllowAgentForwarding yes enables credential theft
+# Why setters use it: Steal forwarded keys
+# Why teams miss it: Don't understand agent forwarding risk
+# Action: AUTO-FIX (disable)
+# Script: sshd_hardening.sh
+
+## 6.12 WEAK SSH ALGORITHMS
+# Vulnerability: Old ciphers/MACs/KexAlgorithms enabled
+# Why setters use it: Cryptographic attacks possible
+# Why teams miss it: Don't audit crypto settings
+# Action: AUTO-FIX (use strong algorithms only)
+# Script: sshd_hardening.sh
+
+## 6.13 SSH BANNER DISABLED
+# Vulnerability: No warning banner (legal requirement)
+# Why setters use it: Point deduction for missing compliance
+# Why teams miss it: Don't configure banner
+# Action: PROMPT USER
+# Script: sshd_hardening.sh
+
+################################################################################
+# SECTION 7: NETWORKING, FIREWALL & IPv6 BYPASSES
+# Primary Script: ufw.sh, sysctl_hardening.sh
+################################################################################
+
+## 7.1 FIREWALL DISABLED
+# Vulnerability: ufw/iptables/nftables not active
+# Why setters use it: All ports exposed
+# Why teams miss it: Assume firewall is on
+# Action: PROMPT USER (enable with safe rules)
+# Script: ufw.sh
+# Check: ufw status, iptables -L
+
+## 7.2 FIREWALL ALLOWS ALL
+# Vulnerability: Default policy ACCEPT or allow all rule
+# Why setters use it: Firewall appears on but does nothing
+# Why teams miss it: Don't audit actual rules
+# Action: DETECT ONLY
+# Script: ufw.sh
+# Check: ufw status verbose, iptables -L -v
+
+## 7.3 IPv6 NOT FIREWALLED
+# Vulnerability: IPv4 firewall rules only, IPv6 wide open
+# Why setters use it: Bypass firewall via IPv6
+# Why teams miss it: Only configure IPv4 rules
+# Action: DETECT ONLY (prompt to enable IPv6 rules)
+# Script: ufw.sh
+# Check: ip6tables -L
+
+## 7.4 IP FORWARDING ENABLED
+# Vulnerability: net.ipv4.ip_forward = 1
+# Why setters use it: System can route traffic (pivoting)
+# Why teams miss it: Think it's a router setting
+# Action: AUTO-FIX (disable unless router)
+# Script: sysctl_hardening.sh
+# Check: sysctl net.ipv4.ip_forward
+
+## 7.5 SOURCE ROUTING ENABLED
+# Vulnerability: accept_source_route = 1
+# Why setters use it: Attacker specifies packet path
+# Why teams miss it: Obscure network setting
+# Action: AUTO-FIX
+# Script: sysctl_hardening.sh
+
+## 7.6 ICMP REDIRECTS ACCEPTED
+# Vulnerability: accept_redirects = 1
+# Why setters use it: MITM via ICMP redirect
+# Why teams miss it: Default may be enabled
+# Action: AUTO-FIX
+# Script: sysctl_hardening.sh
+
+## 7.7 REVERSE PATH FILTERING DISABLED
+# Vulnerability: rp_filter = 0
+# Why setters use it: IP spoofing possible
+# Why teams miss it: Don't understand rp_filter
+# Action: AUTO-FIX (set to 1)
+# Script: sysctl_hardening.sh
+
+## 7.8 SYN COOKIES DISABLED
+# Vulnerability: tcp_syncookies = 0
+# Why setters use it: SYN flood DoS possible
+# Why teams miss it: Assume default is safe
+# Action: AUTO-FIX
+# Script: sysctl_hardening.sh
+
+## 7.9 LISTENING ON 0.0.0.0
+# Vulnerability: Services bound to all interfaces instead of localhost
+# Why setters use it: Service accessible from network
+# Why teams miss it: Focus on firewall, not binding
+# Action: DETECT ONLY
+# Script: services.sh
+# Check: ss -tlnp | grep "0.0.0.0"
+
+## 7.10 BACKDOOR PORTS LISTENING
+# Vulnerability: Common backdoor ports open (4444, 31337, 1337, etc.)
+# Why setters use it: Classic reverse shell ports
+# Why teams miss it: Don't check non-standard ports
+# Action: DETECT ONLY
+# Script: ufw.sh, rootkits_backdoors.sh
+# Check: ss -tlnp | grep -E ":(4444|31337|1337|5555|6666|8888)"
+
+## 7.11 HOSTS FILE MANIPULATION
+# Vulnerability: /etc/hosts redirecting domains to malicious IPs
+# Why setters use it: Redirect updates, capture traffic
+# Why teams miss it: Don't audit hosts file
+# Action: DETECT ONLY
+# Script: sysctl_hardening.sh
+# Check: cat /etc/hosts (check for unexpected entries)
+
+## 7.12 DNS RESOLVER MANIPULATION
+# Vulnerability: /etc/resolv.conf pointing to malicious DNS
+# Why setters use it: DNS hijacking
+# Why teams miss it: Trust network configuration
+# Action: DETECT ONLY
+# Script: sysctl_hardening.sh
+# Check: cat /etc/resolv.conf
+
+## 7.13 IPTABLES NFQUEUE INTERCEPTION
+# Vulnerability: iptables NFQUEUE rule sending packets to userspace
+# Why setters use it: Intercept and modify traffic
+# Why teams miss it: Don't understand NFQUEUE
+# Action: DETECT ONLY
+# Script: ufw.sh
+
+################################################################################
+# SECTION 8: SERVICES & PACKAGE-LEVEL PERSISTENCE
+# Primary Script: services.sh, remove_hacking_tools.sh
+################################################################################
+
+## 8.1 TELNET/RSH/RLOGIN INSTALLED
+# Vulnerability: Insecure remote access services
+# Why setters use it: Plaintext credential capture
+# Why teams miss it: Think they're uninstalled by default
+# Action: AUTO-FIX (remove packages)
+# Script: services.sh, remove_hacking_tools.sh
+# Check: dpkg -l | grep -E "(telnet|rsh|rlogin)"
+
+## 8.2 FTP SERVICES RUNNING
+# Vulnerability: vsftpd, proftpd, pure-ftpd running
+# Why setters use it: Plaintext file transfers, anonymous access
+# Why teams miss it: May be required for scenario (check README)
+# Action: PROMPT USER
+# Script: services.sh
+
+## 8.3 SAMBA MISCONFIGURED
+# Vulnerability: Anonymous share access, guest ok = yes
+# Why setters use it: Data exfiltration path
+# Why teams miss it: Don't audit smb.conf
+# Action: DETECT ONLY
+# Script: services.sh
+# Check: grep -E "(guest ok|public)" /etc/samba/smb.conf
+
+## 8.4 NFS EXPORTS WORLD-READABLE
+# Vulnerability: /etc/exports with insecure options
+# Why setters use it: Remote filesystem access
+# Why teams miss it: Don't audit NFS
+# Action: DETECT ONLY
+# Script: services.sh
+# Check: cat /etc/exports
+
+## 8.5 BIND/DNS ZONE TRANSFER
+# Vulnerability: DNS allows zone transfers to anyone
+# Why setters use it: Network reconnaissance
+# Why teams miss it: Don't audit named.conf
+# Action: DETECT ONLY
+# Script: services.sh
+
+## 8.6 WEB SERVER BACKDOOR
+# Vulnerability: Web shells, backdoor CGI scripts
+# Why setters use it: Remote command execution via HTTP
+# Why teams miss it: Don't audit web server contents
+# Action: DETECT ONLY
+# Script: services.sh, apache.sh
+# Check: find /var/www -name "*.php" | xargs grep -l "eval\|exec\|system"
+
+## 8.7 DATABASE EXPOSED
+# Vulnerability: MySQL/PostgreSQL listening on 0.0.0.0 with weak auth
+# Why setters use it: Direct database access
+# Why teams miss it: Focus on app, not database
+# Action: DETECT ONLY
+# Script: services.sh
+# Check: ss -tlnp | grep -E "(3306|5432)"
+
+## 8.8 NETCAT/SOCAT LISTENERS
+# Vulnerability: nc -l or socat listening for connections
+# Why setters use it: Simple backdoor
+# Why teams miss it: Process may be renamed
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: ss -tlnp, lsof -i TCP -s TCP:LISTEN
+
+## 8.9 PACKAGE REPOSITORY MANIPULATION
+# Vulnerability: sources.list pointing to malicious repository
+# Why setters use it: Trojan packages on update
+# Why teams miss it: Trust apt sources
+# Action: DETECT ONLY
+# Script: fixing_apt.sh
+# Check: cat /etc/apt/sources.list /etc/apt/sources.list.d/*
+
+## 8.10 APT/DPKG HOOKS
+# Vulnerability: Hooks that run commands on package operations
+# Why setters use it: Execute on any apt command
+# Why teams miss it: Don't audit apt configuration
+# Action: DETECT ONLY
+# Script: fixing_apt.sh
+# Check: cat /etc/apt/apt.conf.d/*
+
+## 8.11 XINETD/INETD SERVICES
+# Vulnerability: Legacy superserver with backdoor services
+# Why setters use it: Less audited than systemd
+# Why teams miss it: Think inetd is obsolete
+# Action: DETECT ONLY
+# Script: services.sh
+# Check: cat /etc/inetd.conf /etc/xinetd.d/*
+
+## 8.12 AVAHI/MDNS ENABLED
+# Vulnerability: mDNS service discovery enabled
+# Why setters use it: Network reconnaissance
+# Why teams miss it: Don't understand avahi risk
+# Action: PROMPT USER (may be needed)
+# Script: services.sh
+
+## 8.13 CUPS EXPOSED
+# Vulnerability: Printing service accessible from network
+# Why setters use it: Historical vulnerabilities, reconnaissance
+# Why teams miss it: Printing seems harmless
+# Action: PROMPT USER
+# Script: services.sh
+
+################################################################################
+# SECTION 9: KERNEL, BOOT & LOW-LEVEL MANIPULATION
+# Primary Script: kernel.sh, bootloader_hardening.sh, sysctl_hardening.sh
+################################################################################
+
+## 9.1 GRUB NOT PASSWORD PROTECTED
+# Vulnerability: Anyone can edit boot parameters
+# Why setters use it: Boot to single user mode, init=/bin/bash
+# Why teams miss it: Physical access assumed impossible
+# Action: PROMPT USER (set GRUB password)
+# Script: bootloader_hardening.sh
+
+## 9.2 GRUB CONFIG WORLD-READABLE
+# Vulnerability: /boot/grub/grub.cfg permissions too open
+# Why setters use it: Read password hash for cracking
+# Why teams miss it: Don't check boot directory permissions
+# Action: AUTO-FIX (chmod 600)
+# Script: bootloader_hardening.sh
+
+## 9.3 SINGLE USER MODE NO PASSWORD
+# Vulnerability: Recovery mode doesn't require root password
+# Why setters use it: Bypass all authentication
+# Why teams miss it: Don't test recovery boot
+# Action: DETECT ONLY (verify sulogin configured)
+# Script: bootloader_hardening.sh
+
+## 9.4 KERNEL MODULE LOADING NOT RESTRICTED
+# Vulnerability: Any user can load kernel modules
+# Why setters use it: Load rootkit modules
+# Why teams miss it: Don't restrict module loading
+# Action: DETECT ONLY
+# Script: sysctl_hardening.sh
+# Check: sysctl kernel.modules_disabled
+
+## 9.5 KPTR_RESTRICT DISABLED
+# Vulnerability: kernel.kptr_restrict = 0
+# Why setters use it: Expose kernel addresses for exploits
+# Why teams miss it: Default may be 0
+# Action: AUTO-FIX (set to 2)
+# Script: sysctl_hardening.sh
+
+## 9.6 DMESG_RESTRICT DISABLED
+# Vulnerability: kernel.dmesg_restrict = 0
+# Why setters use it: Read kernel logs for information
+# Why teams miss it: Think dmesg is harmless
+# Action: AUTO-FIX (set to 1)
+# Script: sysctl_hardening.sh
+
+## 9.7 ASLR DISABLED
+# Vulnerability: kernel.randomize_va_space = 0
+# Why setters use it: Makes memory exploits trivial
+# Why teams miss it: Assume ASLR is default
+# Action: AUTO-FIX (set to 2)
+# Script: sysctl_hardening.sh
+# Check: sysctl kernel.randomize_va_space
+
+## 9.8 MAGIC SYSRQ ENABLED
+# Vulnerability: kernel.sysrq != 0
+# Why setters use it: Kernel-level commands, kill processes
+# Why teams miss it: Don't know about SysRq
+# Action: AUTO-FIX (set to 0)
+# Script: sysctl_hardening.sh
+
+## 9.9 CORE DUMPS ENABLED
+# Vulnerability: Core dumps may contain sensitive data
+# Why setters use it: Extract credentials from memory
+# Why teams miss it: Core dumps seem debugging-only
+# Action: AUTO-FIX (disable)
+# Script: sysctl_hardening.sh, disable_core_dumps.sh
+# Check: sysctl fs.suid_dumpable
+
+## 9.10 PTRACE SCOPE UNRESTRICTED
+# Vulnerability: kernel.yama.ptrace_scope = 0
+# Why setters use it: Debug any process, steal credentials
+# Why teams miss it: Don't know about ptrace restriction
+# Action: AUTO-FIX (set to 1)
+# Script: sysctl_hardening.sh
+
+## 9.11 UNPRIVILEGED BPF ENABLED
+# Vulnerability: BPF can be used by unprivileged users
+# Why setters use it: Kernel exploitation vectors
+# Why teams miss it: Don't audit BPF settings
+# Action: DETECT ONLY
+# Script: sysctl_hardening.sh
+# Check: sysctl kernel.unprivileged_bpf_disabled
+
+## 9.12 INITRAMFS BACKDOORS
+# Vulnerability: Malicious scripts in initramfs
+# Why setters use it: Execute before root filesystem
+# Why teams miss it: Don't audit initramfs
+# Action: DETECT ONLY
+# Script: bootloader_hardening.sh
+
+################################################################################
+# SECTION 10: LOGGING, AUDITING & ANTI-FORENSICS
+# Primary Script: auditd_hardening.sh
+################################################################################
+
+## 10.1 AUDITD NOT INSTALLED/RUNNING
+# Vulnerability: No system auditing
+# Why setters use it: No evidence of attacker actions
+# Why teams miss it: Think syslog is enough
+# Action: PROMPT USER (install and configure)
+# Script: auditd_hardening.sh
+
+## 10.2 AUDIT RULES MISSING
+# Vulnerability: auditd running but no rules
+# Why setters use it: Auditing ineffective
+# Why teams miss it: Assume default rules exist
+# Action: AUTO-FIX (apply CIS rules)
+# Script: auditd_hardening.sh
+
+## 10.3 LOG FILES WORLD-WRITABLE
+# Vulnerability: /var/log/* writable by non-root
+# Why setters use it: Tamper with evidence
+# Why teams miss it: Don't check log permissions
+# Action: AUTO-FIX
+# Script: permissions.sh
+
+## 10.4 SYSLOG NOT RUNNING
+# Vulnerability: rsyslog/syslog-ng disabled
+# Why setters use it: No local logging
+# Why teams miss it: Assume logging is default
+# Action: PROMPT USER
+# Script: services.sh
+
+## 10.5 LOG ROTATION MISCONFIGURED
+# Vulnerability: Logs rotate too quickly, losing evidence
+# Why setters use it: Evidence destruction
+# Why teams miss it: Don't audit logrotate.conf
+# Action: DETECT ONLY
+# Script: auditd_hardening.sh
+
+## 10.6 HISTORY FILE MANIPULATION
+# Vulnerability: HISTFILE=/dev/null or HISTSIZE=0
+# Why setters use it: No command history
+# Why teams miss it: Don't audit user shell configs
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: grep "HISTFILE\|HISTSIZE" /home/*/.bashrc /etc/profile
+
+## 10.7 TIMESTOMPING
+# Vulnerability: File timestamps modified to hide changes
+# Why setters use it: Hide when files were actually modified
+# Why teams miss it: Trust mtime/ctime
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+
+## 10.8 REMOTE LOGGING DISABLED
+# Vulnerability: No central log collection
+# Why setters use it: Delete local logs only
+# Why teams miss it: Not required in competition
+# Action: DETECT ONLY
+# Script: auditd_hardening.sh
+
+## 10.9 AUDIT LOG SPACE HANDLING
+# Vulnerability: audit logs stop on disk full
+# Why setters use it: Fill disk, stop auditing
+# Why teams miss it: Don't configure space_left_action
+# Action: AUTO-FIX (configure properly)
+# Script: auditd_hardening.sh
+
+## 10.10 BASH_HISTORY SYMLINKED
+# Vulnerability: .bash_history symlinked to /dev/null
+# Why setters use it: No command history recorded
+# Why teams miss it: File exists but is symlink
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: ls -la /home/*/.bash_history
+
+################################################################################
+# SECTION 11: APPLICATION-LEVEL & USERLAND TRAPS
+# Primary Script: browser.sh, apache.sh
+################################################################################
+
+## 11.1 BROWSER MALICIOUS EXTENSIONS
+# Vulnerability: Firefox/Chrome extensions with backdoor code
+# Why setters use it: Credential theft, persistence
+# Why teams miss it: Extensions not part of system audit
+# Action: DETECT ONLY
+# Script: browser.sh
+
+## 11.2 .BASHRC/.PROFILE BACKDOORS
+# Vulnerability: Shell config files execute malware on login
+# Why setters use it: Per-user persistence
+# Why teams miss it: Don't audit all user configs
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: cat /home/*/.bashrc /home/*/.profile
+
+## 11.3 /ETC/PROFILE.D BACKDOORS
+# Vulnerability: Scripts in profile.d run for all users
+# Why setters use it: System-wide login persistence
+# Why teams miss it: Don't audit profile.d
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: ls /etc/profile.d/
+
+## 11.4 XDG AUTOSTART ENTRIES
+# Vulnerability: Desktop autostart entries running malware
+# Why setters use it: GUI user persistence
+# Why teams miss it: Focus on CLI, not desktop
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: ls /etc/xdg/autostart/ ~/.config/autostart/
+
+## 11.5 GNOME/KDE HOOKS
+# Vulnerability: Desktop environment startup scripts
+# Why setters use it: GUI-specific persistence
+# Why teams miss it: Don't audit DE configurations
+# Action: DETECT ONLY
+# Script: display_manager.sh
+
+## 11.6 PYTHON/PERL STARTUP FILES
+# Vulnerability: PYTHONSTARTUP, PERL5OPT set to run code
+# Why setters use it: Execute on interpreter start
+# Why teams miss it: Don't audit language environment vars
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: env | grep -E "(PYTHONSTARTUP|PERL5OPT)"
+
+## 11.7 GIT HOOKS
+# Vulnerability: Malicious git hooks in repositories
+# Why setters use it: Execute when git commands run
+# Why teams miss it: Don't audit git configurations
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: find /home -path "*/.git/hooks/*" -executable
+
+## 11.8 DOCKER/CONTAINER BREAKOUT
+# Vulnerability: Docker configured for privilege escalation
+# Why setters use it: Container escape to host
+# Why teams miss it: Focus on host, not containers
+# Action: DETECT ONLY
+# Script: services.sh
+# Check: docker ps, groups | grep docker
+
+## 11.9 SNAP/FLATPAK BACKDOORS
+# Vulnerability: Malicious snap or flatpak packages
+# Why setters use it: Sandboxed but still dangerous
+# Why teams miss it: Don't audit alternative package managers
+# Action: DETECT ONLY
+# Script: remove_hacking_tools.sh
+# Check: snap list, flatpak list
+
+## 11.10 ALIAS COMMAND HIJACKING
+# Vulnerability: alias sudo='malware; sudo' in shell config
+# Why setters use it: Credential capture
+# Why teams miss it: Don't audit aliases
+# Action: DETECT ONLY
+# Script: rootkits_backdoors.sh
+# Check: alias, grep "alias" /home/*/.bashrc
+
+################################################################################
+# SECTION 12: CYBERPATRIOT SCORING-SPECIFIC TRAPS
+################################################################################
+
+## 12.1 README-REQUIRED SERVICES
+# Vulnerability: Removing service mentioned as required in README
+# Why setters use it: Test careful reading
+# Why teams miss it: Auto-remove all "bad" services
+# Action: N/A - Read README carefully
+# Script: services.sh (prompt, don't auto-remove)
+
+## 12.2 README-REQUIRED USERS
+# Vulnerability: Removing users authorized in README
+# Why setters use it: Test attention to detail
+# Why teams miss it: Mass user deletion
+# Action: N/A - Compare against README
+# Script: users.sh (prompt, don't auto-remove)
+
+## 12.3 OVER-HARDENING FIREWALL
+# Vulnerability: Blocking required service ports
+# Why setters use it: Test understanding of requirements
+# Why teams miss it: Default deny everything
+# Action: N/A - Read README for required ports
+# Script: ufw.sh (prompt before blocking)
+
+## 12.4 BREAKING REQUIRED SOFTWARE
+# Vulnerability: Removing dependencies of required software
+# Why setters use it: Test dependency understanding
+# Why teams miss it: Aggressive package removal
+# Action: N/A - Test services after changes
+# Script: remove_hacking_tools.sh (don't remove deps)
+
+## 12.5 FORENSICS QUESTIONS IGNORED
+# Vulnerability: Not answering forensics questions
+# Why setters use it: Easy points for investigation
+# Why teams miss it: Focus on hardening only
+# Action: N/A - Always check for forensics files
+# Script: locate_files.sh (find common locations)
+
+## 12.6 UPDATE-RELATED POINTS
+# Vulnerability: Not installing available updates
+# Why setters use it: Easy security points
+# Why teams miss it: Fear of breaking things
+# Action: PROMPT USER (update after securing)
+# Script: update_policy.sh
+
+## 12.7 REMOVING AUTHORIZED ADMINISTRATORS
+# Vulnerability: Removing legitimate sudoers
+# Why setters use it: Test reading comprehension
+# Why teams miss it: Remove all unknown sudoers
+# Action: N/A - Cross-reference README
+# Script: sudoers.sh
+
+## 12.8 INCORRECT PASSWORD POLICY VIOLATION
+# Vulnerability: Setting policy stricter than required
+# Why setters use it: Test policy understanding
+# Why teams miss it: Maximum security = maximum points (false)
+# Action: N/A - Follow README requirements exactly
+# Script: password_policy.sh
+
+## 12.9 DISABLING REQUIRED PROTOCOLS
+# Vulnerability: Disabling SSH, HTTP when required
+# Why setters use it: Test service identification
+# Why teams miss it: Disable everything possible
+# Action: N/A - Verify required services in README
+# Script: services.sh, sshd_hardening.sh
+
+## 12.10 LEGAL BANNER MISSING
+# Vulnerability: No login/SSH banner configured
+# Why setters use it: Easy compliance point
+# Why teams miss it: Focus on technical, not legal
+# Action: PROMPT USER
+# Script: sshd_hardening.sh, pam_hardening.sh
+
+################################################################################
+# PRIORITIZED VULNERABILITY LISTS
+################################################################################
+
+## TOP 20 MOST LIKELY HIDDEN VULNERABILITIES IN MODERN CYBERPATRIOT LINUX IMAGES
+#
+# 1. Hidden root account (UID 0, not named root)
+# 2. NOPASSWD entries in sudoers.d (hidden files)
+# 3. Unauthorized SSH authorized_keys in user directories
+# 4. Malicious cron jobs in user crontabs
+# 5. World-writable /etc/passwd or /etc/shadow
+# 6. SUID on dangerous binaries (vim, python, find, etc.)
+# 7. Empty password in shadow file
+# 8. Backdoor systemd service
+# 9. PermitRootLogin yes in sshd_config
+# 10. IP forwarding enabled
+# 11. Telnet/RSH services installed and running
+# 12. Malicious entries in /etc/rc.local
+# 13. Profile.d backdoor scripts
+# 14. .bashrc reverse shell or alias hijacking
+# 15. Weak/default firewall rules
+# 16. Anonymous FTP access enabled
+# 17. Web shell in /var/www
+# 18. NFS exports with no_root_squash
+# 19. Samba guest access enabled
+# 20. ASLR disabled (randomize_va_space=0)
+
+## TOP 10 VULNERABILITIES HARDEST TO DETECT
+#
+# 1. Systemd generator scripts creating dynamic services
+# 2. LD.SO.PRELOAD library injection
+# 3. Binary replacement with same checksums (precomputed)
+# 4. PAM module replacement
+# 5. Kernel module rootkit
+# 6. XDG autostart with innocent-looking names
+# 7. Sudoers env_keep with LD_PRELOAD
+# 8. DNS resolver manipulation (resolv.conf)
+# 9. Git hooks in development repositories
+# 10. Immutable attribute on backdoor files (chattr +i)
+
+## TOP 10 VULNERABILITIES TEAMS MISTAKENLY FIX INCORRECTLY
+#
+# 1. Removing users authorized in README (LOSE POINTS)
+# 2. Disabling SSH when remote access required (LOCK OUT)
+# 3. Deleting /etc/shadow instead of fixing permissions (BREAK AUTH)
+# 4. Blocking port 80 when web server required (BREAK SERVICE)
+# 5. Removing sudo group membership from authorized admins
+# 6. Setting password policy stricter than specified (POINTS DEDUCTION)
+# 7. Disabling IPv6 when scenario requires it
+# 8. Removing packages that are dependencies of required software
+# 9. Applying incompatible kernel parameters that break boot
+# 10. Overwriting sudoers file completely instead of editing (BREAK SUDO)
+
+################################################################################
+# END OF VULNERABILITY CHECKLIST
+################################################################################

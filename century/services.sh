@@ -1,7 +1,8 @@
 #!/bin/bash
 ################################################################################
-# Century Scripts - Comprehensive Service Management
-# Optimized for CyberPatriot competitions
+# Century Scripts - Comprehensive Service Management & Persistence Detection
+# Enhanced for CyberPatriot with full service-level backdoor detection
+# Covers: Malicious services, masked services, network listeners, web shells
 ################################################################################
 
 # Source common functions
@@ -20,6 +21,108 @@ cyan="\e[96m"
 bold="\e[1m"
 dim="\e[2m"
 reset="\e[0m"
+
+SERVICE_FINDINGS=0
+
+################################################################################
+# FUNCTION: Log service finding
+################################################################################
+log_service_finding() {
+    local severity="$1"
+    local description="$2"
+    local service="$3"
+    
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$severity] $description" >> "${LOGGING_DIR}/service_audit.txt"
+    [ -n "$service" ] && echo "    Service: $service" >> "${LOGGING_DIR}/service_audit.txt"
+}
+
+################################################################################
+# BACKDOOR CHECK: Malicious systemd services
+################################################################################
+check_malicious_services() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Malicious Systemd Services${reset}"
+    
+    local suspicious_patterns="nc |ncat |netcat |/dev/tcp|curl.*\||wget.*\||python.*-c|perl.*-e|bash.*-i|socat|ExecStart=/tmp|ExecStart=/var/tmp|ExecStart=/dev/shm"
+    
+    for svc_dir in /etc/systemd/system /lib/systemd/system /usr/lib/systemd/system; do
+        [ ! -d "$svc_dir" ] && continue
+        
+        for svc in "$svc_dir"/*.service; do
+            [ ! -f "$svc" ] && continue
+            
+            local svc_name=$(basename "$svc")
+            [[ "$svc_name" =~ ^(systemd-|dbus|cron|rsyslog|ssh|getty|udev|network) ]] && continue
+            
+            local found=$(grep -En "$suspicious_patterns" "$svc" 2>/dev/null)
+            if [ -n "$found" ]; then
+                echo -e "${red}⚠ SUSPICIOUS service: $svc${reset}"
+                echo "$found" | while read -r line; do
+                    echo -e "${red}    $line${reset}"
+                done
+                log_service_finding "CRITICAL" "Suspicious service file" "$svc"
+                ((SERVICE_FINDINGS++))
+            fi
+        done
+    done
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Network listeners
+################################################################################
+check_network_listeners() {
+    echo -e "${yellow}${bold}[HIGH] Checking Network Listeners${reset}"
+    
+    ss -tlnp 2>/dev/null | grep LISTEN | while read -r line; do
+        local port=$(echo "$line" | awk '{print $4}' | rev | cut -d: -f1 | rev)
+        local process=$(echo "$line" | grep -oP 'users:\(\("\K[^"]+' 2>/dev/null || echo "unknown")
+        
+        case "$port" in
+            4444|5555|6666|7777|8888|9999|1337|31337|12345|54321)
+                echo -e "${red}⚠ SUSPICIOUS PORT $port: $process${reset}"
+                log_service_finding "CRITICAL" "Suspicious port listener" "Port $port"
+                ((SERVICE_FINDINGS++))
+                ;;
+        esac
+    done
+    echo ""
+}
+
+################################################################################
+# BACKDOOR CHECK: Web shells
+################################################################################
+check_web_shells() {
+    echo -e "${red}${bold}[CRITICAL] Checking for Web Shells${reset}"
+    
+    local web_roots="/var/www /srv/www /usr/share/nginx/html"
+    local shell_patterns="eval\s*\(|base64_decode|shell_exec|system\s*\(|passthru|\$_GET\["
+    
+    for root in $web_roots; do
+        [ ! -d "$root" ] && continue
+        
+        local found=$(find "$root" -type f -name "*.php" -exec grep -lE "$shell_patterns" {} \; 2>/dev/null | head -5)
+        if [ -n "$found" ]; then
+            echo -e "${red}⚠ POTENTIAL WEB SHELLS:${reset}"
+            echo "$found"
+            ((SERVICE_FINDINGS++))
+        fi
+    done
+    echo ""
+}
+
+echo ""
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo -e "${bold}${cyan}        Century Service Security Audit${reset}"
+echo -e "${blue}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+echo ""
+
+# Run security checks
+check_malicious_services
+check_network_listeners
+check_web_shells
+
+echo -e "${cyan}${bold}=== SERVICE HARDENING ===${reset}"
+echo ""
 
 separator() { echo -e "${blue}────────────────────────────────────────────────────────────${reset}"; }
 
