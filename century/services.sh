@@ -393,6 +393,38 @@ done
 
 separator
 
+################################################################################
+# Linux Mint Specific Services Check
+################################################################################
+
+# Detect if running on Linux Mint
+IS_MINT=false
+if [ -f /etc/linuxmint/info ]; then
+    IS_MINT=true
+fi
+
+if [ "$IS_MINT" = "true" ]; then
+    echo -e "${cyan}${bold}[INFO] Linux Mint Detected - Checking Mint-specific Services${reset}"
+    echo ""
+    
+    # Mint services that may need review (generally safe but check for modifications)
+    MINT_REVIEW_SERVICES=(
+        "mintsystem"
+    )
+    
+    for service in "${MINT_REVIEW_SERVICES[@]}"; do
+        status=$(get_service_status "$service")
+        if [ "$status" != "not_installed" ]; then
+            echo -e "${cyan}Mint service: ${service} (${status})${reset}"
+            echo -e "  ${dim}This is a standard Linux Mint system service${reset}"
+        fi
+    done
+    
+    echo ""
+fi
+
+separator
+
 # External list
 SERVICES_FILE="${SCRIPT_DIR}/lists/non_critical_services.txt"
 if [ -f "$SERVICES_FILE" ]; then
