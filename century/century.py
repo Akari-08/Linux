@@ -305,6 +305,22 @@ class CenturyOrchestrator:
                 'category': 'cis-benchmark',
                 'requires_root': True
             },
+            {
+                'id': 32,
+                'name': 'Linux Mint Hardening',
+                'script': 'mint_hardening.sh',
+                'description': 'Comprehensive Linux Mint 21 specific hardening',
+                'category': 'mint',
+                'requires_root': True
+            },
+            {
+                'id': 33,
+                'name': 'AIDE Integrity Detection',
+                'script': 'aide_hardening.sh',
+                'description': 'Advanced Intrusion Detection Environment setup',
+                'category': 'audit',
+                'requires_root': True
+            },
         ]
     
     def _load_status(self):
