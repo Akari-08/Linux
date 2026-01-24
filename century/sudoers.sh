@@ -43,32 +43,31 @@ log_sudo_finding() {
 check_nopasswd_entries() {
     echo -e "${red}${bold}[CRITICAL] Checking for NOPASSWD Entries${reset}"
     
-    local nopasswd
-    nopasswd=$(grep -rn "NOPASSWD" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" | grep -v ":.*#")
-    
-    if [ -n "$nopasswd" ]; then
+    # We use 'if grep' directly. It's the standard, proper way to check for patterns.
+    # It handles the exit codes internally without crashing.
+    if grep -r "NOPASSWD" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" | grep -vq ":.*#"; then
+        
+        # Only if we found something do we assign it to the variable
+        local nopasswd
+        nopasswd=$(grep -rn "NOPASSWD" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" | grep -v ":.*#")
+        
         echo -e "${red}⚠ CRITICAL: Found NOPASSWD entries (password-less sudo):${reset}"
         echo "$nopasswd" | while read -r line; do
             echo -e "${red}  $line${reset}"
             log_sudo_finding "CRITICAL" "NOPASSWD entry found" "" "$line"
         done
-        echo "$nopasswd" > "${LOGGING_DIR}/sudoers_nopasswd.txt"
-        echo -e "${blue}Saved list to logging/sudoers_nopasswd.txt${reset}"
         
-        # Prompt user to review manually, but do not modify
+        # Save to log
+        echo "$nopasswd" > "${LOGGING_DIR}/sudoers_nopasswd.txt"
+        
         read -p "Do you want to review and fix these NOPASSWD entries manually? [y/n]: " fix_nopasswd
         if [[ "$fix_nopasswd" =~ ^[Yy]$ ]]; then
             sudo visudo
         fi
-
-        # Don't increment SUDO_FINDINGS_CRITICAL to prevent automatic crash
-        echo -e "${yellow}Module will continue; NOPASSWD entries must be fixed manually${reset}"
     else
         echo -e "${green}✓ No NOPASSWD entries found${reset}"
     fi
-    echo ""
 }
-
 
 ################################################################################
 # FUNCTION: Check for !authenticate entries
@@ -445,6 +444,7 @@ echo
 # Additional hardening checks
 echo -e "${blue}Checking for NOPASSWD entries in sudoers...${reset}"
 nopasswd_entries=$(sudo grep -r "NOPASSWD" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" || true)
+
 if [ -n "$nopasswd_entries" ]; then
     echo -e "${red}WARNING: Found NOPASSWD entries:${reset}"
     echo "$nopasswd_entries"

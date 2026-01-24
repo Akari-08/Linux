@@ -557,8 +557,9 @@ separator
 echo -e "${yellow}${bold}[MEDIUM] Configuring Access Control and Logging${reset}"
 echo ""
 
-# Use privilege separation
-set_ssh_param "UsePrivilegeSeparation" "sandbox" "Use sandboxed privilege separation"
+# Remove deprecated UsePrivilegeSeparation (modern OpenSSH ignores it)
+sed -i '/^#\?UsePrivilegeSeparation/d' "$SSHD_CONFIG"
+echo -e "${green}✓ Deprecated UsePrivilegeSeparation removed${reset}"
 
 # Enable strict mode
 set_ssh_param "StrictModes" "yes" "Check file permissions"

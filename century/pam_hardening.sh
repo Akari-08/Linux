@@ -38,19 +38,19 @@ log_pam_finding() {
 check_pam_permit() {
     echo -e "${red}${bold}[CRITICAL] Checking for pam_permit.so (Authentication Bypass)${reset}"
     
-    local pam_permit=$(grep -rn "pam_permit.so" /etc/pam.d/ 2>/dev/null | grep -v "^#")
-    
-    if [ -n "$pam_permit" ]; then
-        echo -e "${red}⚠ CRITICAL: pam_permit.so found (bypasses authentication!):${reset}"
-        echo "$pam_permit" | while read -r line; do
-            echo -e "${red}  $line${reset}"
-        done
-        log_pam_finding "CRITICAL" "pam_permit.so allows login without password" ""
-        PAM_FINDINGS=$((PAM_FINDINGS+ 1))
+    # Use 'if grep' to handle the exit code properly
+    if grep -rn "pam_permit.so" /etc/pam.d/ 2>/dev/null | grep -vq "^#"; then
+        local pam_permit
+        pam_permit=$(grep -rn "pam_permit.so" /etc/pam.d/ 2>/dev/null | grep -v "^#")
+        echo -e "${red}⚠ CRITICAL: pam_permit.so found:${reset}"
+        echo "$pam_permit"
+        #        log_pam_finding "CRITICAL" "pam_permit.so found" ""
+        PAM_FINDINGS=$((PAM_FINDINGS + 1))
     else
         echo -e "${green}✓ No pam_permit.so bypass found${reset}"
     fi
     echo ""
+    return 0
 }
 
 ################################################################################
@@ -59,19 +59,18 @@ check_pam_permit() {
 check_nullok() {
     echo -e "${yellow}${bold}[HIGH] Checking for nullok Option${reset}"
     
-    local nullok=$(grep -rn "nullok" /etc/pam.d/ 2>/dev/null | grep -v "^#")
-    
-    if [ -n "$nullok" ]; then
-        echo -e "${yellow}⚠ nullok found (allows empty passwords):${reset}"
-        echo "$nullok" | while read -r line; do
-            echo -e "${yellow}  $line${reset}"
-        done
-        log_pam_finding "HIGH" "nullok allows empty password authentication" ""
-        PAM_FINDINGS=$((PAM_FINDINGS+ 1))
+    if grep -rn "nullok" /etc/pam.d/ 2>/dev/null | grep -vq "^#"; then
+        local nullok
+        nullok=$(grep -rn "nullok" /etc/pam.d/ 2>/dev/null | grep -v "^#")
+        echo -e "${yellow}⚠ nullok found:${reset}"
+        echo "$nullok"
+        # log_pam_finding "HIGH" "nullok found" ""
+        PAM_FINDINGS=$((PAM_FINDINGS + 1))
     else
         echo -e "${green}✓ No nullok option found${reset}"
     fi
     echo ""
+    return 0
 }
 
 ################################################################################
@@ -89,11 +88,17 @@ check_pam_modules() {
         for mod in "$dir"/*.so; do
             [ ! -f "$mod" ] && continue
             
-            # Check if module is from a package
-            if ! dpkg -S "$mod" &>/dev/null && ! rpm -qf "$mod" &>/dev/null 2>/dev/null; then
+            local is_managed=false
+            if command -v dpkg &>/dev/null; then
+                dpkg -S "$mod" &>/dev/null && is_managed=true
+                elif command -v rpm &>/dev/null; then
+                rpm -qf "$mod" &>/dev/null && is_managed=true
+            fi
+            
+            if [ "$is_managed" = false ]; then
                 echo -e "${red}⚠ Non-package PAM module: $mod${reset}"
-                log_pam_finding "HIGH" "Non-package PAM module found" "$mod"
-                PAM_FINDINGS=$((PAM_FINDINGS+ 1))
+                # log_pam_finding "HIGH" "Non-package PAM module" "$mod"
+                PAM_FINDINGS=$((PAM_FINDINGS + 1))
             fi
         done
     done
@@ -119,7 +124,7 @@ check_nsswitch() {
         # Flag if LDAP, NIS, or other network sources are configured
         if echo "$passwd_line $shadow_line" | grep -qiE "ldap|nis|winbind|sss"; then
             echo -e "${yellow}⚠ Network authentication sources configured - verify these are authorized${reset}"
-            log_pam_finding "MEDIUM" "Network authentication sources in nsswitch.conf" ""
+            # log_pam_finding "MEDIUM" "Network authentication sources in nsswitch.conf" ""
         fi
     fi
     echo ""
@@ -145,7 +150,7 @@ check_pam_permissions() {
         local world_write=$((perms % 10))
         if [ $((world_write & 2)) -ne 0 ]; then
             echo -e "${red}⚠ $file is world-writable!${reset}"
-            log_pam_finding "HIGH" "PAM file is world-writable" "$file"
+            # log_pam_finding "HIGH" "PAM file is world-writable" "$file"
             PAM_FINDINGS=$((PAM_FINDINGS+ 1))
         fi
     done
@@ -160,28 +165,26 @@ check_pam_permissions() {
 check_pam_stack() {
     echo -e "${cyan}${bold}[MEDIUM] Checking PAM Stack Configuration${reset}"
     
-    # Check common-auth for proper configuration
     if [ -f /etc/pam.d/common-auth ]; then
-        # Check if pam_unix is present
+        # Check if pam_unix is missing
         if ! grep -q "pam_unix.so" /etc/pam.d/common-auth; then
             echo -e "${red}⚠ pam_unix.so missing from common-auth!${reset}"
-            log_pam_finding "HIGH" "pam_unix.so missing from authentication" "/etc/pam.d/common-auth"
-            PAM_FINDINGS=$((PAM_FINDINGS+ 1))
+            PAM_FINDINGS=$((PAM_FINDINGS + 1))
         fi
         
-        # Check for sufficient auth modules before required (bypass risk)
+        # Capture line numbers safely
         local sufficient_before=$(grep -n "sufficient" /etc/pam.d/common-auth | head -1 | cut -d: -f1)
         local required_first=$(grep -n "required.*pam_unix" /etc/pam.d/common-auth | head -1 | cut -d: -f1)
         
-        if [ -n "$sufficient_before" ] && [ -n "$required_first" ]; then
+        if [[ -n "$sufficient_before" && -n "$required_first" ]]; then
             if [ "$sufficient_before" -lt "$required_first" ]; then
-                echo -e "${yellow}⚠ Sufficient module before required in common-auth - possible bypass${reset}"
+                echo -e "${yellow}⚠ Sufficient module before required - possible bypass${reset}"
             fi
         fi
     fi
-    
     echo -e "${green}✓ PAM stack audit complete${reset}"
     echo ""
+    return 0
 }
 
 ################################################################################
@@ -279,13 +282,16 @@ read -p "Would you like to baseline all PAM files? [y/n]: " response_baseline
 if [[ "$response_baseline" == "y" || "$response_baseline" == "Y" ]]; then
     for i in "${PAM_files[@]}"
     do
-        if [ ! "$(diff -q /home/$SUDO_USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i)" ];then
-            read -p "$i is not the same as the exemplar. Would you like to replace it? [y/n]: " response
-            if [ "$response" == "y" ];then
-                echo -e "${blue}Replacing $i with the baseline...${reset}"
-                logging_command "cp /home/$SUDO_USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i" "Successfully replaced $i with the baseline." "Error: Failed to replace $i with the baseline." "logging"
-            else
-                echo "Skipping replacing $i."
+        if [ -f "/home/$SUDO_USER/Linux/century/baselining/pam.d/$i" ] && [ -f "/etc/pam.d/$i" ]; then
+            if ! diff -q "/home/$SUDO_USER/Linux/century/baselining/pam.d/$i" "/etc/pam.d/$i" >/dev/null; then
+                
+                read -p "$i is not the same as the exemplar. Would you like to replace it? [y/n]: " response
+                if [ "$response" == "y" ];then
+                    echo -e "${blue}Replacing $i with the baseline...${reset}"
+                    logging_command "cp /home/$SUDO_USER/Linux/century/baselining/pam.d/$i /etc/pam.d/$i" "Successfully replaced $i with the baseline." "Error: Failed to replace $i with the baseline." "logging"
+                else
+                    echo "Skipping replacing $i."
+                fi
             fi
         fi
     done
@@ -320,7 +326,7 @@ if [ "$commonauth" == "y" ]; then
     # Check if the file exists
     if [ ! -f "$TARGET_FILE" ]; then
         echo "Error: File '$TARGET_FILE' not found!"
-        exit 1
+        return 1
     fi
     
     # Remove the specified word from the file
@@ -347,7 +353,7 @@ if [ "$commonpassword" == "y" ]; then
     # Check if the common-password file exists
     if [ ! -f "$PASSWORD_FILE" ]; then
         echo "Error: File '$PASSWORD_FILE' not found!"
-        exit 1
+        return 1
     fi
     
     # Add minlen=8 and remember=5 to the line containing success=2
