@@ -30,6 +30,9 @@ AIDE_DB_NEW="/var/lib/aide/aide.db.new"
 AIDE_DB_DIR="/var/lib/aide"
 AIDE_LOG="${LOGGING_DIR}/aide_hardening.txt"
 
+# Export the config location so aide sub-processes can find it
+export AIDECONF="$AIDE_CONF"
+
 ################################################################################
 # FUNCTION: Log AIDE finding
 ################################################################################
@@ -598,7 +601,7 @@ run_integrity_check() {
         # 1-6 - changes detected (different types)
         # 7 - error
         
-        aide --check 2>&1 | tee "$report_file"
+        aide --check --config "$AIDE_CONF" 2>&1 | tee "$report_file"
         local aide_exit=$?
         
         echo ""
@@ -652,7 +655,7 @@ update_database() {
     echo -e "${cyan}Updating AIDE database...${reset}"
     
     # Run AIDE update
-    if aide --update 2>&1 | tee -a "$AIDE_LOG"; then
+    if aide --update --config "$AIDE_CONF" 2>&1 | tee -a "$AIDE_LOG"; then
         # Move new database to active position
         if [ -f "$AIDE_DB_NEW" ]; then
             # Backup current database

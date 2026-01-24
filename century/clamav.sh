@@ -16,6 +16,22 @@ CLAMAV_LOG="/var/log/clamav/freshclam.log"
 # Ensure logging directory exists
 mkdir -p "$(dirname "$LOG_FILE")"
 
+# Check if clamav-daemon or clamav is installed
+if ! command -v clamscan &>/dev/null; then
+    echo -e "${yellow}ClamAV not found. Installing now...${reset}"
+    sudo apt-get update
+    sudo apt-get install -y clamav clamav-daemon
+    
+    # Stop the service to allow freshclam to update the database
+    sudo systemctl stop clamav-freshclam
+    sudo freshclam
+    sudo systemctl start clamav-freshclam
+    
+    echo -e "${green}ClamAV installed and database updated.${reset}"
+else
+    echo -e "${green}✓ ClamAV is already installed.${reset}"
+fi
+
 # Stop any running freshclam processes
 sudo pkill -f freshclam 2>/dev/null || true
 

@@ -313,12 +313,12 @@ log_message "Starting auditd hardening process..."
 # Function to check if auditd is installed
 check_auditd_installed() {
     if ! command_exists auditd; then
-        log_message "${YELLOW}auditd is not installed. Installing...${RESET}"
+        log_message "${yellow}auditd is not installed. Installing...${reset}"
         apt update
         apt install -y auditd audispd-plugins
-        log_message "${GREEN}auditd installed successfully.${RESET}"
+        log_message "${green}auditd installed successfully.${reset}"
     else
-        log_message "${GREEN}auditd is already installed.${RESET}"
+        log_message "${green}auditd is already installed.${reset}"
     fi
 }
 
@@ -327,7 +327,7 @@ enable_auditd() {
     log_message "Enabling and starting auditd service..."
     systemctl --now enable auditd 2>&1 | tee -a "$LOG_FILE"
     systemctl start auditd 2>&1 | tee -a "$LOG_FILE"
-    log_message "${GREEN}auditd service enabled and started.${RESET}"
+    log_message "${green}auditd service enabled and started.${reset}"
 }
 
 # Function to backup audit rules
@@ -357,7 +357,7 @@ configure_auditd_conf() {
     sed -i 's/^action_mail_acct =.*/action_mail_acct = root/' "$AUDITD_CONF"
     sed -i 's/^admin_space_left_action =.*/admin_space_left_action = halt/' "$AUDITD_CONF"
     
-    log_message "${GREEN}auditd.conf configured successfully.${RESET}"
+    log_message "${green}auditd.conf configured successfully.${reset}"
 }
 
 # Function to add CIS benchmark audit rules
@@ -440,9 +440,23 @@ EOF
     
     # Find and add SUID/SGID binaries
     log_message "Adding SUID/SGID binaries to audit rules..."
-    find / -xdev \( -perm -4000 -o -perm -2000 \) -type f 2>/dev/null | while read -r file; do
-        echo "-a always,exit -F path=$file -F perm=x -F auid>=1000 -F auid!=4294967295 -k privileged" >> "$RULES_FILE"
+    
+    # Exclude virtual filesystems and temporary paths that break auditd
+    # -xdev stays on the same filesystem; we specifically prune non-disk paths
+    find / -xdev \( -perm -4000 -o -perm -2000 \) -type f \
+    -not -path "/proc/*" \
+    -not -path "/sys/*" \
+    -not -path "/run/*" \
+    -not -path "/dev/*" \
+    -not -path "/var/lib/lxd/containers/*" 2>/dev/null | while read -r file; do
+        
+        # Only add if file exists and path has no spaces (spaces require special escaping in auditd)
+        if [[ -f "$file" && ! "$file" =~ [[:space:]] ]]; then
+            echo "-a always,exit -F path=$file -F perm=x -F auid>=1000 -F auid!=4294967295 -k privileged" >> "$RULES_FILE"
+        fi
     done
+    
+    
     
     cat >> "$RULES_FILE" << 'EOF'
 
@@ -465,22 +479,20 @@ EOF
 
 # CIS 4.1.17 - Make the audit configuration immutable
 # This should be the last rule
--e 2
+# -e 2
 EOF
     
-    log_message "${GREEN}Audit rules added successfully to $RULES_FILE${RESET}"
+    log_message "${green}Audit rules added successfully to $RULES_FILE${reset}"
 }
 
 # Function to load audit rules
 load_audit_rules() {
     log_message "Loading audit rules..."
-    augenrules --load 2>&1 | tee -a "$LOG_FILE"
-    
-    if [ $? -eq 0 ]; then
-        log_message "${GREEN}Audit rules loaded successfully.${RESET}"
-    else
-        log_message "${RED}Failed to load audit rules.${RESET}"
+    if ! augenrules --load 2>&1 | tee -a "$LOG_FILE"; then
+        log_message "${red}✗ Failed to load audit rules. Check $RULES_FILE for syntax issues.${reset}"
         return 1
+    else
+        log_message "${green}✓ Audit rules loaded successfully.${reset}"
     fi
 }
 
@@ -489,7 +501,7 @@ verify_audit_rules() {
     log_message "Verifying audit rules..."
     auditctl -l | tee -a "$LOG_FILE"
     
-    log_message "${YELLOW}Note: The system will need to be rebooted for the immutable flag to take full effect.${RESET}"
+    log_message "${yellow}Note: The system will need to be rebooted for the immutable flag to take full effect.${reset}"
 }
 
 # Function to display audit summary
@@ -525,11 +537,11 @@ main() {
     verify_audit_rules
     display_summary
     
-    log_message "${GREEN}Auditd hardening completed successfully!${RESET}"
+    log_message "${green}Auditd hardening completed successfully!${reset}"
     
     if YN_prompt "Restart auditd service now?" y; then
         systemctl restart auditd
-        log_message "${GREEN}auditd service restarted.${RESET}"
+        log_message "${green}auditd service restarted.${reset}"
     fi
 }
 

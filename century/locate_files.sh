@@ -63,9 +63,74 @@ done
 total_files=$(cat "${file_names[@]}" 2>/dev/null | wc -l)
 echo "Total number of files: $total_files"
 
-read -p "Do you want to view all *.mp3 files? (y/n): " view_files
-if [ "$view_files" == "y" ]; then
+read -p "Do you want to view all *.mp3 files? (y/n): " view_mp3
+if [ "$view_mp3" == "y" ]; then
     sudo find / -name "*.mp3" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.wav files? (y/n): " view_wav
+if [ "$view_wav" == "y" ]; then
+    sudo find / -name "*.wav" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.ogg files? (y/n): " view_ogg
+if [ "$view_ogg" == "y" ]; then
+    sudo find / -name "*.ogg" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.flac files? (y/n): " view_flac
+if [ "$view_flac" == "y" ]; then
+    sudo find / -name "*.flac" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.m4a files? (y/n): " view_m4a
+if [ "$view_m4a" == "y" ]; then
+    sudo find / -name "*.m4a" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.mp4 files? (y/n): " view_mp4
+if [ "$view_mp4" == "y" ]; then
+    sudo find / -name "*.mp4" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.mkv files? (y/n): " view_mkv
+if [ "$view_mkv" == "y" ]; then
+    sudo find / -name "*.mkv" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.avi files? (y/n): " view_avi
+if [ "$view_avi" == "y" ]; then
+    sudo find / -name "*.avi" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.mov files? (y/n): " view_mov
+if [ "$view_mov" == "y" ]; then
+    sudo find / -name "*.mov" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.webm files? (y/n): " view_webm
+if [ "$view_webm" == "y" ]; then
+    sudo find / -name "*.webm" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.swf files? (y/n): " view_swf
+if [ "$view_swf" == "y" ]; then
+    sudo find / -name "*.swf" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.flv files? (y/n): " view_flv
+if [ "$view_flv" == "y" ]; then
+    sudo find / -name "*.flv" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.mid files? (y/n): " view_mid
+if [ "$view_mid" == "y" ]; then
+    sudo find / -name "*.mid" 2>/dev/null || true
+fi
+
+read -p "Do you want to view all *.midi files? (y/n): " view_midi
+if [ "$view_midi" == "y" ]; then
+    sudo find / -name "*.midi" 2>/dev/null || true
 fi
 
 echo
@@ -83,12 +148,12 @@ if [[ "$search_media" =~ ^[Yy]$ ]]; then
     video_files="$USER_HOME/files/all_videos.txt"
     sudo locate -iq --regex '/.*\.(3g2|3gp|flv|h264|m4v|mkv|mpg|rm|swf|vob|wmv)$' 2>/dev/null > "$video_files" || true
     echo -e "${green}Found $(wc -l < "$video_files") video files${reset}"
-
+    
     echo -e "${blue}Searching for audio files...${reset}"
     audio_files="$USER_HOME/files/all_audio.txt"
     sudo locate -iq --regex '/.*\.(aif|iff|m3u|m4a|mpa|wma|wpl|flac)$' 2>/dev/null > "$audio_files" || true
     echo -e "${green}Found $(wc -l < "$audio_files") audio files${reset}"
-
+    
     echo -e "${blue}Searching for image files...${reset}"
     image_files="$USER_HOME/files/all_images.txt"
     sudo locate -iq --regex '/.*\.(bmp|ps|psd|tif|tiff|gif|gifv|svg)$' 2>/dev/null > "$image_files" || true
@@ -104,15 +169,15 @@ if [[ "$search_dangerous" =~ ^[Yy]$ ]]; then
     shell_scripts="$USER_HOME/files/shell_scripts.txt"
     sudo find / -type f -name "*.sh" ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null > "$shell_scripts" || true
     echo -e "${green}Found $(wc -l < "$shell_scripts") shell scripts${reset}"
-
+    
     python_scripts="$USER_HOME/files/python_scripts.txt"
     sudo find / -type f -name "*.py" ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null > "$python_scripts" || true
     echo -e "${green}Found $(wc -l < "$python_scripts") Python scripts${reset}"
-
+    
     executables="$USER_HOME/files/executables.txt"
     sudo find / -type f -executable ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null | head -1000 > "$executables" || true
     echo -e "${green}Found executables (first 1000 listed)${reset}"
-
+    
     suid_files="$USER_HOME/files/suid_files.txt"
     sudo find / -type f \( -perm -4000 -o -perm -2000 \) ! -path "/proc/*" ! -path "/sys/*" 2>/dev/null > "$suid_files" || true
     echo -e "${red}Found $(wc -l < "$suid_files") SUID/SGID files${reset}"
@@ -131,17 +196,17 @@ mapfile -t enum_files < <(sudo find "${dirs[@]}" -maxdepth 3 -type f -iname "*en
 mapfile -t esc_files  < <(sudo find "${dirs[@]}" -maxdepth 3 -type f -iname "*esc*" 2>/dev/null)
 
 combined_hits=($(printf "%s\n" \
-    "${pe_files[@]}" \
-    "${priv_files[@]}" \
-    "${enum_files[@]}" \
-    "${esc_files[@]}" | sort -u))
+        "${pe_files[@]}" \
+        "${priv_files[@]}" \
+        "${enum_files[@]}" \
+"${esc_files[@]}" | sort -u))
 
 if [ ${#combined_hits[@]} -eq 0 ]; then
     echo -e "${green}No potential privilege escalation files found.${reset}"
 else
     echo -e "${red}Potential privilege escalation files found:${reset}"
     printf " - %s\n" "${combined_hits[@]}"
-
+    
     echo -e "\n${yellow}Delete all these files? (y/n): ${reset}\c"
     read -r del_choice
     if [[ "$del_choice" =~ ^[Yy]$ ]]; then

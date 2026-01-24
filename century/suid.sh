@@ -390,7 +390,7 @@ else
         else
             echo -e "${dim}✓ $suid_file (whitelisted)${reset}"
         fi
-    done <<< "$suid_files"
+    done
 fi
 
 separator

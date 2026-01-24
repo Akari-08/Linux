@@ -49,8 +49,9 @@ check_nopasswd_entries() {
         
         # Only if we found something do we assign it to the variable
         local nopasswd
+        echo "12"
         nopasswd=$(grep -rn "NOPASSWD" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v "^#" | grep -v ":.*#")
-        
+        echo "123"
         echo -e "${red}⚠ CRITICAL: Found NOPASSWD entries (password-less sudo):${reset}"
         echo "$nopasswd" | while read -r line; do
             echo -e "${red}  $line${reset}"

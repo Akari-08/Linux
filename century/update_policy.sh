@@ -35,14 +35,22 @@ if [ "$answer" != "${answer#[Yy]}" ] ;then
         fi
     done
     
-    # Comment out lines that don't match the specified patterns and are not already commented
-    grep -v -E "$(IFS=\|; echo "(${lines[*]})")" "$apt_periodic_file" | awk '!/^\s*#/ {print "#" $0}' >> "$temp_file"
+    # Backup the file first
+    sudo cp "$apt_periodic_file" "$apt_periodic_file.bak.$(date +%s)"
     
-    # Uncomment lines that match the specified patterns
-    grep -E "$(IFS=\|; echo "(${lines[*]})")" "$apt_periodic_file" | sed -E 's/^#(.*)/\1/' >> "$temp_file"
+    # Ensure the file exists
+    sudo touch "$apt_periodic_file"
     
-    # Replace the original file with the temporary file
-    sudo mv "$temp_file" "$apt_periodic_file"
+    # Loop through desired lines and replace or append
+    for line in "${lines[@]}"; do
+        key=$(echo "$line" | cut -d':' -f3 | cut -d'"' -f1)  # Extract APT key like "Update-Package-Lists"
+        
+        if grep -q "$key" "$apt_periodic_file"; then
+            sudo sed -i "s|.*$key.*|$line|" "$apt_periodic_file"
+        else
+            echo "$line" | sudo tee -a "$apt_periodic_file" >/dev/null
+        fi
+    done
     
     echo "Configuration updated in $apt_periodic_file" | tee -a logging/logging.txt
 fi
@@ -56,10 +64,13 @@ if [ "$guianswer" != "${guianswer#[Yy]}" ] ;then
     fi
 fi
 
-
 read -p "Would you like to open the Software & Updates GUI (MINT)? [y/n]: " guianswer2
-if [ "$guianswer2" != "${guianswer2#[Yy]}" ] ;then
-    mintupdate
+if [[ "$guianswer2" =~ ^[Yy]$ ]]; then
+    if command -v mintupdate &>/dev/null; then
+        mintupdate &
+    else
+        echo "Skipping: mintupdate not found."
+    fi
 fi
 
 read -p "Would you like to update the package list? [y/n]: " apanswer
@@ -72,7 +83,7 @@ if [ "$apanswer" != "${apanswer#[Yy]}" ] ;then
     
     # Update package lists
     sudo apt update
-
+    
     # Perform a full upgrade (handles package changes, dependencies, etc.)
     sudo apt full-upgrade -y
     
